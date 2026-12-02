@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BadgeCheck,
   Bookmark,
   Check,
+  ChevronDown,
+  ChevronUp,
   Flag,
   Heart,
   MessageCircle,
   Music2,
+  Play,
   Plus,
   Send,
   Share2,
   Trash2,
   Upload,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -351,8 +356,45 @@ export function ReelsPage({
   // Edit Draft Modal
   const [editingDraft, setEditingDraft] = useState<ReelDraftRow | null>(null);
 
+  // TikTok-style single active reel playback coordinator
+  const feedContainerRef = useRef<HTMLDivElement | null>(null);
+  const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
+  const reelCardRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const viewedIdsRef = useRef<Set<string>>(new Set());
+  const [activeReelId, setActiveReelId] = useState<string | null>(null);
+  const [isPausedByUser, setIsPausedByUser] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [activeProgress, setActiveProgress] = useState(0);
+
+  const registerVideoRef = useCallback((reelId: string, el: HTMLVideoElement | null) => {
+    if (el) {
+      videoRefs.current.set(reelId, el);
+    } else {
+      videoRefs.current.delete(reelId);
+    }
+  }, []);
+
+  const registerCardRef = useCallback((reelId: string, el: HTMLElement | null) => {
+    if (el) {
+      reelCardRefs.current.set(reelId, el);
+    } else {
+      reelCardRefs.current.delete(reelId);
+    }
+  }, []);
+
+  const pauseAllVideos = useCallback(() => {
+    videoRefs.current.forEach((videoEl) => {
+      try {
+        if (!videoEl.paused) videoEl.pause();
+      } catch {
+        // Ignore media element errors
+      }
+    });
+  }, []);
+
   const loadFeed = useCallback(async () => {
     setLoading(true);
+    pauseAllVideos();
     if (feedTab === 'drafts') {
       if (!user) {
         setDrafts([]);
@@ -387,6 +429,7 @@ export function ReelsPage({
     if (feedTab === 'following') {
       if (!user || followingIds.length === 0) {
         setReels([]);
+        setActiveReelId(null);
         setLoading(false);
         return;
       }
@@ -398,6 +441,9 @@ export function ReelsPage({
     const { data } = await query.order('created_at', { ascending: false }).limit(30);
     const list = (data as ReelItem[]) || [];
     setReels(list);
+    setActiveReelId((prev) => (prev && list.some((r) => r.id === prev) ? prev : list[0]?.id ?? null));
+    setIsPausedByUser(false);
+    setActiveProgress(0);
 
     if (user && list.length > 0) {
       const ids = list.map((r) => r.id);
@@ -411,11 +457,165 @@ export function ReelsPage({
       );
     }
     setLoading(false);
-  }, [feedTab, user]);
+  }, [feedTab, pauseAllVideos, user]);
 
   useEffect(() => {
     void loadFeed();
   }, [loadFeed]);
+
+  // Pause all videos on unmount or when browser tab goes hidden
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) pauseAllVideos();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      pauseAllVideos();
+    };
+  }, [pauseAllVideos]);
+
+  // Observe visible reel inside the vertical snap container
+  useEffect(() => {
+    if (feedTab === 'drafts' || reels.length === 0) return;
+    const container = feedContainerRef.current;
+    if (!container) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let bestId: string | null = null;
+        let bestRatio = 0;
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.55 && entry.intersectionRatio > bestRatio) {
+            const id = (entry.target as HTMLElement).dataset.reelId || null;
+            if (id) {
+              bestId = id;
+              bestRatio = entry.intersectionRatio;
+            }
+          }
+        }
+        if (bestId) {
+          setActiveReelId((prev) => {
+            if (prev !== bestId) {
+              setIsPausedByUser(false);
+              setActiveProgress(0);
+            }
+            return bestId;
+          });
+        }
+      },
+      {
+        root: container,
+        threshold: [0.55, 0.75, 0.9],
+      }
+    );
+
+    reelCardRefs.current.forEach((el) => observer.observe(el));
+
+    // Debounced scroll-snap fallback for fast flicks
+    let scrollTimer: number | null = null;
+    const handleScroll = () => {
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        if (!container.clientHeight) return;
+        const idx = Math.round(container.scrollTop / container.clientHeight);
+        const target = reels[Math.max(0, Math.min(reels.length - 1, idx))];
+        if (target) {
+          setActiveReelId((prev) => {
+            if (prev !== target.id) {
+              setIsPausedByUser(false);
+              setActiveProgress(0);
+            }
+            return target.id;
+          });
+        }
+      }, 90);
+    };
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      container.removeEventListener('scroll', handleScroll);
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+    };
+  }, [feedTab, reels]);
+
+  // Enforce strict single-video playback whenever activeReelId or play state changes
+  useEffect(() => {
+    const blockedByModal = Boolean(reportReel || editingDraft || feedTab === 'drafts');
+    videoRefs.current.forEach((videoEl, id) => {
+      if (id !== activeReelId || blockedByModal || isPausedByUser) {
+        try {
+          if (!videoEl.paused) videoEl.pause();
+          if (id !== activeReelId && videoEl.currentTime > 0) {
+            videoEl.currentTime = 0;
+          }
+        } catch {
+          // Ignore media reset error
+        }
+        return;
+      }
+
+      videoEl.muted = isMuted;
+      const playPromise = videoEl.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch((err: unknown) => {
+          const name = err instanceof Error ? err.name : '';
+          if (name === 'NotAllowedError') {
+            videoEl.muted = true;
+            setIsMuted(true);
+            void videoEl.play().catch(() => {
+              setIsPausedByUser(true);
+            });
+          } else {
+            setIsPausedByUser(true);
+          }
+        });
+      }
+    });
+
+    if (activeReelId && !blockedByModal && !viewedIdsRef.current.has(activeReelId)) {
+      viewedIdsRef.current.add(activeReelId);
+      void supabase.rpc('increment_media_counter', {
+        p_entity_type: 'reel',
+        p_entity_id: activeReelId,
+      });
+    }
+  }, [activeReelId, isPausedByUser, isMuted, feedTab, reportReel, editingDraft]);
+
+  const activeIndex = reels.findIndex((r) => r.id === activeReelId);
+
+  const scrollToReelIndex = useCallback(
+    (nextIndex: number) => {
+      const container = feedContainerRef.current;
+      if (!container || nextIndex < 0 || nextIndex >= reels.length) return;
+      container.scrollTo({
+        top: nextIndex * container.clientHeight,
+        behavior: 'smooth',
+      });
+    },
+    [reels.length]
+  );
+
+  // Desktop keyboard Up/Down navigation for Reels
+  useEffect(() => {
+    if (feedTab === 'drafts' || reels.length === 0 || activeCommentReel || reportReel || editingDraft) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        scrollToReelIndex((activeIndex >= 0 ? activeIndex : 0) + 1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        scrollToReelIndex((activeIndex >= 0 ? activeIndex : 0) - 1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [feedTab, reels.length, activeIndex, scrollToReelIndex, activeCommentReel, reportReel, editingDraft]);
 
   const toggleLike = async (reel: ReelItem) => {
     if (!requireAuth() || !user) return;
@@ -587,9 +787,9 @@ export function ReelsPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 sm:space-y-4">
       {/* Header Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="mx-auto max-w-[430px] md:max-w-xl flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
           <button
             type="button"
@@ -635,7 +835,7 @@ export function ReelsPage({
           onClick={() => {
             if (requireAuth()) onOpenUploadReel();
           }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] whitespace-nowrap cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] whitespace-nowrap cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           <span>{t.reels.uploadReel}</span>
@@ -690,140 +890,248 @@ export function ReelsPage({
           <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.reels.noReels}</p>
         </div>
       ) : (
-        <div className="mx-auto max-w-md space-y-6">
-          {reels.map((reel) => {
-            const isLiked = likedIds.has(reel.id);
-            const isSaved = bookmarkedIds.has(reel.id);
-            const isFollowed = followedAuthorIds.has(reel.author_id);
+        <div className="flex items-center justify-center gap-4">
+          {/* TikTok-style Full-Height Snap-Scroll Feed */}
+          <div
+            ref={feedContainerRef}
+            className="w-full max-w-[430px] h-[calc(100dvh-11.5rem)] sm:h-[calc(100dvh-11rem)] lg:h-[calc(100dvh-9rem)] min-h-[430px] max-h-[820px] overflow-y-auto snap-y snap-mandatory overscroll-y-contain rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B] shadow-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {reels.map((reel, index) => {
+              const isLiked = likedIds.has(reel.id);
+              const isSaved = bookmarkedIds.has(reel.id);
+              const isFollowed = followedAuthorIds.has(reel.author_id);
+              const isActive = activeReelId === reel.id;
+              const isNearActive = Math.abs(index - (activeIndex >= 0 ? activeIndex : 0)) <= 1;
 
-            return (
-              <article
-                key={reel.id}
-                className="relative overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B] text-[#FFFFFF] aspect-[9/16] max-h-[calc(100dvh-12rem)] min-h-[400px] sm:max-h-[78vh] w-full flex flex-col justify-end shadow-md"
-              >
-                <video
-                  src={reel.video_url}
-                  poster={reel.thumbnail_url || undefined}
-                  controls
-                  loop
-                  playsInline
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
+              return (
+                <article
+                  key={reel.id}
+                  data-reel-id={reel.id}
+                  ref={(el) => registerCardRef(reel.id, el)}
+                  className="relative h-full w-full shrink-0 snap-start snap-always overflow-hidden bg-[#0B0B0B] text-[#FFFFFF] flex flex-col justify-end select-none"
+                >
+                  <video
+                    ref={(el) => registerVideoRef(reel.id, el)}
+                    src={reel.video_url}
+                    poster={reel.thumbnail_url || undefined}
+                    preload={isNearActive ? 'auto' : 'metadata'}
+                    loop
+                    playsInline
+                    muted={isMuted}
+                    onClick={() => {
+                      if (isActive) {
+                        setIsPausedByUser((prev) => !prev);
+                      } else {
+                        setActiveReelId(reel.id);
+                        setIsPausedByUser(false);
+                      }
+                    }}
+                    onTimeUpdate={(e) => {
+                      if (!isActive) return;
+                      const vid = e.currentTarget;
+                      if (vid.duration > 0) {
+                        setActiveProgress((vid.currentTime / vid.duration) * 100);
+                      }
+                    }}
+                    className="absolute inset-0 h-full w-full object-cover cursor-pointer"
+                  />
 
-                {/* Overlay Gradient + Bottom Info + Right Action Column */}
-                <div className="relative z-10 pointer-events-none flex items-end justify-between gap-3 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-4 pt-20">
-                  <div className="pointer-events-auto min-w-0 flex-1 space-y-2">
-                    <div className="flex items-center gap-2">
+                  {/* Centered Tap-to-Play Indicator */}
+                  {isActive && isPausedByUser && (
+                    <button
+                      type="button"
+                      onClick={() => setIsPausedByUser(false)}
+                      aria-label={t.reels.tapToPlay}
+                      className="absolute inset-0 z-10 m-auto h-16 w-16 rounded-full bg-black/55 backdrop-blur-sm border border-white/20 flex items-center justify-center text-[#FFFFFF] cursor-pointer"
+                    >
+                      <Play className="h-7 w-7 fill-[#FFFFFF] ms-0.5" />
+                    </button>
+                  )}
+
+                  {/* Top Controls: Mute / Unmute */}
+                  <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsMuted((m) => !m);
+                      }}
+                      aria-label={isMuted ? t.reels.unmute : t.reels.mute}
+                      className="min-h-[44px] min-w-[44px] rounded-full bg-black/45 backdrop-blur-sm border border-white/15 flex items-center justify-center text-[#FFFFFF] hover:bg-black/65 cursor-pointer"
+                    >
+                      {isMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+                    </button>
+                  </div>
+
+                  {/* Overlay Gradient + Bottom Info + Right Action Column */}
+                  <div className="relative z-10 pointer-events-none flex items-end justify-between gap-3 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 pt-20 pb-5">
+                    <div className="pointer-events-auto min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onSelectProfile(reel.author_id)}
+                          className="flex items-center gap-2 text-start cursor-pointer min-w-0"
+                        >
+                          <img
+                            src={reel.author?.avatar_url || LOGO_SRC}
+                            alt={reel.author?.full_name || 'Creator'}
+                            className="h-9 w-9 rounded-full border border-[#3B82F6] dark:border-[#FFA500] object-cover bg-[#0B0B0B] shrink-0"
+                          />
+                          <span className="flex items-center gap-1 text-sm font-bold text-[#FFFFFF] min-w-0">
+                            <span className="truncate">
+                              @{reel.author?.username || reel.author?.full_name || 'member'}
+                            </span>
+                            {reel.author?.is_verified && (
+                              <BadgeCheck className="h-4 w-4 text-[#60A5FA] dark:text-[#FFA500] shrink-0" />
+                            )}
+                          </span>
+                        </button>
+
+                        {user?.id !== reel.author_id && (
+                          <button
+                            type="button"
+                            onClick={() => void toggleFollowAuthor(reel.author_id)}
+                            className="rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-2.5 py-1 text-[11px] font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] shrink-0 cursor-pointer"
+                          >
+                            {isFollowed ? t.scholars.following : t.scholars.follow}
+                          </button>
+                        )}
+                      </div>
+
+                      {reel.caption && (
+                        <p className="text-xs sm:text-sm text-[#FFFFFF] leading-snug line-clamp-3">
+                          {reel.caption}
+                        </p>
+                      )}
+
+                      <p className="inline-flex items-center gap-1.5 text-xs text-[#E2E8F0] dark:text-[#BDBDBD] max-w-full">
+                        <Music2 className="h-3.5 w-3.5 text-[#60A5FA] dark:text-[#FFA500] shrink-0" />
+                        <span className="truncate">{reel.audio_title || 'Original Audio'}</span>
+                      </p>
+                    </div>
+
+                    {/* Right Side Action Column */}
+                    <div className="pointer-events-auto flex flex-col items-center gap-3.5 shrink-0 pb-1">
                       <button
                         type="button"
-                        onClick={() => onSelectProfile(reel.author_id)}
-                        className="flex items-center gap-2 text-start cursor-pointer"
+                        onClick={() => void toggleLike(reel)}
+                        className="min-w-[44px] flex flex-col items-center gap-1 cursor-pointer"
                       >
-                        <img
-                          src={reel.author?.avatar_url || LOGO_SRC}
-                          alt={reel.author?.full_name || 'Creator'}
-                          className="h-9 w-9 rounded-full border border-[#3B82F6] dark:border-[#FFA500] object-cover bg-[#0B0B0B]"
+                        <Heart
+                          className={`h-7 w-7 ${isLiked ? 'fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500]' : 'text-[#FFFFFF]'}`}
                         />
-                        <span className="flex items-center gap-1 text-sm font-bold text-[#FFFFFF]">
-                          <span>
-                            @{reel.author?.username || reel.author?.full_name || 'member'}
-                          </span>
-                          {reel.author?.is_verified && (
-                            <BadgeCheck className="h-4 w-4 text-[#60A5FA] dark:text-[#FFA500]" />
-                          )}
+                        <span className="text-[11px] font-mono tabular-nums">
+                          {formatCompactCount(reel.likes_count)}
                         </span>
                       </button>
 
-                      {user?.id !== reel.author_id && (
-                        <button
-                          type="button"
-                          onClick={() => void toggleFollowAuthor(reel.author_id)}
-                          className="rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-2.5 py-1 text-[11px] font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] cursor-pointer"
-                        >
-                          {isFollowed ? t.scholars.following : t.scholars.follow}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => void openComments(reel)}
+                        className="min-w-[44px] flex flex-col items-center gap-1 cursor-pointer"
+                      >
+                        <MessageCircle className="h-7 w-7 text-[#FFFFFF]" />
+                        <span className="text-[11px] font-mono tabular-nums">
+                          {formatCompactCount(reel.comments_count)}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void toggleBookmark(reel)}
+                        className="min-w-[44px] flex flex-col items-center gap-1 cursor-pointer"
+                      >
+                        <Bookmark
+                          className={`h-7 w-7 ${isSaved ? 'fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500]' : 'text-[#FFFFFF]'}`}
+                        />
+                        <span className="text-[11px] font-mono tabular-nums">
+                          {formatCompactCount(reel.bookmarks_count)}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleShare(reel)}
+                        className="min-w-[44px] flex flex-col items-center gap-1 cursor-pointer"
+                      >
+                        {copiedId === reel.id ? (
+                          <Check className="h-6 w-6 text-[#60A5FA] dark:text-[#FFA500]" />
+                        ) : (
+                          <Share2 className="h-6 w-6 text-[#FFFFFF]" />
+                        )}
+                        <span className="text-[11px]">{t.reels.share}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (requireAuth()) setReportReel(reel);
+                        }}
+                        aria-label={t.reels.report}
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[#CBD5E1] dark:text-[#BDBDBD] hover:text-[#60A5FA] dark:hover:text-[#FFA500] cursor-pointer"
+                      >
+                        <Flag className="h-5 w-5" />
+                      </button>
                     </div>
-
-                    {reel.caption && (
-                      <p className="text-xs sm:text-sm text-[#FFFFFF] leading-snug line-clamp-3">
-                        {reel.caption}
-                      </p>
-                    )}
-
-                    <p className="inline-flex items-center gap-1.5 text-xs text-[#E2E8F0] dark:text-[#BDBDBD]">
-                      <Music2 className="h-3.5 w-3.5 text-[#60A5FA] dark:text-[#FFA500]" />
-                      <span className="truncate">{reel.audio_title || 'Original Audio'}</span>
-                    </p>
                   </div>
 
-                  {/* Right Side Action Column */}
-                  <div className="pointer-events-auto flex flex-col items-center gap-4 shrink-0 pb-1">
-                    <button
-                      type="button"
-                      onClick={() => void toggleLike(reel)}
-                      className="flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      <Heart
-                        className={`h-7 w-7 ${isLiked ? 'fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500]' : 'text-[#FFFFFF]'}`}
+                  {/* Interactive Bottom Progress Bar */}
+                  <div
+                    role="slider"
+                    aria-label="Video progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(isActive ? activeProgress : 0)}
+                    tabIndex={0}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const vid = videoRefs.current.get(reel.id);
+                      if (!vid || !vid.duration) return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                      vid.currentTime = ratio * vid.duration;
+                      setActiveProgress(ratio * 100);
+                    }}
+                    className="absolute bottom-0 left-0 right-0 z-20 h-3 flex items-end cursor-pointer"
+                  >
+                    <div className="w-full h-1 bg-white/25">
+                      <div
+                        className="h-full bg-[#3B82F6] dark:bg-[#FFA500] transition-[width] duration-100"
+                        style={{ width: `${isActive ? activeProgress : 0}%` }}
                       />
-                      <span className="text-[11px] font-mono tabular-nums">
-                        {formatCompactCount(reel.likes_count)}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void openComments(reel)}
-                      className="flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      <MessageCircle className="h-7 w-7 text-[#FFFFFF]" />
-                      <span className="text-[11px] font-mono tabular-nums">
-                        {formatCompactCount(reel.comments_count)}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void toggleBookmark(reel)}
-                      className="flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      <Bookmark
-                        className={`h-7 w-7 ${isSaved ? 'fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500]' : 'text-[#FFFFFF]'}`}
-                      />
-                      <span className="text-[11px] font-mono tabular-nums">
-                        {formatCompactCount(reel.bookmarks_count)}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleShare(reel)}
-                      className="flex flex-col items-center gap-1 cursor-pointer"
-                    >
-                      {copiedId === reel.id ? (
-                        <Check className="h-6 w-6 text-[#60A5FA] dark:text-[#FFA500]" />
-                      ) : (
-                        <Share2 className="h-6 w-6 text-[#FFFFFF]" />
-                      )}
-                      <span className="text-[11px]">{t.reels.share}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (requireAuth()) setReportReel(reel);
-                      }}
-                      aria-label={t.reels.report}
-                      className="p-1 text-[#CBD5E1] dark:text-[#BDBDBD] hover:text-[#60A5FA] dark:hover:text-[#FFA500] cursor-pointer"
-                    >
-                      <Flag className="h-5 w-5" />
-                    </button>
+                    </div>
                   </div>
-                </div>
-              </article>
-            );
-          })}
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Desktop Quick Prev / Next Reel Controls */}
+          {reels.length > 1 && (
+            <div className="hidden md:flex flex-col items-center gap-3 shrink-0">
+              <button
+                type="button"
+                disabled={activeIndex <= 0}
+                onClick={() => scrollToReelIndex(activeIndex - 1)}
+                aria-label="Previous reel"
+                className="h-11 w-11 rounded-full border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] disabled:opacity-35 flex items-center justify-center shadow-sm cursor-pointer"
+              >
+                <ChevronUp className="h-5 w-5" />
+              </button>
+              <span className="text-[11px] font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
+                {Math.max(1, activeIndex + 1)} / {reels.length}
+              </span>
+              <button
+                type="button"
+                disabled={activeIndex >= reels.length - 1}
+                onClick={() => scrollToReelIndex(activeIndex + 1)}
+                aria-label="Next reel"
+                className="h-11 w-11 rounded-full border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] disabled:opacity-35 flex items-center justify-center shadow-sm cursor-pointer"
+              >
+                <ChevronDown className="h-5 w-5" />
+              </button>
+            </div>
+          )}
         </div>
       )}
 

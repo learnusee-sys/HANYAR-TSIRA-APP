@@ -156,6 +156,9 @@ export interface Translations {
     addReply: string;
     reportReasonPlaceholder: string;
     submitReport: string;
+    mute: string;
+    unmute: string;
+    tapToPlay: string;
   };
   social: {
     messagesTitle: string;
@@ -203,6 +206,8 @@ export interface Translations {
     dashboard: string;
     content: string;
     users: string;
+    admins: string;
+    addAdmin: string;
     moderation: string;
     broadcasts: string;
     settings: string;
@@ -377,6 +382,9 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       addReply: 'Write a reply...',
       reportReasonPlaceholder: 'Describe why this reel violates community guidelines...',
       submitReport: 'Submit Report',
+      mute: 'Mute',
+      unmute: 'Unmute',
+      tapToPlay: 'Tap to play',
     },
     social: {
       messagesTitle: 'Direct Messages',
@@ -424,6 +432,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       dashboard: 'Dashboard',
       content: 'Islamic CMS',
       users: 'Users',
+      admins: 'Admins',
+      addAdmin: 'Add Admin',
       moderation: 'Moderation',
       broadcasts: 'Broadcasts',
       settings: 'Settings',
@@ -596,6 +606,9 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       addReply: 'Rubuta amsa...',
       reportReasonPlaceholder: 'Bayyana dalilin kai rahoto...',
       submitReport: 'Aika Rahoto',
+      mute: 'Kashe Sauti',
+      unmute: 'Buɗe Sauti',
+      tapToPlay: 'Danna don kunnawa',
     },
     social: {
       messagesTitle: 'Saƙonni Kai Tsaye',
@@ -643,6 +656,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       dashboard: 'Dashboard',
       content: 'Abubuwan Ciki',
       users: 'Masu Amfani',
+      admins: 'Masu Gudanarwa',
+      addAdmin: 'Ƙara Admin',
       moderation: 'Daidaitawa',
       broadcasts: 'Watsa Saƙo',
       settings: 'Saituna',
@@ -815,6 +830,9 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       addReply: 'اكتب رداً...',
       reportReasonPlaceholder: 'اذكر سبب الإبلاغ عن هذا المقطع...',
       submitReport: 'إرسال البلاغ',
+      mute: 'كتم الصوت',
+      unmute: 'تشغيل الصوت',
+      tapToPlay: 'اضغط للتشغيل',
     },
     social: {
       messagesTitle: 'الرسائل المباشرة',
@@ -862,6 +880,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       dashboard: 'لوحة المعلومات',
       content: 'المكتبة الإسلامية',
       users: 'المستخدمون',
+      admins: 'المشرفون',
+      addAdmin: 'إضافة مشرف',
       moderation: 'الإشراف والبلاغات',
       broadcasts: 'البث والإشعارات',
       settings: 'الإعدادات',

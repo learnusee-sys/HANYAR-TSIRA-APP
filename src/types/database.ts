@@ -303,3 +303,23 @@ export interface MaintenanceSettings {
   message_ar: string | null;
   estimated_return_at: string | null;
 }
+
+export interface AdminRole {
+  id: string;
+  name: string;
+  display_name: string;
+  description: string | null;
+  rank: number;
+}
+
+export interface AdminUserRecord {
+  id: string;
+  user_id: string;
+  admin_role_id: string;
+  is_active: boolean;
+  assigned_by: string | null;
+  created_at: string;
+  profile?: Profile | null;
+  role?: AdminRole | null;
+}
+
