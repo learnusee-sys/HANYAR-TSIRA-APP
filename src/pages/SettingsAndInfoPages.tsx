@@ -541,8 +541,17 @@ export function BookmarksAndDownloadsPage({
   );
 }
 
-export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' }) {
+export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy' | 'terms' }) {
   const { t } = useAuth();
+  const title =
+    mode === 'help'
+      ? t.nav.help
+      : mode === 'about'
+        ? t.nav.about
+        : mode === 'privacy'
+          ? 'Privacy Policy'
+          : 'Terms of Service';
+
   return (
     <div className="max-w-3xl space-y-6">
       <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-8 space-y-4">
@@ -550,7 +559,7 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' }) {
           <img src={LOGO_SRC} alt={t.brandName} className="h-16 w-auto object-contain" />
           <div>
             <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
-              {mode === 'help' ? t.nav.help : t.nav.about}
+              {title}
             </h1>
             <p className="text-sm text-[#FFA500] font-semibold">
               {t.brandName} — {t.tagline}
@@ -569,6 +578,30 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' }) {
               <Shield className="h-4 w-4" />
               <span>Powered by Supabase PostgreSQL, Auth, Storage, and Realtime.</span>
             </div>
+          </div>
+        ) : mode === 'privacy' ? (
+          <div className="space-y-3 text-sm text-[#525252] dark:text-[#BDBDBD] leading-relaxed">
+            <p>
+              When you sign in with Google, Hanyar Tsira receives your basic profile name, email
+              address, and avatar via Supabase Authentication to create and secure your account.
+            </p>
+            <p>
+              Your reels, comments, bookmarks, playlists, and direct messages are stored securely
+              in Supabase with Row Level Security. We never sell personal data. Contact{' '}
+              <span className="text-[#FFA500]">useemaipaint@gmail.com</span> for data requests.
+            </p>
+          </div>
+        ) : mode === 'terms' ? (
+          <div className="space-y-3 text-sm text-[#525252] dark:text-[#BDBDBD] leading-relaxed">
+            <p>
+              Hanyar Tsira is an Islamic educational media library and Da&apos;awah platform. Users
+              agree to share respectful, lawful content and respect the intellectual rights of
+              featured scholars and publishers.
+            </p>
+            <p>
+              Administrators reserve the right to moderate reported content or suspend accounts
+              that violate community standards.
+            </p>
           </div>
         ) : (
           <div className="space-y-4 text-sm text-[#525252] dark:text-[#BDBDBD] leading-relaxed">

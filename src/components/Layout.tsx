@@ -41,6 +41,8 @@ export type AppRoute =
   | 'settings'
   | 'help'
   | 'about'
+  | 'privacy'
+  | 'terms'
   | 'admin';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
@@ -409,6 +411,12 @@ export function Layout({
             </button>
             <button type="button" onClick={() => onNavigate('about')} className="hover:text-[#FFA500] cursor-pointer">
               {t.nav.about}
+            </button>
+            <button type="button" onClick={() => onNavigate('privacy')} className="hover:text-[#FFA500] cursor-pointer">
+              Privacy
+            </button>
+            <button type="button" onClick={() => onNavigate('terms')} className="hover:text-[#FFA500] cursor-pointer">
+              Terms
             </button>
           </div>
         </div>

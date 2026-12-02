@@ -149,6 +149,8 @@ function HanyarTsiraApp() {
       {route === 'settings' && <SettingsPage onNavigate={navigate} />}
       {route === 'help' && <HelpAndAboutPages mode="help" />}
       {route === 'about' && <HelpAndAboutPages mode="about" />}
+      {route === 'privacy' && <HelpAndAboutPages mode="privacy" />}
+      {route === 'terms' && <HelpAndAboutPages mode="terms" />}
       {route === 'admin' && <AdminPage />}
 
       {uploadReelOpen && (
