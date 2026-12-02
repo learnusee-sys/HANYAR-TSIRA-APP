@@ -478,7 +478,8 @@ export function ReelsPage({
   };
 
   const handleShare = async (reel: ReelItem) => {
-    const shareUrl = `${window.location.origin}/?reel=${reel.id}`;
+    const baseUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`;
+    const shareUrl = `${baseUrl}?reel=${reel.id}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedId(reel.id);

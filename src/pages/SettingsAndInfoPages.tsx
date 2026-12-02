@@ -143,6 +143,29 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
         </div>
       </section>
 
+      {!user && (
+        <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-[#FFA500]" />
+              <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                {t.nav.admin} & {t.settings.privacyTitle}
+              </h2>
+            </div>
+            <p className="text-xs text-[#525252] dark:text-[#BDBDBD]">
+              {t.auth.signInRequiredDesc}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => requireAuth()}
+            className="rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] hover:bg-[#F28C00] cursor-pointer"
+          >
+            {t.nav.signIn}
+          </button>
+        </section>
+      )}
+
       {user && (
         <>
           {/* Privacy */}
