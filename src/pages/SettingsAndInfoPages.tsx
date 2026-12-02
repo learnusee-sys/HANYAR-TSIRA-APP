@@ -1,0 +1,542 @@
+import { useEffect, useState } from 'react';
+import { Bell, Bookmark, CheckCheck, Download, HelpCircle, Lock, Play, Shield, Unlock } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { usePlayer } from '../context/PlayerContext';
+import { formatDuration, supabase } from '../lib/supabase';
+import type { AudioItem, NotificationItem, Profile, ReelItem, UserPrivacySettings, VideoItem } from '../types/database';
+
+const LOGO_SRC = '/assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png';
+
+export function SettingsPage() {
+  const {
+    user,
+    lang,
+    setLang,
+    theme,
+    setTheme,
+    t,
+    pinRequired,
+    refreshSecurityState,
+    requireAuth,
+  } = useAuth();
+
+  const [privacy, setPrivacy] = useState<UserPrivacySettings | null>(null);
+  const [blockedUsers, setBlockedUsers] = useState<{ id: string; blocked: Profile | null }[]>([]);
+  const [newPin, setNewPin] = useState('');
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    Promise.all([
+      supabase.from('user_privacy_settings').select('*').eq('user_id', user.id).maybeSingle(),
+      supabase
+        .from('blocked_users')
+        .select('id, blocked:profiles!blocked_users_blocked_id_fkey(*)')
+        .eq('blocker_id', user.id),
+    ]).then(([privRes, blkRes]) => {
+      if (privRes.data) setPrivacy(privRes.data as UserPrivacySettings);
+      setBlockedUsers(
+        ((blkRes.data || []) as unknown as { id: string; blocked: Profile | null }[]) || []
+      );
+    });
+  }, [user]);
+
+  const updatePrivacy = async (patch: Partial<UserPrivacySettings>) => {
+    if (!user) return;
+    const next = { ...(privacy || { user_id: user.id }), ...patch };
+    setPrivacy(next as UserPrivacySettings);
+    await supabase
+      .from('user_privacy_settings')
+      .upsert({ user_id: user.id, ...patch }, { onConflict: 'user_id' });
+  };
+
+  const handleSetPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!requireAuth()) return;
+    if (!/^\d{4,8}$/.test(newPin)) {
+      setPinMsg('PIN must be 4 to 8 digits.');
+      return;
+    }
+    const { error } = await supabase.rpc('set_application_pin', { p_pin: newPin });
+    if (error) {
+      setPinMsg(error.message);
+    } else {
+      setPinMsg('Application PIN saved.');
+      setNewPin('');
+      await refreshSecurityState();
+    }
+  };
+
+  const handleDisablePin = async () => {
+    await supabase.rpc('disable_application_pin');
+    setPinMsg('PIN lock disabled.');
+    await refreshSecurityState();
+  };
+
+  return (
+    <div className="max-w-3xl space-y-6">
+      <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+        {t.settings.title}
+      </h1>
+
+      {/* Language & Theme */}
+      <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
+        <div className="space-y-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#FFA500]">
+            {t.settings.languageLabel}
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'en', label: 'English' },
+                { id: 'ha', label: 'Hausa' },
+                { id: 'ar', label: 'العربية' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setLang(opt.id)}
+                className={`rounded-xl py-2.5 text-xs font-bold cursor-pointer ${
+                  lang === opt.id
+                    ? 'bg-[#FFA500] text-[#0B0B0B]'
+                    : 'border border-[#E5E5E5] dark:border-[#333333] text-[#525252] dark:text-[#BDBDBD]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-2 pt-3 border-t border-[#E5E5E5] dark:border-[#333333]">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#FFA500]">
+            {t.settings.themeLabel}
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'dark', label: t.settings.dark },
+                { id: 'light', label: t.settings.light },
+                { id: 'system', label: t.settings.system },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setTheme(opt.id)}
+                className={`rounded-xl py-2.5 text-xs font-bold cursor-pointer ${
+                  theme === opt.id
+                    ? 'bg-[#FFA500] text-[#0B0B0B]'
+                    : 'border border-[#E5E5E5] dark:border-[#333333] text-[#525252] dark:text-[#BDBDBD]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {user && (
+        <>
+          {/* Privacy */}
+          <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
+            <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+              {t.settings.privacyTitle}
+            </h2>
+            <label className="flex items-center justify-between text-sm">
+              <span>{t.settings.privateAccount}</span>
+              <input
+                type="checkbox"
+                checked={Boolean(privacy?.is_private_account)}
+                onChange={(e) => void updatePrivacy({ is_private_account: e.target.checked })}
+                className="h-4 w-4 accent-[#FFA500]"
+              />
+            </label>
+            <div className="flex items-center justify-between gap-4 text-sm">
+              <span>{t.settings.allowDmFrom}</span>
+              <select
+                value={privacy?.allow_direct_messages || 'everyone'}
+                onChange={(e) =>
+                  void updatePrivacy({
+                    allow_direct_messages: e.target.value as 'everyone' | 'followers' | 'nobody',
+                  })
+                }
+                className="rounded-lg border border-[#333333] bg-[#0B0B0B] px-3 py-1.5 text-xs text-[#FFFFFF]"
+              >
+                <option value="everyone">{t.settings.everyone}</option>
+                <option value="followers">{t.settings.followersOnly}</option>
+                <option value="nobody">{t.settings.nobody}</option>
+              </select>
+            </div>
+          </section>
+
+          {/* Application PIN */}
+          <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-[#FFA500]" />
+              <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                {t.settings.pinTitle}
+              </h2>
+            </div>
+            <p className="text-xs text-[#525252] dark:text-[#BDBDBD]">{t.settings.pinDesc}</p>
+            <form onSubmit={handleSetPin} className="flex flex-wrap gap-2">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+                placeholder={t.settings.enterNewPin}
+                className="flex-1 rounded-xl border border-[#333333] bg-[#0B0B0B] px-3.5 py-2 text-sm font-mono text-[#FFFFFF]"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+              >
+                {t.settings.enablePin}
+              </button>
+              {pinRequired && (
+                <button
+                  type="button"
+                  onClick={() => void handleDisablePin()}
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#333333] px-4 py-2 text-xs font-bold text-[#BDBDBD] hover:text-[#FFA500] cursor-pointer"
+                >
+                  <Unlock className="h-3.5 w-3.5" />
+                  <span>{t.settings.disablePin}</span>
+                </button>
+              )}
+            </form>
+            {pinMsg && <p className="text-xs font-medium text-[#FFA500]">{pinMsg}</p>}
+          </section>
+
+          {/* Blocked Users */}
+          <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-3">
+            <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+              {t.settings.blockedUsersTitle}
+            </h2>
+            {blockedUsers.length === 0 ? (
+              <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">
+                {t.settings.noBlockedUsers}
+              </p>
+            ) : (
+              blockedUsers.map((row) => (
+                <div key={row.id} className="flex items-center justify-between text-sm">
+                  <span>{row.blocked?.full_name || row.blocked?.username || 'Blocked user'}</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await supabase.from('blocked_users').delete().eq('id', row.id);
+                      setBlockedUsers((prev) => prev.filter((b) => b.id !== row.id));
+                    }}
+                    className="text-xs font-bold text-[#FFA500] cursor-pointer"
+                  >
+                    {t.social.unblockUser}
+                  </button>
+                </div>
+              ))
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function NotificationsPage() {
+  const { user, t, refreshCounts } = useAuth();
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    supabase
+      .from('notifications')
+      .select('*, actor:profiles!notifications_actor_id_fkey(*)')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .then(({ data }) => {
+        setItems((data as NotificationItem[]) || []);
+        setLoading(false);
+      });
+  }, [user]);
+
+  const markAllRead = async () => {
+    if (!user) return;
+    await supabase
+      .from('notifications')
+      .update({ is_read: true, read_at: new Date().toISOString() })
+      .eq('user_id', user.id)
+      .eq('is_read', false);
+    setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    await refreshCounts();
+  };
+
+  return (
+    <div className="max-w-3xl space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+          {t.social.notificationsTitle}
+        </h1>
+        {items.some((n) => !n.is_read) && (
+          <button
+            type="button"
+            onClick={() => void markAllRead()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+          >
+            <CheckCheck className="h-4 w-4" />
+            <span>{t.social.markAllRead}</span>
+          </button>
+        )}
+      </div>
+
+      {loading ? (
+        <p className="text-sm text-[#BDBDBD]">Loading notifications...</p>
+      ) : items.length === 0 ? (
+        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center space-y-2">
+          <Bell className="h-8 w-8 text-[#FFA500] mx-auto" />
+          <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">{t.social.noNotifications}</p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {items.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              onClick={async () => {
+                if (!n.is_read) {
+                  await supabase
+                    .from('notifications')
+                    .update({ is_read: true, read_at: new Date().toISOString() })
+                    .eq('id', n.id);
+                  setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+                  await refreshCounts();
+                }
+              }}
+              className={`w-full rounded-xl border p-4 text-start transition-colors cursor-pointer ${
+                n.is_read
+                  ? 'border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]'
+                  : 'border-[#FFA500] bg-[#FFA500]/10'
+              }`}
+            >
+              <p className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">{n.title}</p>
+              {n.body && <p className="text-xs text-[#525252] dark:text-[#BDBDBD] mt-1">{n.body}</p>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function BookmarksAndDownloadsPage({
+  mode,
+  onSelectVideo,
+}: {
+  mode: 'bookmarks' | 'downloads';
+  onSelectVideo: (videoId: string) => void;
+}) {
+  const { user, t } = useAuth();
+  const { playAudio } = usePlayer();
+  const [audios, setAudios] = useState<AudioItem[]>([]);
+  const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [reels, setReels] = useState<ReelItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      if (mode === 'downloads') {
+        const { data } = await supabase
+          .from('audios')
+          .select('*, scholar:scholars(*)')
+          .eq('is_published', true)
+          .eq('is_downloadable', true)
+          .order('published_at', { ascending: false })
+          .limit(50);
+        if (active) {
+          setAudios((data as AudioItem[]) || []);
+          setLoading(false);
+        }
+        return;
+      }
+
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+      const { data } = await supabase
+        .from('bookmarks')
+        .select('audio:audios(*, scholar:scholars(*)), video:videos(*, scholar:scholars(*)), reel:reels(*)')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+      if (!active) return;
+      const rows = (data || []) as unknown as {
+        audio: AudioItem | null;
+        video: VideoItem | null;
+        reel: ReelItem | null;
+      }[];
+      setAudios(rows.map((r) => r.audio).filter(Boolean) as AudioItem[]);
+      setVideos(rows.map((r) => r.video).filter(Boolean) as VideoItem[]);
+      setReels(rows.map((r) => r.reel).filter(Boolean) as ReelItem[]);
+      setLoading(false);
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [mode, user]);
+
+  return (
+    <div className="space-y-6">
+      <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+        {mode === 'bookmarks' ? t.nav.bookmarks : t.nav.downloads}
+      </h1>
+
+      {loading ? (
+        <p className="text-sm text-[#BDBDBD]">Loading...</p>
+      ) : audios.length === 0 && videos.length === 0 && reels.length === 0 ? (
+        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center space-y-2">
+          {mode === 'bookmarks' ? (
+            <Bookmark className="h-8 w-8 text-[#FFA500] mx-auto" />
+          ) : (
+            <Download className="h-8 w-8 text-[#FFA500] mx-auto" />
+          )}
+          <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">
+            {mode === 'bookmarks' ? 'No bookmarked media yet.' : 'No downloadable audios published yet.'}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {audios.map((a) => (
+            <div
+              key={a.id}
+              className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => playAudio(a, audios)}
+                  className="h-10 w-10 rounded-full bg-[#FFA500] text-[#0B0B0B] flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                </button>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold">{a.title}</p>
+                  <p className="text-xs text-[#737373] dark:text-[#BDBDBD] tabular-nums">
+                    {a.scholar?.full_name || t.brandName} · {formatDuration(a.duration_seconds)}
+                  </p>
+                </div>
+              </div>
+              {a.is_downloadable && (
+                <a
+                  href={a.audio_url}
+                  download
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#0B0B0B]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>{t.media.download}</span>
+                </a>
+              )}
+            </div>
+          ))}
+
+          {videos.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => onSelectVideo(v.id)}
+              className="w-full flex items-center justify-between rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 text-start hover:border-[#FFA500] cursor-pointer"
+            >
+              <span className="text-sm font-bold">{v.title}</span>
+              <span className="text-xs font-mono tabular-nums text-[#BDBDBD]">
+                {formatDuration(v.duration_seconds)}
+              </span>
+            </button>
+          ))}
+
+          {reels.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {reels.map((r) => (
+                <div key={r.id} className="aspect-[9/16] overflow-hidden rounded-xl border border-[#333333] bg-[#0B0B0B]">
+                  <video src={r.video_url} controls playsInline className="h-full w-full object-cover" />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' }) {
+  const { t } = useAuth();
+  return (
+    <div className="max-w-3xl space-y-6">
+      <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-8 space-y-4">
+        <div className="flex items-center gap-4">
+          <img src={LOGO_SRC} alt={t.brandName} className="h-16 w-auto object-contain" />
+          <div>
+            <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+              {mode === 'help' ? t.nav.help : t.nav.about}
+            </h1>
+            <p className="text-sm text-[#FFA500] font-semibold">
+              {t.brandName} — {t.tagline}
+            </p>
+          </div>
+        </div>
+
+        {mode === 'about' ? (
+          <div className="space-y-3 text-sm text-[#525252] dark:text-[#BDBDBD] leading-relaxed">
+            <p>
+              Hanyar Tsira is a dedicated Islamic Da&apos;awah media library and short-video social
+              platform built to make authentic Quranic recitation, scholarly audio lectures, video
+              series, and beneficial short reminders accessible in English, Hausa, and Arabic.
+            </p>
+            <div className="flex items-center gap-2 pt-2 text-xs text-[#FFA500]">
+              <Shield className="h-4 w-4" />
+              <span>Powered by Supabase PostgreSQL, Auth, Storage, and Realtime.</span>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4 text-sm text-[#525252] dark:text-[#BDBDBD] leading-relaxed">
+            <div className="flex items-start gap-2.5">
+              <HelpCircle className="h-4 w-4 text-[#FFA500] shrink-0 mt-1" />
+              <div>
+                <p className="font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                  How do I save lectures, comment, or upload Da&apos;awah reels?
+                </p>
+                <p>
+                  Public browsing is open without an account. Sign in with Google from the top bar
+                  or navigation drawer to like, comment, follow scholars, send messages, and upload
+                  reels.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <HelpCircle className="h-4 w-4 text-[#FFA500] shrink-0 mt-1" />
+              <div>
+                <p className="font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                  How do I enable an Application Security PIN?
+                </p>
+                <p>
+                  Open Settings from the menu after signing in and set a 4–8 digit PIN. If you ever
+                  forget it, click “Forgot PIN? Verify with Google” on the lock screen.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

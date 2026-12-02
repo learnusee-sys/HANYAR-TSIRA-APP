@@ -1,0 +1,778 @@
+import type { LanguageCode } from '../types/database';
+
+export interface Translations {
+  brandName: string;
+  tagline: string;
+  nav: {
+    home: string;
+    scholars: string;
+    audios: string;
+    videos: string;
+    reels: string;
+    explore: string;
+    bookmarks: string;
+    downloads: string;
+    messages: string;
+    notifications: string;
+    profile: string;
+    settings: string;
+    help: string;
+    about: string;
+    admin: string;
+    upload: string;
+    signIn: string;
+    signOut: string;
+  };
+  auth: {
+    signInWithGoogle: string;
+    signInRequiredTitle: string;
+    signInRequiredDesc: string;
+    cancel: string;
+    continuingWithGoogle: string;
+    authErrorTitle: string;
+    retry: string;
+    suspendedTitle: string;
+    suspendedReasonLabel: string;
+    maintenanceTitle: string;
+    adminAccessBtn: string;
+    pinLockTitle: string;
+    pinLockDesc: string;
+    pinUnlockBtn: string;
+    pinForgotBtn: string;
+    pinInvalid: string;
+    offlineTitle: string;
+    offlineDesc: string;
+  };
+  home: {
+    welcomeHeadline: string;
+    welcomeSub: string;
+    watchNow: string;
+    exploreLibrary: string;
+    announcements: string;
+    featuredScholars: string;
+    featuredAudios: string;
+    latestVideos: string;
+    trendingReels: string;
+    categories: string;
+    playlists: string;
+    seeAll: string;
+    searchPlaceholder: string;
+    noContentTitle: string;
+    noContentDesc: string;
+  };
+  scholars: {
+    title: string;
+    subtitle: string;
+    searchPlaceholder: string;
+    allLanguages: string;
+    sortFeatured: string;
+    sortFollowers: string;
+    sortName: string;
+    follow: string;
+    following: string;
+    biography: string;
+    audios: string;
+    videos: string;
+    reels: string;
+    followers: string;
+    noScholars: string;
+    backToScholars: string;
+  };
+  media: {
+    audiosTitle: string;
+    videosTitle: string;
+    allTab: string;
+    featuredTab: string;
+    playlistsTab: string;
+    recentlyPlayedTab: string;
+    favoritesTab: string;
+    allCategories: string;
+    play: string;
+    pause: string;
+    download: string;
+    bookmark: string;
+    bookmarked: string;
+    favorite: string;
+    addToPlaylist: string;
+    speed: string;
+    shuffle: string;
+    repeat: string;
+    repeatOff: string;
+    repeatAll: string;
+    repeatOne: string;
+    queue: string;
+    comments: string;
+    writeComment: string;
+    post: string;
+    noAudios: string;
+    noVideos: string;
+    createPlaylist: string;
+    playlistTitlePlaceholder: string;
+  };
+  reels: {
+    following: string;
+    forYou: string;
+    uploadReel: string;
+    drafts: string;
+    like: string;
+    comment: string;
+    share: string;
+    report: string;
+    captionLabel: string;
+    audioTitleLabel: string;
+    visibilityLabel: string;
+    publicVis: string;
+    followersVis: string;
+    privateVis: string;
+    publish: string;
+    saveDraft: string;
+    noReels: string;
+    reply: string;
+    addReply: string;
+    reportReasonPlaceholder: string;
+    submitReport: string;
+  };
+  social: {
+    messagesTitle: string;
+    newConversation: string;
+    searchUsersPlaceholder: string;
+    typeMessage: string;
+    send: string;
+    noConversations: string;
+    notificationsTitle: string;
+    markAllRead: string;
+    noNotifications: string;
+    editProfile: string;
+    saveChanges: string;
+    followers: string;
+    following: string;
+    likes: string;
+    saved: string;
+    blockUser: string;
+    unblockUser: string;
+    messageUser: string;
+  };
+  settings: {
+    title: string;
+    languageLabel: string;
+    themeLabel: string;
+    dark: string;
+    light: string;
+    system: string;
+    privacyTitle: string;
+    privateAccount: string;
+    allowDmFrom: string;
+    everyone: string;
+    followersOnly: string;
+    nobody: string;
+    pinTitle: string;
+    pinDesc: string;
+    enablePin: string;
+    disablePin: string;
+    enterNewPin: string;
+    blockedUsersTitle: string;
+    noBlockedUsers: string;
+  };
+  admin: {
+    title: string;
+    dashboard: string;
+    content: string;
+    users: string;
+    moderation: string;
+    broadcasts: string;
+    settings: string;
+    logs: string;
+    maintenanceMode: string;
+    totalUsers: string;
+    totalVideos: string;
+    totalAudios: string;
+    totalLikes: string;
+    totalReels: string;
+    pendingReports: string;
+  };
+}
+
+export const TRANSLATIONS: Record<LanguageCode, Translations> = {
+  en: {
+    brandName: 'HANYAR TSIRA',
+    tagline: 'Guidance for a Better Life',
+    nav: {
+      home: 'Home',
+      scholars: 'Scholars',
+      audios: 'Audios',
+      videos: 'Videos',
+      reels: 'Reels',
+      explore: 'Explore',
+      bookmarks: 'Bookmarks',
+      downloads: 'Downloads',
+      messages: 'Messages',
+      notifications: 'Notifications',
+      profile: 'Profile',
+      settings: 'Settings',
+      help: 'Help & Support',
+      about: 'About App',
+      admin: 'Admin Panel',
+      upload: 'Upload Reel',
+      signIn: 'Sign In',
+      signOut: 'Sign Out',
+    },
+    auth: {
+      signInWithGoogle: 'Continue with Google',
+      signInRequiredTitle: 'Sign in to Hanyar Tsira',
+      signInRequiredDesc:
+        'Public browsing is open to everyone. Sign in with Google to like, comment, follow scholars, bookmark, message, or upload Da\'awah reels.',
+      cancel: 'Cancel',
+      continuingWithGoogle: 'Connecting to Google...',
+      authErrorTitle: 'Authentication Notice',
+      retry: 'Retry',
+      suspendedTitle: 'Account Suspended',
+      suspendedReasonLabel: 'Reason',
+      maintenanceTitle: 'Scheduled Maintenance',
+      adminAccessBtn: 'Admin Sign In',
+      pinLockTitle: 'Application PIN Required',
+      pinLockDesc: 'Enter your 4–8 digit Hanyar Tsira security PIN to continue.',
+      pinUnlockBtn: 'Unlock',
+      pinForgotBtn: 'Forgot PIN? Verify with Google',
+      pinInvalid: 'Incorrect PIN. Please try again.',
+      offlineTitle: 'You are offline',
+      offlineDesc: 'Connect to the internet to browse Islamic lectures, videos, and reels.',
+    },
+    home: {
+      welcomeHeadline: 'Authentic Islamic Guidance & Da\'awah Media',
+      welcomeSub:
+        'Listen to trusted scholars, watch lectures, explore curated playlists, and share beneficial short Da\'awah reels.',
+      watchNow: 'Watch Videos',
+      exploreLibrary: 'Browse Audios',
+      announcements: 'Announcements',
+      featuredScholars: 'Featured Scholars',
+      featuredAudios: 'Featured Audios',
+      latestVideos: 'Latest Videos',
+      trendingReels: 'Trending Reels',
+      categories: 'Categories',
+      playlists: 'Playlists',
+      seeAll: 'See All',
+      searchPlaceholder: 'Search scholars, lectures, audios, videos, or reels...',
+      noContentTitle: 'Library Ready for Content',
+      noContentDesc:
+        'Your Supabase database is connected. Administrators can publish scholars, audios, videos, banners, and announcements from the Admin Panel.',
+    },
+    scholars: {
+      title: 'Islamic Scholars Library',
+      subtitle: 'Discover verified scholars, biographies, audio series, and video lectures.',
+      searchPlaceholder: 'Search scholars by name or country...',
+      allLanguages: 'All Languages',
+      sortFeatured: 'Featured',
+      sortFollowers: 'Most Followed',
+      sortName: 'Name (A–Z)',
+      follow: 'Follow',
+      following: 'Following',
+      biography: 'Biography',
+      audios: 'Audios',
+      videos: 'Videos',
+      reels: 'Related Reels',
+      followers: 'Followers',
+      noScholars: 'No scholars published yet.',
+      backToScholars: 'Back to Scholars',
+    },
+    media: {
+      audiosTitle: 'Audio Library',
+      videosTitle: 'Video Library',
+      allTab: 'All',
+      featuredTab: 'Featured',
+      playlistsTab: 'Playlists',
+      recentlyPlayedTab: 'Recently Played',
+      favoritesTab: 'Favorites',
+      allCategories: 'All Categories',
+      play: 'Play',
+      pause: 'Pause',
+      download: 'Download',
+      bookmark: 'Bookmark',
+      bookmarked: 'Bookmarked',
+      favorite: 'Favorite',
+      addToPlaylist: 'Add to Playlist',
+      speed: 'Speed',
+      shuffle: 'Shuffle',
+      repeat: 'Repeat',
+      repeatOff: 'Off',
+      repeatAll: 'All',
+      repeatOne: 'One',
+      queue: 'Queue',
+      comments: 'Comments',
+      writeComment: 'Write a beneficial comment...',
+      post: 'Post',
+      noAudios: 'No audio lectures available yet.',
+      noVideos: 'No video lectures available yet.',
+      createPlaylist: 'Create Playlist',
+      playlistTitlePlaceholder: 'New playlist title...',
+    },
+    reels: {
+      following: 'Following',
+      forYou: 'For You',
+      uploadReel: 'Upload Reel',
+      drafts: 'Drafts',
+      like: 'Like',
+      comment: 'Comment',
+      share: 'Share',
+      report: 'Report',
+      captionLabel: 'Caption & Hashtags (e.g. #Islam #Diniyya #Tsira)',
+      audioTitleLabel: 'Audio Attribution',
+      visibilityLabel: 'Visibility',
+      publicVis: 'Public',
+      followersVis: 'Followers Only',
+      privateVis: 'Private',
+      publish: 'Publish Reel',
+      saveDraft: 'Save Draft',
+      noReels: 'No reels published yet. Be the first to share a beneficial reminder.',
+      reply: 'Reply',
+      addReply: 'Write a reply...',
+      reportReasonPlaceholder: 'Describe why this reel violates community guidelines...',
+      submitReport: 'Submit Report',
+    },
+    social: {
+      messagesTitle: 'Direct Messages',
+      newConversation: 'New Message',
+      searchUsersPlaceholder: 'Search members by name or @username...',
+      typeMessage: 'Write a message...',
+      send: 'Send',
+      noConversations: 'No conversations yet. Start a message with a community member.',
+      notificationsTitle: 'Notifications',
+      markAllRead: 'Mark All Read',
+      noNotifications: 'You are all caught up.',
+      editProfile: 'Edit Profile',
+      saveChanges: 'Save Changes',
+      followers: 'Followers',
+      following: 'Following',
+      likes: 'Likes',
+      saved: 'Saved',
+      blockUser: 'Block User',
+      unblockUser: 'Unblock User',
+      messageUser: 'Message',
+    },
+    settings: {
+      title: 'Settings & Preferences',
+      languageLabel: 'Interface Language',
+      themeLabel: 'Appearance Theme',
+      dark: 'Dark',
+      light: 'Light',
+      system: 'System',
+      privacyTitle: 'Privacy Controls',
+      privateAccount: 'Private Account',
+      allowDmFrom: 'Allow Direct Messages From',
+      everyone: 'Everyone',
+      followersOnly: 'Followers Only',
+      nobody: 'Nobody',
+      pinTitle: 'Application Security PIN (4–8 Digits)',
+      pinDesc: 'Protect access to your account on this device with a hashed PostgreSQL PIN.',
+      enablePin: 'Set / Update PIN',
+      disablePin: 'Disable PIN Lock',
+      enterNewPin: 'Enter 4–8 digit PIN',
+      blockedUsersTitle: 'Blocked Accounts',
+      noBlockedUsers: 'No blocked accounts.',
+    },
+    admin: {
+      title: 'Admin Control Panel',
+      dashboard: 'Dashboard',
+      content: 'Islamic CMS',
+      users: 'Users',
+      moderation: 'Moderation',
+      broadcasts: 'Broadcasts',
+      settings: 'Settings',
+      logs: 'Audit Logs',
+      maintenanceMode: 'Maintenance Mode',
+      totalUsers: 'Total Users',
+      totalVideos: 'Total Videos',
+      totalAudios: 'Total Audios',
+      totalLikes: 'Total Likes',
+      totalReels: 'Total Reels',
+      pendingReports: 'Pending Reports',
+    },
+  },
+  ha: {
+    brandName: 'HANYAR TSIRA',
+    tagline: 'Shiriya zuwa ga Rayuwa Mafi Kyau',
+    nav: {
+      home: 'Gida',
+      scholars: 'Malamai',
+      audios: 'Sauti',
+      videos: 'Bidiyo',
+      reels: 'Reels',
+      explore: 'Bincika',
+      bookmarks: 'Ajiyayyu',
+      downloads: 'Sauke-sauke',
+      messages: 'Saƙonni',
+      notifications: 'Sanarwa',
+      profile: 'Asusu',
+      settings: 'Saituna',
+      help: 'Taimako',
+      about: 'Game da Mu',
+      admin: 'Gudanarwa',
+      upload: 'Ɗora Reel',
+      signIn: 'Shiga',
+      signOut: 'Fita',
+    },
+    auth: {
+      signInWithGoogle: 'Shiga da Google',
+      signInRequiredTitle: 'Shiga cikin Hanyar Tsira',
+      signInRequiredDesc:
+        'Kowa zai iya dubawa kyauta. Shiga da Google domin yin Like, sharhi, bin malamai, ajiyewa, saƙo, ko ɗora Reels.',
+      cancel: 'Soke',
+      continuingWithGoogle: 'Ana haɗawa da Google...',
+      authErrorTitle: 'Sanarwar Shiga',
+      retry: 'Sake Gwadawa',
+      suspendedTitle: 'An Dakatar da Asusu',
+      suspendedReasonLabel: 'Dalili',
+      maintenanceTitle: 'Gyaran Tsari',
+      adminAccessBtn: 'Shigar Admin',
+      pinLockTitle: 'Ana Buƙatar Lambar Tsaro (PIN)',
+      pinLockDesc: 'Shigar da lambar sirri mai lambobi 4–8 domin ci gaba.',
+      pinUnlockBtn: 'Buɗe',
+      pinForgotBtn: 'An manta PIN? Tabbatar da Google',
+      pinInvalid: 'Lambar PIN ba daidai ba ce.',
+      offlineTitle: 'Ba ka da intanet',
+      offlineDesc: 'Haɗa da intanet domin kallon karatuttuka, bidiyo, da reels.',
+    },
+    home: {
+      welcomeHeadline: 'Diniyya da Hasken Rayuwa',
+      welcomeSub:
+        'Saurari karatuttukan malamai, kalli bidiyoyi masu amfani, bincika jerin lakcoci, da yaɗa gajerun bidiyoyin Da\'awah.',
+      watchNow: 'Kalli Yanzu',
+      exploreLibrary: 'Saurari Sauti',
+      announcements: 'Sanarwa',
+      featuredScholars: 'Fitattun Scholars',
+      featuredAudios: 'Fitattun Sauti',
+      latestVideos: 'Sabbin Videos',
+      trendingReels: 'Reels masu Tashe',
+      categories: 'Rukunai',
+      playlists: 'Jerin Lakcoci',
+      seeAll: 'Duba Duka',
+      searchPlaceholder: 'Nemo malamai, karatuttuka, sauti, bidiyo, ko reels...',
+      noContentTitle: 'Shafin yana Shirye',
+      noContentDesc:
+        'An haɗa database din Supabase. Admin na iya ƙara malamai, sauti, bidiyo, da sanarwa daga Admin Panel.',
+    },
+    scholars: {
+      title: 'Laburaren Malamai',
+      subtitle: 'Gano malamai masu aminci, tarihinsu, karatuttukan sauti, da bidiyo.',
+      searchPlaceholder: 'Nemo malami ta suna ko ƙasa...',
+      allLanguages: 'Dukkan Harsuna',
+      sortFeatured: 'Fitattu',
+      sortFollowers: 'Masu Mabiya',
+      sortName: 'Suna (A–Z)',
+      follow: 'Bi',
+      following: 'Ana Bi',
+      biography: 'Tarihi',
+      audios: 'Sauti',
+      videos: 'Bidiyo',
+      reels: 'Reels Masu Alaƙa',
+      followers: 'Mabiya',
+      noScholars: 'Ba a saka malamai tukuna ba.',
+      backToScholars: 'Koma Malamai',
+    },
+    media: {
+      audiosTitle: 'Laburaren Sauti',
+      videosTitle: 'Laburaren Bidiyo',
+      allTab: 'Duka',
+      featuredTab: 'Fitattu',
+      playlistsTab: 'Playlists',
+      recentlyPlayedTab: 'Waɗanda Aka Kunna',
+      favoritesTab: 'Waɗanda Aka Fi So',
+      allCategories: 'Dukkan Rukunai',
+      play: 'Kunna',
+      pause: 'Tsayar',
+      download: 'Sauke',
+      bookmark: 'Ajiye',
+      bookmarked: 'An Ajiye',
+      favorite: 'Fi So',
+      addToPlaylist: 'Saka a Playlist',
+      speed: 'Gudu',
+      shuffle: 'Haɗawa',
+      repeat: 'Maimaitawa',
+      repeatOff: 'Kashe',
+      repeatAll: 'Duka',
+      repeatOne: 'Ɗaya',
+      queue: 'Jeri',
+      comments: 'Sharhi',
+      writeComment: 'Rubuta sharhi mai amfani...',
+      post: 'Aika',
+      noAudios: 'Babu sauti tukuna.',
+      noVideos: 'Babu bidiyo tukuna.',
+      createPlaylist: 'Ƙirƙiri Playlist',
+      playlistTitlePlaceholder: 'Sunan sabon playlist...',
+    },
+    reels: {
+      following: 'Waɗanda Kake Bi',
+      forYou: 'Naka',
+      uploadReel: 'Ɗora Reel',
+      drafts: 'Daftari',
+      like: 'So',
+      comment: 'Sharhi',
+      share: 'Raba',
+      report: 'Kai Rahoto',
+      captionLabel: 'Bayani da Hashtags (misali #Islam #Diniyya #Tsira)',
+      audioTitleLabel: 'Sunan Sauti',
+      visibilityLabel: 'Wanda Zai Gani',
+      publicVis: 'Kowa',
+      followersVis: 'Mabiya Kawai',
+      privateVis: 'Sirri',
+      publish: 'Wallafa Reel',
+      saveDraft: 'Ajiye Daftari',
+      noReels: 'Babu reels tukuna. Fara wallafa tunatarwa mai amfani.',
+      reply: 'Amsa',
+      addReply: 'Rubuta amsa...',
+      reportReasonPlaceholder: 'Bayyana dalilin kai rahoto...',
+      submitReport: 'Aika Rahoto',
+    },
+    social: {
+      messagesTitle: 'Saƙonni Kai Tsaye',
+      newConversation: 'Sabon Saƙo',
+      searchUsersPlaceholder: 'Nemo memba ta suna ko @username...',
+      typeMessage: 'Rubuta saƙo...',
+      send: 'Aika',
+      noConversations: 'Babu tattaunawa tukuna.',
+      notificationsTitle: 'Sanarwa',
+      markAllRead: 'Alama Duka An Karanta',
+      noNotifications: 'Babu sabon sanarwa.',
+      editProfile: 'Gyara Asusu',
+      saveChanges: 'Ajiye Canji',
+      followers: 'Mabiya',
+      following: 'Ana Bi',
+      likes: 'Likes',
+      saved: 'Ajiyayyu',
+      blockUser: 'Toshe Mutum',
+      unblockUser: 'Cire Toshewa',
+      messageUser: 'Saƙo',
+    },
+    settings: {
+      title: 'Saituna da Tsaro',
+      languageLabel: 'Harshen Shafi',
+      themeLabel: 'Yanayin Fuskantarwa',
+      dark: 'Duhu',
+      light: 'Haske',
+      system: 'Tsarin Na\'ura',
+      privacyTitle: 'Saitunan Sirri',
+      privateAccount: 'Asusu na Sirri',
+      allowDmFrom: 'Bada Izinin Saƙo Daga',
+      everyone: 'Kowa',
+      followersOnly: 'Mabiya Kawai',
+      nobody: 'Ba Kowa Ba',
+      pinTitle: 'Lambar Tsaro (PIN 4–8)',
+      pinDesc: 'Kare shigar ka da lambar sirri mai lambobi 4–8.',
+      enablePin: 'Saita / Sabunta PIN',
+      disablePin: 'Kashe Kulle PIN',
+      enterNewPin: 'Shigar da PIN mai lambobi 4–8',
+      blockedUsersTitle: 'Waɗanda Aka Toshe',
+      noBlockedUsers: 'Babu wanda aka toshe.',
+    },
+    admin: {
+      title: 'Sashen Gudanarwa (Admin)',
+      dashboard: 'Dashboard',
+      content: 'Abubuwan Ciki',
+      users: 'Masu Amfani',
+      moderation: 'Daidaitawa',
+      broadcasts: 'Watsa Saƙo',
+      settings: 'Saituna',
+      logs: 'Rajistar Ayyuka',
+      maintenanceMode: 'Yanayin Gyara',
+      totalUsers: 'Jimlar Masu Amfani',
+      totalVideos: 'Jimlar Bidiyo',
+      totalAudios: 'Jimlar Sauti',
+      totalLikes: 'Jimlar Likes',
+      totalReels: 'Jimlar Reels',
+      pendingReports: 'Rahotanni Masu Jira',
+    },
+  },
+  ar: {
+    brandName: 'هانير تسيرا',
+    tagline: 'الهداية لحياة أفضل',
+    nav: {
+      home: 'الرئيسية',
+      scholars: 'العلماء',
+      audios: 'الصوتيات',
+      videos: 'المرئيات',
+      reels: 'المقاطع',
+      explore: 'استكشف',
+      bookmarks: 'المحفوظات',
+      downloads: 'التنزيلات',
+      messages: 'الرسائل',
+      notifications: 'الإشعارات',
+      profile: 'الملف الشخصي',
+      settings: 'الإعدادات',
+      help: 'المساعدة والدعم',
+      about: 'حول المنصة',
+      admin: 'لوحة الإدارة',
+      upload: 'رفع مقطع',
+      signIn: 'تسجيل الدخول',
+      signOut: 'تسجيل الخروج',
+    },
+    auth: {
+      signInWithGoogle: 'المتابعة باستخدام Google',
+      signInRequiredTitle: 'تسجيل الدخول إلى هانير تسيرا',
+      signInRequiredDesc:
+        'التصفح العام متاح للجميع. سجّل الدخول بحساب Google للإعجاب والتعليق ومتابعة العلماء والمراسلة ورفع المقاطع الدعوية.',
+      cancel: 'إلغاء',
+      continuingWithGoogle: 'جارٍ الاتصال بـ Google...',
+      authErrorTitle: 'تنبيه المصادقة',
+      retry: 'إعادة المحاولة',
+      suspendedTitle: 'تم تعليق الحساب',
+      suspendedReasonLabel: 'السبب',
+      maintenanceTitle: 'صيانة مجدولة',
+      adminAccessBtn: 'دخول المشرفين',
+      pinLockTitle: 'مطلوب رمز الأمان PIN',
+      pinLockDesc: 'أدخل رمز الحماية المكوّن من ٤ إلى ٨ أرقام للمتابعة.',
+      pinUnlockBtn: 'فتح القفل',
+      pinForgotBtn: 'نسيت الرمز؟ التحقق عبر Google',
+      pinInvalid: 'رمز PIN غير صحيح. حاول مرة أخرى.',
+      offlineTitle: 'أنت غير متصل بالإنترنت',
+      offlineDesc: 'اتصل بالإنترنت لتصفح الدروس الصوتية والمرئية والمقاطع الدعوية.',
+    },
+    home: {
+      welcomeHeadline: 'إعلام دعوي إسلامي موثوق',
+      welcomeSub:
+        'استمع إلى العلماء الموثوقين، وشاهد المحاضرات، واستكشف قوائم التشغيل، وشارك المقاطع الدعوية القصيرة النافعة.',
+      watchNow: 'شاهد المرئيات',
+      exploreLibrary: 'تصفح الصوتيات',
+      announcements: 'الإعلانات',
+      featuredScholars: 'أبرز العلماء',
+      featuredAudios: 'صوتيات مختارة',
+      latestVideos: 'أحدث المرئيات',
+      trendingReels: 'مقاطع رائجة',
+      categories: 'التصنيفات',
+      playlists: 'قوائم التشغيل',
+      seeAll: 'عرض الكل',
+      searchPlaceholder: 'ابحث عن العلماء، الدروس، الصوتيات، المرئيات، أو المقاطع...',
+      noContentTitle: 'المكتبة جاهزة للمحتوى',
+      noContentDesc:
+        'تم ربط قاعدة بيانات Supabase بنجاح. يمكن للمشرفين إضافة العلماء والصوتيات والمرئيات واللافتات من لوحة الإدارة.',
+    },
+    scholars: {
+      title: 'مكتبة العلماء والدعاة',
+      subtitle: 'تعرّف على العلماء المعتمدين وسيرهم الذاتية وسلاسلهم الصوتية والمرئية.',
+      searchPlaceholder: 'ابحث عن عالم بالاسم أو البلد...',
+      allLanguages: 'جميع اللغات',
+      sortFeatured: 'المميزون',
+      sortFollowers: 'الأكثر متابعة',
+      sortName: 'الاسم (أ–ي)',
+      follow: 'متابعة',
+      following: 'متابَع',
+      biography: 'السيرة الذاتية',
+      audios: 'الصوتيات',
+      videos: 'المرئيات',
+      reels: 'مقاطع ذات صلة',
+      followers: 'المتابعون',
+      noScholars: 'لا يوجد علماء منشورون حالياً.',
+      backToScholars: 'العودة إلى العلماء',
+    },
+    media: {
+      audiosTitle: 'المكتبة الصوتية',
+      videosTitle: 'مكتبة المرئيات',
+      allTab: 'الكل',
+      featuredTab: 'المميزة',
+      playlistsTab: 'قوائم التشغيل',
+      recentlyPlayedTab: 'المشغّلة مؤخراً',
+      favoritesTab: 'المفضلة',
+      allCategories: 'كل التصنيفات',
+      play: 'تشغيل',
+      pause: 'إيقاف مؤقت',
+      download: 'تنزيل',
+      bookmark: 'حفظ',
+      bookmarked: 'محفوظ',
+      favorite: 'مفضلة',
+      addToPlaylist: 'إضافة إلى قائمة',
+      speed: 'السرعة',
+      shuffle: 'عشوائي',
+      repeat: 'تكرار',
+      repeatOff: 'إيقاف',
+      repeatAll: 'الكل',
+      repeatOne: 'واحد',
+      queue: 'قائمة الانتظار',
+      comments: 'التعليقات',
+      writeComment: 'اكتب تعليقاً نافعاً...',
+      post: 'نشر',
+      noAudios: 'لا توجد صوتيات متاحة حالياً.',
+      noVideos: 'لا توجد مرئيات متاحة حالياً.',
+      createPlaylist: 'إنشاء قائمة تشغيل',
+      playlistTitlePlaceholder: 'عنوان القائمة الجديدة...',
+    },
+    reels: {
+      following: 'أتابعهم',
+      forYou: 'لك',
+      uploadReel: 'رفع مقطع',
+      drafts: 'المسودات',
+      like: 'إعجاب',
+      comment: 'تعليق',
+      share: 'مشاركة',
+      report: 'إبلاغ',
+      captionLabel: 'الوصف والوسوم (مثل #Islam #Diniyya)',
+      audioTitleLabel: 'اسم الصوت',
+      visibilityLabel: 'الخصوصية',
+      publicVis: 'عام',
+      followersVis: 'المتابعون فقط',
+      privateVis: 'خاص',
+      publish: 'نشر المقطع',
+      saveDraft: 'حفظ كمسودة',
+      noReels: 'لا توجد مقاطع منشورة بعد. كن أول من يشارك تذكيراً نافعاً.',
+      reply: 'رد',
+      addReply: 'اكتب رداً...',
+      reportReasonPlaceholder: 'اذكر سبب الإبلاغ عن هذا المقطع...',
+      submitReport: 'إرسال البلاغ',
+    },
+    social: {
+      messagesTitle: 'الرسائل المباشرة',
+      newConversation: 'رسالة جديدة',
+      searchUsersPlaceholder: 'ابحث عن الأعضاء بالاسم أو المعرّف...',
+      typeMessage: 'اكتب رسالة...',
+      send: 'إرسال',
+      noConversations: 'لا توجد محادثات بعد.',
+      notificationsTitle: 'الإشعارات',
+      markAllRead: 'تحديد الكل كمقروء',
+      noNotifications: 'لا توجد إشعارات جديدة.',
+      editProfile: 'تعديل الملف',
+      saveChanges: 'حفظ التغييرات',
+      followers: 'متابعون',
+      following: 'يتابع',
+      likes: 'إعجابات',
+      saved: 'المحفوظات',
+      blockUser: 'حظر المستخدم',
+      unblockUser: 'إلغاء الحظر',
+      messageUser: 'مراسلة',
+    },
+    settings: {
+      title: 'الإعدادات والتفضيلات',
+      languageLabel: 'لغة الواجهة',
+      themeLabel: 'المظهر',
+      dark: 'داكن',
+      light: 'فاتح',
+      system: 'النظام',
+      privacyTitle: 'إعدادات الخصوصية',
+      privateAccount: 'حساب خاص',
+      allowDmFrom: 'السماح بالرسائل المباشرة من',
+      everyone: 'الجميع',
+      followersOnly: 'المتابعون فقط',
+      nobody: 'لا أحد',
+      pinTitle: 'رمز قفل التطبيق (٤–٨ أرقام)',
+      pinDesc: 'احمِ حسابك برمز أمان مشفّر في قاعدة البيانات.',
+      enablePin: 'تعيين / تحديث الرمز',
+      disablePin: 'تعطيل قفل الرمز',
+      enterNewPin: 'أدخل ٤–٨ أرقام',
+      blockedUsersTitle: 'الحسابات المحظورة',
+      noBlockedUsers: 'لا توجد حسابات محظورة.',
+    },
+    admin: {
+      title: 'لوحة تحكم الإدارة',
+      dashboard: 'لوحة المعلومات',
+      content: 'المكتبة الإسلامية',
+      users: 'المستخدمون',
+      moderation: 'الإشراف والبلاغات',
+      broadcasts: 'البث والإشعارات',
+      settings: 'الإعدادات',
+      logs: 'سجل النشاط',
+      maintenanceMode: 'وضع الصيانة',
+      totalUsers: 'إجمالي المستخدمين',
+      totalVideos: 'إجمالي المرئيات',
+      totalAudios: 'إجمالي الصوتيات',
+      totalLikes: 'إجمالي الإعجابات',
+      totalReels: 'إجمالي المقاطع',
+      pendingReports: 'بلاغات معلّقة',
+    },
+  },
+};
