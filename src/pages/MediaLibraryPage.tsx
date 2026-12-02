@@ -3,13 +3,16 @@ import {
   ArrowLeft,
   BadgeCheck,
   Bookmark,
+  Check,
   Download,
   Heart,
   ListMusic,
+  NotebookPen,
   Play,
   Plus,
   Search,
   Send,
+  Share2,
   Volume2,
 } from 'lucide-react';
 import { AddToPlaylistModal, CustomVideoPlayer } from '../components/MediaPlayers';
@@ -53,7 +56,9 @@ export function MediaLibraryPage({
   const [playlistAudios, setPlaylistAudios] = useState<AudioItem[]>([]);
   const [playlistVideos, setPlaylistVideos] = useState<VideoItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [playlistTarget, setPlaylistTarget] = useState<{ type: 'audio' | 'video'; id: string } | null>(null);
+  const [playlistTarget, setPlaylistTarget] = useState<{ type: 'audio' | 'video'; id: string } | null>(
+    null
+  );
 
   // Video Detail state
   const [videoDetail, setVideoDetail] = useState<VideoItem | null>(null);
@@ -62,6 +67,8 @@ export function MediaLibraryPage({
   const [isVideoFav, setIsVideoFav] = useState(false);
   const [isVideoBookmarked, setIsVideoBookmarked] = useState(false);
   const [isScholarFollowed, setIsScholarFollowed] = useState(false);
+  const [videoNote, setVideoNote] = useState('');
+  const [copiedShare, setCopiedShare] = useState(false);
 
   useEffect(() => {
     supabase
@@ -142,10 +149,7 @@ export function MediaLibraryPage({
           return;
         }
 
-        let q = supabase
-          .from('audios')
-          .select('*, scholar:scholars(*)')
-          .eq('is_published', true);
+        let q = supabase.from('audios').select('*, scholar:scholars(*)').eq('is_published', true);
         if (tab === 'featured') q = q.eq('is_featured', true);
         if (categoryId !== 'all') q = q.eq('category_id', categoryId);
         if (search.trim()) q = q.ilike('title', `%${search.trim()}%`);
@@ -191,10 +195,7 @@ export function MediaLibraryPage({
           return;
         }
 
-        let q = supabase
-          .from('videos')
-          .select('*, scholar:scholars(*)')
-          .eq('is_published', true);
+        let q = supabase.from('videos').select('*, scholar:scholars(*)').eq('is_published', true);
         if (tab === 'featured') q = q.eq('is_featured', true);
         if (categoryId !== 'all') q = q.eq('category_id', categoryId);
         if (search.trim()) q = q.ilike('title', `%${search.trim()}%`);
@@ -214,12 +215,18 @@ export function MediaLibraryPage({
   useEffect(() => {
     if (!selectedVideoId) {
       setVideoDetail(null);
+      setVideoNote('');
       return;
     }
+    setVideoNote(localStorage.getItem(`ht_notes_video_${selectedVideoId}`) || '');
     let active = true;
     async function loadVideoDetail() {
       const [vidRes, comRes] = await Promise.all([
-        supabase.from('videos').select('*, scholar:scholars(*)').eq('id', selectedVideoId).maybeSingle(),
+        supabase
+          .from('videos')
+          .select('*, scholar:scholars(*)')
+          .eq('id', selectedVideoId)
+          .maybeSingle(),
         supabase
           .from('media_comments')
           .select('id, user_id, content, created_at, author:profiles(full_name, username, avatar_url)')
@@ -344,6 +351,23 @@ export function MediaLibraryPage({
     }
   };
 
+  const handleShareVideo = async () => {
+    if (!videoDetail) return;
+    const baseUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`;
+    const text = `${videoDetail.title}${videoDetail.scholar?.full_name ? ` — ${videoDetail.scholar.full_name}` : ''}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: videoDetail.title, text, url: baseUrl });
+        return;
+      }
+      await navigator.clipboard.writeText(`${text}\n${baseUrl}`);
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 1800);
+    } catch {
+      // Ignored safely
+    }
+  };
+
   const postVideoComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!videoDetail || !newComment.trim() || !requireAuth() || !user) return;
@@ -362,14 +386,14 @@ export function MediaLibraryPage({
     }
   };
 
-  // Video Detail Player Screen (Matches Design Reference Video Player)
+  // Video Detail Player Screen
   if (mode === 'videos' && selectedVideoId && videoDetail) {
     return (
       <div className="space-y-6">
         <button
           type="button"
           onClick={() => onSelectVideo(null)}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-[#BDBDBD] hover:text-[#FFA500] cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{t.media.videosTitle}</span>
@@ -381,19 +405,19 @@ export function MediaLibraryPage({
           resolution={videoDetail.resolution}
         />
 
-        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
+        <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-4 shadow-sm">
           <div className="space-y-1">
-            <h1 className="font-display text-xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+            <h1 className="font-display text-lg sm:text-xl font-bold text-[#0F172A] dark:text-[#FFFFFF] break-words">
               {videoDetail.title}
             </h1>
-            <p className="text-xs text-[#737373] dark:text-[#BDBDBD] tabular-nums">
+            <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
               {formatCompactCount(videoDetail.views_count)} views ·{' '}
               {formatDuration(videoDetail.duration_seconds)}
             </p>
           </div>
 
           {videoDetail.scholar && (
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E5E5E5] dark:border-[#333333]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#333333]">
               <button
                 type="button"
                 onClick={() => onSelectScholar(videoDetail.scholar!.id)}
@@ -402,16 +426,16 @@ export function MediaLibraryPage({
                 <img
                   src={videoDetail.scholar.profile_image_url || LOGO_SRC}
                   alt={videoDetail.scholar.full_name}
-                  className="h-11 w-11 rounded-full object-cover bg-[#0B0B0B]"
+                  className="h-11 w-11 rounded-full object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B]"
                 />
                 <div>
-                  <p className="flex items-center gap-1 text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                  <p className="flex items-center gap-1 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                     <span>{videoDetail.scholar.full_name}</span>
                     {videoDetail.scholar.is_verified && (
-                      <BadgeCheck className="h-4 w-4 text-[#FFA500]" />
+                      <BadgeCheck className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
                     )}
                   </p>
-                  <p className="text-xs text-[#737373] dark:text-[#BDBDBD] tabular-nums">
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
                     {formatCompactCount(videoDetail.scholar.followers_count)} {t.scholars.followers}
                   </p>
                 </div>
@@ -422,8 +446,8 @@ export function MediaLibraryPage({
                 onClick={() => void toggleScholarFollow()}
                 className={`rounded-xl px-5 py-2 text-xs font-bold cursor-pointer ${
                   isScholarFollowed
-                    ? 'border border-[#333333] bg-[#0B0B0B] text-[#FFFFFF]'
-                    : 'bg-[#FFA500] text-[#0B0B0B] hover:bg-[#F28C00]'
+                    ? 'border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#1D4ED8] dark:text-[#FFFFFF]'
+                    : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B]'
                 }`}
               >
                 {isScholarFollowed ? t.scholars.following : t.scholars.follow}
@@ -431,17 +455,19 @@ export function MediaLibraryPage({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#E5E5E5] dark:border-[#333333]">
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#333333]">
             <button
               type="button"
               onClick={() => void toggleVideoFav()}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold cursor-pointer ${
                 isVideoFav
-                  ? 'border-[#FFA500] bg-[#FFA500]/15 text-[#FFA500]'
-                  : 'border-[#E5E5E5] dark:border-[#333333] text-[#525252] dark:text-[#BDBDBD]'
+                  ? 'border-[#2563EB] bg-[#EFF6FF] text-[#2563EB] dark:border-[#FFA500] dark:bg-[#FFA500]/15 dark:text-[#FFA500]'
+                  : 'border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD]'
               }`}
             >
-              <Heart className={`h-4 w-4 ${isVideoFav ? 'fill-[#FFA500]' : ''}`} />
+              <Heart
+                className={`h-4 w-4 ${isVideoFav ? 'fill-[#2563EB] dark:fill-[#FFA500]' : ''}`}
+              />
               <span className="tabular-nums">{formatCompactCount(videoDetail.likes_count)}</span>
             </button>
 
@@ -450,11 +476,15 @@ export function MediaLibraryPage({
               onClick={() => void toggleVideoBookmark()}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold cursor-pointer ${
                 isVideoBookmarked
-                  ? 'border-[#FFA500] bg-[#FFA500]/15 text-[#FFA500]'
-                  : 'border-[#E5E5E5] dark:border-[#333333] text-[#525252] dark:text-[#BDBDBD]'
+                  ? 'border-[#2563EB] bg-[#EFF6FF] text-[#2563EB] dark:border-[#FFA500] dark:bg-[#FFA500]/15 dark:text-[#FFA500]'
+                  : 'border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD]'
               }`}
             >
-              <Bookmark className={`h-4 w-4 ${isVideoBookmarked ? 'fill-[#FFA500]' : ''}`} />
+              <Bookmark
+                className={`h-4 w-4 ${
+                  isVideoBookmarked ? 'fill-[#2563EB] dark:fill-[#FFA500]' : ''
+                }`}
+              />
               <span>{isVideoBookmarked ? t.media.bookmarked : t.media.bookmark}</span>
             </button>
 
@@ -463,23 +493,60 @@ export function MediaLibraryPage({
               onClick={() => {
                 if (requireAuth()) setPlaylistTarget({ type: 'video', id: videoDetail.id });
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E5E5] dark:border-[#333333] px-3.5 py-2 text-xs font-semibold text-[#525252] dark:text-[#BDBDBD] hover:border-[#FFA500] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DBEAFE] dark:border-[#333333] px-3.5 py-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
             >
-              <Plus className="h-4 w-4 text-[#FFA500]" />
+              <Plus className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
               <span>{t.media.addToPlaylist}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleShareVideo()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DBEAFE] dark:border-[#333333] px-3.5 py-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+            >
+              {copiedShare ? (
+                <Check className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+              ) : (
+                <Share2 className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+              )}
+              <span>{copiedShare ? t.media.linkCopied : t.media.share}</span>
             </button>
           </div>
 
           {videoDetail.description && (
-            <p className="text-sm text-[#525252] dark:text-[#BDBDBD] whitespace-pre-line">
+            <p className="text-sm text-[#475569] dark:text-[#BDBDBD] whitespace-pre-line">
               {videoDetail.description}
             </p>
           )}
         </div>
 
+        {/* Personal Lecture Study Notes (Offline LocalStorage) */}
+        <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+              <NotebookPen className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+              <span>{t.media.studyNotes}</span>
+            </span>
+            <span className="text-[11px] text-[#475569] dark:text-[#BDBDBD]">
+              {t.media.notesSaved}
+            </span>
+          </div>
+          <textarea
+            rows={3}
+            value={videoNote}
+            onChange={(e) => {
+              const val = e.target.value;
+              setVideoNote(val);
+              localStorage.setItem(`ht_notes_video_${videoDetail.id}`, val);
+            }}
+            placeholder={t.media.studyNotesPlaceholder}
+            className="w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+          />
+        </div>
+
         {/* Comments */}
-        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
-          <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+        <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-4 shadow-sm">
+          <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
             {t.media.comments} ({videoComments.length})
           </h2>
           <form onSubmit={postVideoComment} className="flex gap-2">
@@ -488,11 +555,11 @@ export function MediaLibraryPage({
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
               placeholder={t.media.writeComment}
-              className="flex-1 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#F8F8F8] dark:bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#0B0B0B] dark:text-[#FFFFFF] focus:border-[#FFA500] focus:outline-none"
+              className="min-w-0 flex-1 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] hover:bg-[#F28C00] cursor-pointer"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 sm:px-4 py-2 text-xs font-bold cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
               <span>{t.media.post}</span>
@@ -505,13 +572,13 @@ export function MediaLibraryPage({
                 <img
                   src={c.author?.avatar_url || LOGO_SRC}
                   alt={c.author?.full_name || 'User'}
-                  className="h-8 w-8 rounded-full object-cover bg-[#0B0B0B] shrink-0"
+                  className="h-8 w-8 rounded-full object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B] shrink-0"
                 />
                 <div>
-                  <p className="text-xs font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                  <p className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                     {c.author?.full_name || c.author?.username || 'Member'}
                   </p>
-                  <p className="text-xs text-[#525252] dark:text-[#BDBDBD] mt-0.5">{c.content}</p>
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-0.5">{c.content}</p>
                 </div>
               </div>
             ))}
@@ -532,7 +599,7 @@ export function MediaLibraryPage({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+        <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
           {mode === 'audios' ? t.media.audiosTitle : t.media.videosTitle}
         </h1>
       </div>
@@ -557,8 +624,8 @@ export function MediaLibraryPage({
             }}
             className={`rounded-lg px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
               tab === tb.id
-                ? 'bg-[#FFA500] text-[#0B0B0B]'
-                : 'bg-[#FFFFFF] dark:bg-[#171717] text-[#525252] dark:text-[#BDBDBD] border border-[#E5E5E5] dark:border-[#333333] hover:border-[#FFA500]'
+                ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+                : 'bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD] border border-[#DBEAFE] dark:border-[#333333] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
             }`}
           >
             {tb.label}
@@ -570,20 +637,20 @@ export function MediaLibraryPage({
       {tab !== 'playlists' && tab !== 'recent' && tab !== 'favorites' && (
         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
           <div className="relative">
-            <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737373] dark:text-[#BDBDBD]" />
+            <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] dark:text-[#BDBDBD]" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.home.searchPlaceholder}
-              className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-2.5 ps-10 pe-4 text-sm text-[#0B0B0B] dark:text-[#FFFFFF] focus:border-[#FFA500] focus:outline-none"
+              className="w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-2.5 ps-10 pe-4 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
             />
           </div>
 
           <select
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-3.5 py-2.5 text-sm text-[#0B0B0B] dark:text-[#FFFFFF] focus:border-[#FFA500] focus:outline-none"
+            className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
           >
             <option value="all">{t.media.allCategories}</option>
             {categories.map((c) => {
@@ -600,42 +667,44 @@ export function MediaLibraryPage({
       )}
 
       {loading ? (
-        <p className="py-10 text-center text-sm text-[#BDBDBD]">Loading...</p>
+        <p className="py-10 text-center text-sm text-[#475569] dark:text-[#BDBDBD]">Loading...</p>
       ) : tab === 'playlists' ? (
         selectedPlaylist ? (
           <div className="space-y-4">
             <button
               type="button"
               onClick={() => setSelectedPlaylist(null)}
-              className="inline-flex items-center gap-2 text-xs font-semibold text-[#FFA500] cursor-pointer"
+              className="inline-flex items-center gap-2 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500] cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{t.media.playlistsTab}</span>
             </button>
-            <h2 className="font-display text-xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+            <h2 className="font-display text-xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               {selectedPlaylist.title}
             </h2>
             {playlistAudios.map((a) => (
               <div
                 key={a.id}
-                className="flex items-center justify-between rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5"
+                className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => playAudio(a, playlistAudios)}
-                    className="h-9 w-9 rounded-full bg-[#FFA500] text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                    className="h-9 w-9 shrink-0 rounded-full bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
                   >
                     <Play className="h-4 w-4 fill-current" />
                   </button>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold">{a.title}</p>
-                    <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {a.title}
+                    </p>
+                    <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
                       {a.scholar?.full_name || t.brandName}
                     </p>
                   </div>
                 </div>
-                <span className="text-xs font-mono tabular-nums text-[#BDBDBD]">
+                <span className="shrink-0 text-xs font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
                   {formatDuration(a.duration_seconds)}
                 </span>
               </div>
@@ -645,17 +714,19 @@ export function MediaLibraryPage({
                 key={v.id}
                 type="button"
                 onClick={() => onSelectVideo(v.id)}
-                className="w-full flex items-center justify-between rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 text-start hover:border-[#FFA500] cursor-pointer"
+                className="w-full flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
               >
-                <span className="text-sm font-bold">{v.title}</span>
-                <span className="text-xs font-mono tabular-nums text-[#BDBDBD]">
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                  {v.title}
+                </span>
+                <span className="shrink-0 text-xs font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
                   {formatDuration(v.duration_seconds)}
                 </span>
               </button>
             ))}
           </div>
         ) : playlists.length === 0 ? (
-          <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">No playlists available yet.</p>
+          <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">No playlists available yet.</p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {playlists.map((pl) => (
@@ -663,14 +734,14 @@ export function MediaLibraryPage({
                 key={pl.id}
                 type="button"
                 onClick={() => void openPlaylist(pl)}
-                className="flex items-center gap-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#FFA500] cursor-pointer"
+                className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
               >
-                <ListMusic className="h-6 w-6 text-[#FFA500] shrink-0" />
+                <ListMusic className="h-6 w-6 text-[#2563EB] dark:text-[#FFA500] shrink-0" />
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                     {pl.title}
                   </p>
-                  <p className="text-xs text-[#737373] dark:text-[#BDBDBD] tabular-nums">
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
                     {pl.items_count} items
                   </p>
                 </div>
@@ -680,8 +751,8 @@ export function MediaLibraryPage({
         )
       ) : mode === 'audios' ? (
         audios.length === 0 ? (
-          <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center">
-            <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">{t.media.noAudios}</p>
+          <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center shadow-sm">
+            <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.media.noAudios}</p>
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -690,14 +761,14 @@ export function MediaLibraryPage({
               return (
                 <div
                   key={audio.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <button
                       type="button"
                       onClick={() => playAudio(audio, audios)}
                       aria-label={t.media.play}
-                      className="h-11 w-11 shrink-0 rounded-full bg-[#FFA500] text-[#0B0B0B] flex items-center justify-center hover:bg-[#F28C00] cursor-pointer"
+                      className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
                     >
                       {active ? (
                         <Volume2 className="h-5 w-5" />
@@ -705,15 +776,15 @@ export function MediaLibraryPage({
                         <Play className="h-5 w-5 fill-current ms-0.5" />
                       )}
                     </button>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => playAudio(audio, audios)}
-                        className="block truncate text-start text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF] hover:text-[#FFA500] cursor-pointer"
+                        className="block w-full truncate text-start text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
                       >
                         {audio.title}
                       </button>
-                      <p className="truncate text-xs text-[#525252] dark:text-[#BDBDBD]">
+                      <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
                         {audio.scholar?.full_name || t.brandName} ·{' '}
                         <span className="font-mono tabular-nums">
                           {formatDuration(audio.duration_seconds)}
@@ -730,7 +801,7 @@ export function MediaLibraryPage({
                         if (requireAuth()) setPlaylistTarget({ type: 'audio', id: audio.id });
                       }}
                       title={t.media.addToPlaylist}
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#E5E5E5] dark:border-[#333333] text-[#525252] dark:text-[#BDBDBD] hover:border-[#FFA500] hover:text-[#FFA500] cursor-pointer"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500] cursor-pointer"
                     >
                       <Plus className="h-4 w-4" />
                     </button>
@@ -741,7 +812,7 @@ export function MediaLibraryPage({
                         target="_blank"
                         rel="noreferrer"
                         title={t.media.download}
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#E5E5E5] dark:border-[#333333] text-[#525252] dark:text-[#BDBDBD] hover:border-[#FFA500] hover:text-[#FFA500]"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500]"
                       >
                         <Download className="h-4 w-4" />
                       </a>
@@ -753,8 +824,8 @@ export function MediaLibraryPage({
           </div>
         )
       ) : videos.length === 0 ? (
-        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center">
-          <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">{t.media.noVideos}</p>
+        <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center shadow-sm">
+          <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.media.noVideos}</p>
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -763,23 +834,23 @@ export function MediaLibraryPage({
               key={vid.id}
               type="button"
               onClick={() => onSelectVideo(vid.id)}
-              className="group overflow-hidden rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-start hover:border-[#FFA500] cursor-pointer"
+              className="group overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
             >
-              <div className="relative aspect-video bg-[#0B0B0B] overflow-hidden">
+              <div className="relative aspect-video bg-[#0F172A] dark:bg-[#0B0B0B] overflow-hidden">
                 <img
                   src={vid.thumbnail_url || vid.scholar?.profile_image_url || LOGO_SRC}
                   alt={vid.title}
                   className="h-full w-full object-cover group-hover:scale-[1.02] transition-transform"
                 />
-                <span className="absolute bottom-2 end-2 rounded bg-[#0B0B0B]/85 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-[#FFFFFF]">
+                <span className="absolute bottom-2 end-2 rounded bg-[#0F172A]/85 dark:bg-[#0B0B0B]/85 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-[#FFFFFF]">
                   {formatDuration(vid.duration_seconds)}
                 </span>
               </div>
               <div className="p-3.5 space-y-1">
-                <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF] line-clamp-2">
+                <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] line-clamp-2">
                   {vid.title}
                 </h2>
-                <p className="text-xs text-[#525252] dark:text-[#BDBDBD]">
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
                   {vid.scholar?.full_name || t.brandName} ·{' '}
                   <span className="tabular-nums">{formatCompactCount(vid.views_count)} views</span>
                 </p>

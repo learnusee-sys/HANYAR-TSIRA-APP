@@ -3,6 +3,7 @@ import { type AppRoute, Layout } from './components/Layout';
 import { AuthProvider } from './context/AuthContext';
 import { PlayerProvider } from './context/PlayerContext';
 import { AdminPage } from './pages/AdminPage';
+import { AdhkarPage } from './pages/AdhkarPage';
 import { ExplorePage } from './pages/ExplorePage';
 import { HomePage } from './pages/HomePage';
 import { MediaLibraryPage } from './pages/MediaLibraryPage';
@@ -123,6 +124,8 @@ function HanyarTsiraApp() {
           onSelectProfile={openProfile}
         />
       )}
+
+      {route === 'adhkar' && <AdhkarPage />}
 
       {route === 'messages' && (
         <MessagesPage initialConversationId={selectedConversationId} />

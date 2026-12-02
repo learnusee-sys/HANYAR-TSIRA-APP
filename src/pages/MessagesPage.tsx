@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FileText, Paperclip, Plus, Search, Send, X } from 'lucide-react';
+import { ArrowLeft, FileText, Paperclip, Plus, Search, Send, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { supabase, uploadStorageFile } from '../lib/supabase';
 import type { Conversation, DirectMessage, MessageAttachment, Profile } from '../types/database';
@@ -25,13 +25,13 @@ function SignedAttachment({ att }: { att: MessageAttachment }) {
   }, [att.file_url]);
 
   if (!signedUrl) {
-    return <span className="text-xs text-[#BDBDBD]">Loading attachment...</span>;
+    return <span className="text-xs opacity-75">Loading attachment...</span>;
   }
 
   if (att.mime_type?.startsWith('image/')) {
     return (
       <a href={signedUrl} target="_blank" rel="noreferrer" className="block mt-2">
-        <img src={signedUrl} alt={att.file_name || 'Attachment'} className="max-h-52 rounded-lg object-cover" />
+        <img src={signedUrl} alt={att.file_name || 'Attachment'} className="max-h-52 max-w-full rounded-lg object-cover" />
       </a>
     );
   }
@@ -41,10 +41,10 @@ function SignedAttachment({ att }: { att: MessageAttachment }) {
       href={signedUrl}
       target="_blank"
       rel="noreferrer"
-      className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#333333] bg-[#0B0B0B] px-3 py-1.5 text-xs text-[#FFA500] hover:underline"
+      className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#0B0B0B] px-3 py-1.5 text-xs text-[#2563EB] dark:text-[#FFA500] hover:underline"
     >
-      <FileText className="h-3.5 w-3.5" />
-      <span>{att.file_name || 'Attachment'}</span>
+      <FileText className="h-3.5 w-3.5 shrink-0" />
+      <span className="truncate">{att.file_name || 'Attachment'}</span>
     </a>
   );
 }
@@ -57,6 +57,7 @@ export function MessagesPage({
   const { user, t, requireAuth } = useAuth();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(initialConversationId);
+  const [mobileShowThread, setMobileShowThread] = useState(Boolean(initialConversationId));
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [text, setText] = useState('');
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
@@ -70,6 +71,7 @@ export function MessagesPage({
   useEffect(() => {
     if (initialConversationId) {
       setActiveConvId(initialConversationId);
+      setMobileShowThread(true);
     }
   }, [initialConversationId]);
 
@@ -197,6 +199,7 @@ export function MessagesPage({
       if (shared?.conversation_id) {
         setShowNewModal(false);
         setActiveConvId(shared.conversation_id);
+        setMobileShowThread(true);
         return;
       }
     }
@@ -216,6 +219,7 @@ export function MessagesPage({
       setShowNewModal(false);
       await loadConversations();
       setActiveConvId(convId);
+      setMobileShowThread(true);
     }
   };
 
@@ -272,12 +276,12 @@ export function MessagesPage({
 
   if (!user) {
     return (
-      <div className="rounded-2xl border border-[#333333] bg-[#171717] p-10 text-center space-y-4">
-        <p className="text-sm text-[#BDBDBD]">{t.auth.signInRequiredDesc}</p>
+      <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center space-y-4">
+        <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.auth.signInRequiredDesc}</p>
         <button
           type="button"
           onClick={() => requireAuth()}
-          className="rounded-xl bg-[#FFA500] px-6 py-2.5 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+          className="rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-6 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] cursor-pointer"
         >
           {t.auth.signInWithGoogle}
         </button>
@@ -289,25 +293,29 @@ export function MessagesPage({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
           {t.social.messagesTitle}
         </h1>
         <button
           type="button"
           onClick={() => setShowNewModal(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] hover:bg-[#F28C00] cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 sm:px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] whitespace-nowrap cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           <span>{t.social.newConversation}</span>
         </button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[300px_1fr] min-h-[65vh]">
+      <div className="grid gap-4 lg:grid-cols-[300px_1fr] h-[calc(100dvh-13rem)] min-h-[420px] lg:h-[68vh]">
         {/* Conversation List */}
-        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 space-y-1.5 overflow-y-auto max-h-[68vh]">
+        <div
+          className={`rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 space-y-1.5 overflow-y-auto h-full ${
+            mobileShowThread && activeConvId ? 'hidden lg:block' : 'block'
+          }`}
+        >
           {conversations.length === 0 ? (
-            <p className="p-4 text-xs text-[#737373] dark:text-[#BDBDBD]">
+            <p className="p-4 text-xs text-[#475569] dark:text-[#BDBDBD]">
               {t.social.noConversations}
             </p>
           ) : (
@@ -318,23 +326,26 @@ export function MessagesPage({
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setActiveConvId(c.id)}
+                  onClick={() => {
+                    setActiveConvId(c.id);
+                    setMobileShowThread(true);
+                  }}
                   className={`w-full flex items-center gap-3 rounded-xl p-2.5 text-start transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-[#FFA500]/15 border border-[#FFA500]'
-                      : 'hover:bg-[#F5F5F5] dark:hover:bg-[#0B0B0B]'
+                      ? 'bg-[#EFF6FF] dark:bg-[#FFA500]/15 border border-[#2563EB] dark:border-[#FFA500]'
+                      : 'hover:bg-[#F8FAFC] dark:hover:bg-[#0B0B0B] border border-transparent'
                   }`}
                 >
                   <img
                     src={c.other_participant?.avatar_url || LOGO_SRC}
                     alt={name}
-                    className="h-10 w-10 rounded-full object-cover bg-[#0B0B0B] shrink-0"
+                    className="h-10 w-10 rounded-full object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B] shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                       {name}
                     </p>
-                    <p className="truncate text-xs text-[#737373] dark:text-[#BDBDBD]">
+                    <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
                       {c.last_message_preview || 'Start chatting'}
                     </p>
                   </div>
@@ -345,40 +356,52 @@ export function MessagesPage({
         </div>
 
         {/* Active Message Thread */}
-        <div className="flex flex-col rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] overflow-hidden max-h-[68vh]">
+        <div
+          className={`flex-col rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] overflow-hidden h-full ${
+            mobileShowThread && activeConvId ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
           {activeConv ? (
             <>
-              <div className="flex items-center gap-3 border-b border-[#E5E5E5] dark:border-[#333333] px-4 py-3">
+              <div className="flex items-center gap-2.5 sm:gap-3 border-b border-[#DBEAFE] dark:border-[#333333] px-3 sm:px-4 py-3 bg-[#F8FAFC] dark:bg-[#171717]">
+                <button
+                  type="button"
+                  onClick={() => setMobileShowThread(false)}
+                  aria-label="Back to conversations"
+                  className="lg:hidden min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
                 <img
                   src={activeConv.other_participant?.avatar_url || LOGO_SRC}
                   alt={activeConv.other_participant?.full_name || 'Member'}
-                  className="h-9 w-9 rounded-full object-cover bg-[#0B0B0B]"
+                  className="h-9 w-9 rounded-full object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B] shrink-0"
                 />
-                <div>
-                  <p className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                     {activeConv.other_participant?.full_name || activeConv.title || 'Chat'}
                   </p>
                   {activeConv.other_participant?.username && (
-                    <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">
+                    <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
                       @{activeConv.other_participant.username}
                     </p>
                   )}
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3">
                 {messages.map((m) => {
                   const mine = m.sender_id === user.id;
                   return (
                     <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                       <div
-                        className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-sm ${
+                        className={`max-w-[82%] sm:max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm break-words ${
                           mine
-                            ? 'bg-[#FFA500] text-[#0B0B0B]'
-                            : 'bg-[#F0F0F0] dark:bg-[#0B0B0B] text-[#0B0B0B] dark:text-[#FFFFFF] border border-[#E5E5E5] dark:border-[#333333]'
+                            ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
+                            : 'bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] border border-[#DBEAFE] dark:border-[#333333]'
                         }`}
                       >
-                        {m.body && <p className="whitespace-pre-wrap">{m.body}</p>}
+                        {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
                         {m.attachments?.map((att) => (
                           <SignedAttachment key={att.id} att={att} />
                         ))}
@@ -390,9 +413,9 @@ export function MessagesPage({
 
               <form
                 onSubmit={handleSend}
-                className="flex items-center gap-2 border-t border-[#E5E5E5] dark:border-[#333333] p-3"
+                className="flex items-center gap-2 border-t border-[#DBEAFE] dark:border-[#333333] p-2.5 sm:p-3"
               >
-                <label className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#E5E5E5] dark:border-[#333333] text-[#525252] dark:text-[#BDBDBD] hover:text-[#FFA500] cursor-pointer">
+                <label className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center rounded-lg border border-[#BFDBFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer">
                   <Paperclip className="h-4 w-4" />
                   <input
                     type="file"
@@ -405,20 +428,20 @@ export function MessagesPage({
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder={attachmentFile ? `${attachmentFile.name} — add note...` : t.social.typeMessage}
-                  className="flex-1 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#F8F8F8] dark:bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#0B0B0B] dark:text-[#FFFFFF] focus:border-[#FFA500] focus:outline-none"
+                  className="min-w-0 flex-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={sending}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#FFA500] px-4 py-2.5 text-xs font-bold text-[#0B0B0B] hover:bg-[#F28C00] disabled:opacity-50 cursor-pointer"
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 sm:px-4 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] disabled:opacity-50 whitespace-nowrap cursor-pointer"
                 >
                   <Send className="h-4 w-4" />
-                  <span>{t.social.send}</span>
+                  <span className="hidden sm:inline">{t.social.send}</span>
                 </button>
               </form>
             </>
           ) : (
-            <div className="flex-1 flex items-center justify-center p-8 text-sm text-[#737373] dark:text-[#BDBDBD]">
+            <div className="flex-1 flex items-center justify-center p-8 text-sm text-[#475569] dark:text-[#BDBDBD]">
               {t.social.noConversations}
             </div>
           )}
@@ -426,28 +449,28 @@ export function MessagesPage({
       </div>
 
       {showNewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+              <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {t.social.newConversation}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNewModal(false)}
-                className="text-[#BDBDBD] hover:text-[#FFA500] cursor-pointer"
+                className="text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="relative">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#BDBDBD]" />
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#475569] dark:text-[#BDBDBD]" />
               <input
                 type="search"
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
                 placeholder={t.social.searchUsersPlaceholder}
-                className="w-full rounded-xl border border-[#333333] bg-[#0B0B0B] py-2 ps-9 pe-3 text-sm text-[#FFFFFF]"
+                className="w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] py-2 ps-9 pe-3 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
               />
             </div>
             <div className="max-h-64 overflow-y-auto space-y-2">
@@ -456,7 +479,7 @@ export function MessagesPage({
                   key={m.id}
                   type="button"
                   onClick={() => void startConversationWith(m.id)}
-                  className="w-full flex items-center gap-3 rounded-xl border border-[#333333] bg-[#0B0B0B] p-2.5 text-start hover:border-[#FFA500] cursor-pointer"
+                  className="w-full flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-2.5 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
                 >
                   <img
                     src={m.avatar_url || LOGO_SRC}
@@ -464,8 +487,12 @@ export function MessagesPage({
                     className="h-9 w-9 rounded-full object-cover"
                   />
                   <div>
-                    <p className="text-sm font-bold text-[#FFFFFF]">{m.full_name || 'Member'}</p>
-                    {m.username && <p className="text-xs text-[#BDBDBD]">@{m.username}</p>}
+                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {m.full_name || 'Member'}
+                    </p>
+                    {m.username && (
+                      <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">@{m.username}</p>
+                    )}
                   </div>
                 </button>
               ))}

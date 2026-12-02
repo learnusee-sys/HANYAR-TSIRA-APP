@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, Film, Hash, Headphones, ListMusic, Play, PlaySquare, Search } from 'lucide-react';
+import {
+  BadgeCheck,
+  Film,
+  Hash,
+  Headphones,
+  ListMusic,
+  Play,
+  PlaySquare,
+  Search,
+} from 'lucide-react';
 import type { AppRoute } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
@@ -123,32 +132,32 @@ export function ExplorePage({
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+      <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
         {t.nav.explore}
       </h1>
 
       <div className="relative">
-        <Search className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737373] dark:text-[#BDBDBD]" />
+        <Search className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] dark:text-[#BDBDBD]" />
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t.home.searchPlaceholder}
-          className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-3 ps-11 pe-4 text-sm text-[#0B0B0B] dark:text-[#FFFFFF] focus:border-[#FFA500] focus:outline-none"
+          className="w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-3 ps-11 pe-4 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
         />
       </div>
 
       {loading ? (
-        <p className="py-10 text-center text-sm text-[#BDBDBD]">Searching...</p>
+        <p className="py-10 text-center text-sm text-[#475569] dark:text-[#BDBDBD]">Searching...</p>
       ) : !query.trim() ? (
         <div className="space-y-8">
           {/* Trending Hashtags */}
           <section className="space-y-3">
-            <h2 className="font-display text-lg font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+            <h2 className="font-display text-lg font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               Trending Hashtags
             </h2>
             {hashtags.length === 0 ? (
-              <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">No hashtags used yet.</p>
+              <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">No hashtags used yet.</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {hashtags.map((ht) => (
@@ -156,11 +165,11 @@ export function ExplorePage({
                     key={ht.id}
                     type="button"
                     onClick={() => setQuery(`#${ht.tag}`)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-3 py-1.5 text-xs font-semibold text-[#0B0B0B] dark:text-[#FFFFFF] hover:border-[#FFA500] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-3 py-1.5 text-xs font-semibold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                   >
-                    <Hash className="h-3.5 w-3.5 text-[#FFA500]" />
+                    <Hash className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
                     <span>{ht.tag}</span>
-                    <span className="text-[#737373] dark:text-[#BDBDBD] tabular-nums">
+                    <span className="text-[#475569] dark:text-[#BDBDBD] tabular-nums">
                       {formatCompactCount(ht.usage_count)}
                     </span>
                   </button>
@@ -171,11 +180,11 @@ export function ExplorePage({
 
           {/* Categories */}
           <section className="space-y-3">
-            <h2 className="font-display text-lg font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+            <h2 className="font-display text-lg font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               {t.home.categories}
             </h2>
             {categories.length === 0 ? (
-              <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">No categories published yet.</p>
+              <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">No categories published yet.</p>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {categories.map((c) => {
@@ -196,10 +205,10 @@ export function ExplorePage({
                                 : 'audios'
                         )
                       }
-                      className="rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#FFA500] cursor-pointer"
+                      className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                     >
-                      <p className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">{name}</p>
-                      <p className="text-xs text-[#737373] dark:text-[#BDBDBD] uppercase mt-1">
+                      <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">{name}</p>
+                      <p className="text-xs text-[#475569] dark:text-[#BDBDBD] uppercase mt-1">
                         {c.content_scope}
                       </p>
                     </button>
@@ -212,7 +221,7 @@ export function ExplorePage({
           {/* Playlists */}
           {playlists.length > 0 && (
             <section className="space-y-3">
-              <h2 className="font-display text-lg font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+              <h2 className="font-display text-lg font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {t.home.playlists}
               </h2>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -221,12 +230,14 @@ export function ExplorePage({
                     key={pl.id}
                     type="button"
                     onClick={() => onNavigate('audios')}
-                    className="flex items-center gap-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#FFA500] cursor-pointer"
+                    className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                   >
-                    <ListMusic className="h-5 w-5 text-[#FFA500] shrink-0" />
+                    <ListMusic className="h-5 w-5 text-[#2563EB] dark:text-[#FFA500] shrink-0" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold">{pl.title}</p>
-                      <p className="text-xs text-[#737373] dark:text-[#BDBDBD] tabular-nums">
+                      <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                        {pl.title}
+                      </p>
+                      <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
                         {pl.items_count} items
                       </p>
                     </div>
@@ -240,7 +251,7 @@ export function ExplorePage({
         <div className="space-y-8">
           {scholars.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#FFA500]">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
                 {t.nav.scholars}
               </h2>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -249,19 +260,21 @@ export function ExplorePage({
                     key={sc.id}
                     type="button"
                     onClick={() => onSelectScholar(sc.id)}
-                    className="flex items-center gap-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#FFA500] cursor-pointer"
+                    className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                   >
                     <img
                       src={sc.profile_image_url || LOGO_SRC}
                       alt={sc.full_name}
-                      className="h-12 w-12 rounded-xl object-cover bg-[#0B0B0B]"
+                      className="h-12 w-12 rounded-xl object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B]"
                     />
                     <div className="min-w-0">
-                      <p className="flex items-center gap-1 text-sm font-bold truncate">
+                      <p className="flex items-center gap-1 text-sm font-bold truncate text-[#0F172A] dark:text-[#FFFFFF]">
                         <span className="truncate">{sc.full_name}</span>
-                        {sc.is_verified && <BadgeCheck className="h-3.5 w-3.5 text-[#FFA500]" />}
+                        {sc.is_verified && (
+                          <BadgeCheck className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                        )}
                       </p>
-                      <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">{sc.country}</p>
+                      <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">{sc.country}</p>
                     </div>
                   </button>
                 ))}
@@ -271,7 +284,7 @@ export function ExplorePage({
 
           {audios.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#FFA500] flex items-center gap-1.5">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500] flex items-center gap-1.5">
                 <Headphones className="h-4 w-4" />
                 <span>{t.nav.audios}</span>
               </h2>
@@ -281,14 +294,16 @@ export function ExplorePage({
                     key={a.id}
                     type="button"
                     onClick={() => playAudio(a, audios)}
-                    className="flex items-center gap-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#FFA500] cursor-pointer"
+                    className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                   >
-                    <span className="h-10 w-10 rounded-full bg-[#FFA500] text-[#0B0B0B] flex items-center justify-center shrink-0">
+                    <span className="h-10 w-10 rounded-full bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B] flex items-center justify-center shrink-0">
                       <Play className="h-4 w-4 fill-current" />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold">{a.title}</p>
-                      <p className="text-xs text-[#737373] dark:text-[#BDBDBD] tabular-nums">
+                      <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                        {a.title}
+                      </p>
+                      <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
                         {a.scholar?.full_name || t.brandName} · {formatDuration(a.duration_seconds)}
                       </p>
                     </div>
@@ -300,7 +315,7 @@ export function ExplorePage({
 
           {videos.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#FFA500] flex items-center gap-1.5">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500] flex items-center gap-1.5">
                 <PlaySquare className="h-4 w-4" />
                 <span>{t.nav.videos}</span>
               </h2>
@@ -310,10 +325,12 @@ export function ExplorePage({
                     key={v.id}
                     type="button"
                     onClick={() => onSelectVideo(v.id)}
-                    className="rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#FFA500] cursor-pointer"
+                    className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                   >
-                    <p className="text-sm font-bold line-clamp-2">{v.title}</p>
-                    <p className="text-xs text-[#737373] dark:text-[#BDBDBD] mt-1 tabular-nums">
+                    <p className="text-sm font-bold line-clamp-2 text-[#0F172A] dark:text-[#FFFFFF]">
+                      {v.title}
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-1 tabular-nums">
                       {v.scholar?.full_name || t.brandName} · {formatDuration(v.duration_seconds)}
                     </p>
                   </button>
@@ -324,7 +341,7 @@ export function ExplorePage({
 
           {reels.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#FFA500] flex items-center gap-1.5">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500] flex items-center gap-1.5">
                 <Film className="h-4 w-4" />
                 <span>{t.nav.reels}</span>
               </h2>
@@ -334,12 +351,12 @@ export function ExplorePage({
                     key={r.id}
                     type="button"
                     onClick={() => onNavigate('reels')}
-                    className="rounded-xl border border-[#333333] bg-[#171717] p-3 text-start hover:border-[#FFA500] cursor-pointer"
+                    className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                   >
-                    <p className="text-xs font-semibold text-[#FFFFFF] line-clamp-2">
+                    <p className="text-xs font-semibold text-[#0F172A] dark:text-[#FFFFFF] line-clamp-2">
                       {r.caption || t.nav.reels}
                     </p>
-                    <p className="mt-1 text-[11px] text-[#FFA500] tabular-nums">
+                    <p className="mt-1 text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500] tabular-nums">
                       {formatCompactCount(r.likes_count)} likes
                     </p>
                   </button>
@@ -350,7 +367,7 @@ export function ExplorePage({
 
           {members.length > 0 && (
             <section className="space-y-3">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-[#FFA500]">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
                 Community Members
               </h2>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -359,17 +376,19 @@ export function ExplorePage({
                     key={m.id}
                     type="button"
                     onClick={() => onSelectProfile(m.id)}
-                    className="flex items-center gap-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#FFA500] cursor-pointer"
+                    className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                   >
                     <img
                       src={m.avatar_url || LOGO_SRC}
                       alt={m.full_name || 'Member'}
-                      className="h-10 w-10 rounded-full object-cover bg-[#0B0B0B]"
+                      className="h-10 w-10 rounded-full object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B]"
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold">{m.full_name || 'Member'}</p>
+                      <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                        {m.full_name || 'Member'}
+                      </p>
                       {m.username && (
-                        <p className="truncate text-xs text-[#737373] dark:text-[#BDBDBD]">
+                        <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
                           @{m.username}
                         </p>
                       )}
@@ -385,7 +404,7 @@ export function ExplorePage({
             videos.length === 0 &&
             reels.length === 0 &&
             members.length === 0 && (
-              <p className="py-10 text-center text-sm text-[#737373] dark:text-[#BDBDBD]">
+              <p className="py-10 text-center text-sm text-[#475569] dark:text-[#BDBDBD]">
                 No matching results found for “{query}”.
               </p>
             )}

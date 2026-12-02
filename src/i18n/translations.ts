@@ -10,6 +10,7 @@ export interface Translations {
     videos: string;
     reels: string;
     explore: string;
+    adhkar: string;
     bookmarks: string;
     downloads: string;
     messages: string;
@@ -20,6 +21,7 @@ export interface Translations {
     about: string;
     admin: string;
     upload: string;
+    installApp: string;
     signIn: string;
     signOut: string;
   };
@@ -42,6 +44,7 @@ export interface Translations {
     pinInvalid: string;
     offlineTitle: string;
     offlineDesc: string;
+    offlineModeBanner: string;
   };
   home: {
     welcomeHeadline: string;
@@ -108,6 +111,28 @@ export interface Translations {
     noVideos: string;
     createPlaylist: string;
     playlistTitlePlaceholder: string;
+    sleepTimer: string;
+    sleepOff: string;
+    studyNotes: string;
+    studyNotesPlaceholder: string;
+    notesSaved: string;
+    share: string;
+    linkCopied: string;
+  };
+  adhkar: {
+    title: string;
+    subtitle: string;
+    todayTotal: string;
+    tasbihTitle: string;
+    tapToCount: string;
+    rounds: string;
+    reset: string;
+    selectDhikr: string;
+    dailyAdhkarTitle: string;
+    morning: string;
+    evening: string;
+    completed: string;
+    countOnce: string;
   };
   reels: {
     following: string;
@@ -203,6 +228,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       videos: 'Videos',
       reels: 'Reels',
       explore: 'Explore',
+      adhkar: 'Tasbih & Adhkar',
       bookmarks: 'Bookmarks',
       downloads: 'Downloads',
       messages: 'Messages',
@@ -213,6 +239,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       about: 'About App',
       admin: 'Admin Panel',
       upload: 'Upload Reel',
+      installApp: 'Install App',
       signIn: 'Sign In',
       signOut: 'Sign Out',
     },
@@ -236,6 +263,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       pinInvalid: 'Incorrect PIN. Please try again.',
       offlineTitle: 'You are offline',
       offlineDesc: 'Connect to the internet to browse Islamic lectures, videos, and reels.',
+      offlineModeBanner: 'Offline mode: Tasbih & Adhkar and saved notes remain available.',
     },
     home: {
       welcomeHeadline: 'Authentic Islamic Guidance & Da\'awah Media',
@@ -304,6 +332,28 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       noVideos: 'No video lectures available yet.',
       createPlaylist: 'Create Playlist',
       playlistTitlePlaceholder: 'New playlist title...',
+      sleepTimer: 'Sleep Timer',
+      sleepOff: 'Off',
+      studyNotes: 'Study Notes',
+      studyNotesPlaceholder: 'Write personal takeaways, Quran/Hadith references, or reminders from this lecture...',
+      notesSaved: 'Saved on device',
+      share: 'Share',
+      linkCopied: 'Link copied!',
+    },
+    adhkar: {
+      title: 'Tasbih & Daily Adhkar',
+      subtitle: 'Offline digital dhikr counter with authentic Morning & Evening supplications.',
+      todayTotal: "Today's Total",
+      tasbihTitle: 'Digital Tasbih',
+      tapToCount: 'Tap to count',
+      rounds: 'Completed rounds',
+      reset: 'Reset',
+      selectDhikr: 'Choose Dhikr Phrase',
+      dailyAdhkarTitle: 'Morning & Evening Adhkar',
+      morning: 'Morning',
+      evening: 'Evening',
+      completed: 'Completed',
+      countOnce: 'Count',
     },
     reels: {
       following: 'Following',
@@ -397,6 +447,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       videos: 'Bidiyo',
       reels: 'Reels',
       explore: 'Bincika',
+      adhkar: 'Tasbihi da Azkar',
       bookmarks: 'Ajiyayyu',
       downloads: 'Sauke-sauke',
       messages: 'Saƙonni',
@@ -407,6 +458,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       about: 'Game da Mu',
       admin: 'Gudanarwa',
       upload: 'Ɗora Reel',
+      installApp: 'Sanya App',
       signIn: 'Shiga',
       signOut: 'Fita',
     },
@@ -430,6 +482,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       pinInvalid: 'Lambar PIN ba daidai ba ce.',
       offlineTitle: 'Ba ka da intanet',
       offlineDesc: 'Haɗa da intanet domin kallon karatuttuka, bidiyo, da reels.',
+      offlineModeBanner: 'Yanayin rashin intanet: Za ka iya amfani da Tasbihi da bayanan da ka adana.',
     },
     home: {
       welcomeHeadline: 'Diniyya da Hasken Rayuwa',
@@ -498,6 +551,28 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       noVideos: 'Babu bidiyo tukuna.',
       createPlaylist: 'Ƙirƙiri Playlist',
       playlistTitlePlaceholder: 'Sunan sabon playlist...',
+      sleepTimer: 'Lokacin Tsayarwa',
+      sleepOff: 'Kashe',
+      studyNotes: 'Bayanan Karatu',
+      studyNotesPlaceholder: 'Rubuta fa’idodi, ayoyi, ko hadisan da ka koya daga wannan karatu...',
+      notesSaved: 'An adana a wayarka',
+      share: 'Raba',
+      linkCopied: 'An kwafi hanyar!',
+    },
+    adhkar: {
+      title: 'Tasbihi da Azkar na Kullum',
+      subtitle: 'Carbi na zamani da azkar na Safiya da Yamma ko da babu intanet.',
+      todayTotal: 'Jimlar Yau',
+      tasbihTitle: 'Carbi (Tasbihi)',
+      tapToCount: 'Danna ka ƙidaya',
+      rounds: 'Zagaye da aka kammala',
+      reset: 'Sake Fara',
+      selectDhikr: 'Zaɓi Zikiri',
+      dailyAdhkarTitle: 'Azkar na Safiya da Yamma',
+      morning: 'Safiya',
+      evening: 'Yamma',
+      completed: 'An Kammala',
+      countOnce: 'Ƙidaya',
     },
     reels: {
       following: 'Waɗanda Kake Bi',
@@ -591,6 +666,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       videos: 'المرئيات',
       reels: 'المقاطع',
       explore: 'استكشف',
+      adhkar: 'التسبيح والأذكار',
       bookmarks: 'المحفوظات',
       downloads: 'التنزيلات',
       messages: 'الرسائل',
@@ -601,6 +677,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       about: 'حول المنصة',
       admin: 'لوحة الإدارة',
       upload: 'رفع مقطع',
+      installApp: 'تثبيت التطبيق',
       signIn: 'تسجيل الدخول',
       signOut: 'تسجيل الخروج',
     },
@@ -624,6 +701,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       pinInvalid: 'رمز PIN غير صحيح. حاول مرة أخرى.',
       offlineTitle: 'أنت غير متصل بالإنترنت',
       offlineDesc: 'اتصل بالإنترنت لتصفح الدروس الصوتية والمرئية والمقاطع الدعوية.',
+      offlineModeBanner: 'وضع عدم الاتصال: التسبيح والأذكار والملاحظات المحفوظة متاحة.',
     },
     home: {
       welcomeHeadline: 'إعلام دعوي إسلامي موثوق',
@@ -692,6 +770,28 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       noVideos: 'لا توجد مرئيات متاحة حالياً.',
       createPlaylist: 'إنشاء قائمة تشغيل',
       playlistTitlePlaceholder: 'عنوان القائمة الجديدة...',
+      sleepTimer: 'مؤقت النوم',
+      sleepOff: 'إيقاف',
+      studyNotes: 'ملاحظات الدرس',
+      studyNotesPlaceholder: 'دوّن الفوائد والآيات والأحاديث المستفادة من هذا الدرس...',
+      notesSaved: 'محفوظ على جهازك',
+      share: 'مشاركة',
+      linkCopied: 'تم نسخ الرابط!',
+    },
+    adhkar: {
+      title: 'التسبيح والأذكار اليومية',
+      subtitle: 'مسبحة رقمية تعمل دون إنترنت مع أذكار الصباح والمساء المأثورة.',
+      todayTotal: 'مجموع اليوم',
+      tasbihTitle: 'المسبحة الرقمية',
+      tapToCount: 'اضغط للتسبيح',
+      rounds: 'الدورات المكتملة',
+      reset: 'إعادة ضبط',
+      selectDhikr: 'اختر الذكر',
+      dailyAdhkarTitle: 'أذكار الصباح والمساء',
+      morning: 'الصباح',
+      evening: 'المساء',
+      completed: 'تم بحمد الله',
+      countOnce: 'تسبيح',
     },
     reels: {
       following: 'أتابعهم',

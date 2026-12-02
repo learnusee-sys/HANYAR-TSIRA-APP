@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bell, Bookmark, Check, CheckCheck, Copy, Download, HelpCircle, Lock, Play, RefreshCw, Shield, Unlock } from 'lucide-react';
 import type { AppRoute } from '../components/Layout';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
 import { formatDuration, supabase } from '../lib/supabase';
@@ -80,14 +81,16 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
 
   return (
     <div className="max-w-3xl space-y-6">
-      <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+      <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
         {t.settings.title}
       </h1>
 
+      <PWAInstallButton variant="card" />
+
       {/* Language & Theme */}
-      <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
+      <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
         <div className="space-y-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#FFA500]">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
             {t.settings.languageLabel}
           </p>
           <div className="grid grid-cols-3 gap-2">
@@ -104,8 +107,8 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
                 onClick={() => setLang(opt.id)}
                 className={`rounded-xl py-2.5 text-xs font-bold cursor-pointer ${
                   lang === opt.id
-                    ? 'bg-[#FFA500] text-[#0B0B0B]'
-                    : 'border border-[#E5E5E5] dark:border-[#333333] text-[#525252] dark:text-[#BDBDBD]'
+                    ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
+                    : 'border border-[#BFDBFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
                 }`}
               >
                 {opt.label}
@@ -114,8 +117,8 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
           </div>
         </div>
 
-        <div className="space-y-2 pt-3 border-t border-[#E5E5E5] dark:border-[#333333]">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#FFA500]">
+        <div className="space-y-2 pt-3 border-t border-[#DBEAFE] dark:border-[#333333]">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
             {t.settings.themeLabel}
           </p>
           <div className="grid grid-cols-3 gap-2">
@@ -132,8 +135,8 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
                 onClick={() => setTheme(opt.id)}
                 className={`rounded-xl py-2.5 text-xs font-bold cursor-pointer ${
                   theme === opt.id
-                    ? 'bg-[#FFA500] text-[#0B0B0B]'
-                    : 'border border-[#E5E5E5] dark:border-[#333333] text-[#525252] dark:text-[#BDBDBD]'
+                    ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
+                    : 'border border-[#BFDBFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
                 }`}
               >
                 {opt.label}
@@ -144,22 +147,22 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
       </section>
 
       {!user && (
-        <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 flex flex-wrap items-center justify-between gap-4">
+        <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Shield className="h-4 w-4 text-[#FFA500]" />
-              <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+              <Shield className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {t.nav.admin} & {t.settings.privacyTitle}
               </h2>
             </div>
-            <p className="text-xs text-[#525252] dark:text-[#BDBDBD]">
+            <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
               {t.auth.signInRequiredDesc}
             </p>
           </div>
           <button
             type="button"
             onClick={() => requireAuth()}
-            className="rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] hover:bg-[#F28C00] cursor-pointer"
+            className="rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] cursor-pointer"
           >
             {t.nav.signIn}
           </button>
@@ -169,20 +172,20 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
       {user && (
         <>
           {/* Privacy */}
-          <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
-            <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+          <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
+            <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               {t.settings.privacyTitle}
             </h2>
-            <label className="flex items-center justify-between text-sm">
+            <label className="flex items-center justify-between text-sm text-[#0F172A] dark:text-[#FFFFFF]">
               <span>{t.settings.privateAccount}</span>
               <input
                 type="checkbox"
                 checked={Boolean(privacy?.is_private_account)}
                 onChange={(e) => void updatePrivacy({ is_private_account: e.target.checked })}
-                className="h-4 w-4 accent-[#FFA500]"
+                className="h-4 w-4 accent-[#2563EB] dark:accent-[#FFA500]"
               />
             </label>
-            <div className="flex items-center justify-between gap-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#0F172A] dark:text-[#FFFFFF]">
               <span>{t.settings.allowDmFrom}</span>
               <select
                 value={privacy?.allow_direct_messages || 'everyone'}
@@ -191,7 +194,7 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
                     allow_direct_messages: e.target.value as 'everyone' | 'followers' | 'nobody',
                   })
                 }
-                className="rounded-lg border border-[#333333] bg-[#0B0B0B] px-3 py-1.5 text-xs text-[#FFFFFF]"
+                className="rounded-lg border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-3 py-1.5 text-xs text-[#0F172A] dark:text-[#FFFFFF]"
               >
                 <option value="everyone">{t.settings.everyone}</option>
                 <option value="followers">{t.settings.followersOnly}</option>
@@ -201,14 +204,14 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
           </section>
 
           {/* Application PIN */}
-          <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
+          <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
             <div className="flex items-center gap-2">
-              <Lock className="h-4 w-4 text-[#FFA500]" />
-              <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+              <Lock className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {t.settings.pinTitle}
               </h2>
             </div>
-            <p className="text-xs text-[#525252] dark:text-[#BDBDBD]">{t.settings.pinDesc}</p>
+            <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">{t.settings.pinDesc}</p>
             <form onSubmit={handleSetPin} className="flex flex-wrap gap-2">
               <input
                 type="password"
@@ -217,11 +220,11 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
                 placeholder={t.settings.enterNewPin}
-                className="flex-1 rounded-xl border border-[#333333] bg-[#0B0B0B] px-3.5 py-2 text-sm font-mono text-[#FFFFFF]"
+                className="w-full sm:w-auto sm:flex-1 min-w-0 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-sm font-mono text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+                className="rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] cursor-pointer"
               >
                 {t.settings.enablePin}
               </button>
@@ -229,28 +232,28 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
                 <button
                   type="button"
                   onClick={() => void handleDisablePin()}
-                  className="inline-flex items-center gap-1 rounded-xl border border-[#333333] px-4 py-2 text-xs font-bold text-[#BDBDBD] hover:text-[#FFA500] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-4 py-2 text-xs font-bold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
                 >
                   <Unlock className="h-3.5 w-3.5" />
                   <span>{t.settings.disablePin}</span>
                 </button>
               )}
             </form>
-            {pinMsg && <p className="text-xs font-medium text-[#FFA500]">{pinMsg}</p>}
+            {pinMsg && <p className="text-xs font-medium text-[#2563EB] dark:text-[#FFA500]">{pinMsg}</p>}
           </section>
 
           {/* Blocked Users */}
-          <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-3">
-            <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+          <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-3">
+            <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               {t.settings.blockedUsersTitle}
             </h2>
             {blockedUsers.length === 0 ? (
-              <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">
+              <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
                 {t.settings.noBlockedUsers}
               </p>
             ) : (
               blockedUsers.map((row) => (
-                <div key={row.id} className="flex items-center justify-between text-sm">
+                <div key={row.id} className="flex items-center justify-between text-sm text-[#0F172A] dark:text-[#FFFFFF]">
                   <span>{row.blocked?.full_name || row.blocked?.username || 'Blocked user'}</span>
                   <button
                     type="button"
@@ -258,7 +261,7 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
                       await supabase.from('blocked_users').delete().eq('id', row.id);
                       setBlockedUsers((prev) => prev.filter((b) => b.id !== row.id));
                     }}
-                    className="text-xs font-bold text-[#FFA500] cursor-pointer"
+                    className="text-xs font-bold text-[#2563EB] dark:text-[#FFA500] cursor-pointer"
                   >
                     {t.social.unblockUser}
                   </button>
@@ -268,18 +271,18 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
           </section>
 
           {/* Administrator Status */}
-          <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-3">
+          <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-[#FFA500]" />
-                <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                <Shield className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+                <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                   {t.nav.admin}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => void refreshProfile()}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#FFA500] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500] hover:underline cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Refresh</span>
@@ -287,14 +290,14 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
             </div>
             {isAdmin ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-[#525252] dark:text-[#BDBDBD]">
-                  Active role: <strong className="text-[#FFA500]">{adminRoleName || 'admin'}</strong>
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  Active role: <strong className="text-[#2563EB] dark:text-[#FFA500]">{adminRoleName || 'admin'}</strong>
                 </p>
                 {onNavigate && (
                   <button
                     type="button"
                     onClick={() => onNavigate('admin')}
-                    className="rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] hover:bg-[#F28C00] cursor-pointer"
+                    className="rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] cursor-pointer"
                   >
                     {t.nav.admin}
                   </button>
@@ -302,10 +305,10 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-xs text-[#525252] dark:text-[#BDBDBD]">
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
                   To activate your Super Admin account, run this once in Supabase SQL Editor, then click Refresh:
                 </p>
-                <pre className="overflow-x-auto rounded-xl border border-[#333333] bg-[#0B0B0B] p-3 text-[11px] font-mono text-[#FFA500]">
+                <pre className="w-full max-w-full overflow-x-auto whitespace-pre-wrap break-all sm:whitespace-pre rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-3 text-[11px] font-mono text-[#1D4ED8] dark:text-[#FFA500]">
                   {`INSERT INTO public.admin_users (user_id, admin_role_id, is_active)\nSELECT '${user.id}', id, true FROM public.admin_roles WHERE name = 'super_admin'\nON CONFLICT (user_id) DO UPDATE SET admin_role_id = EXCLUDED.admin_role_id, is_active = true;`}
                 </pre>
                 <button
@@ -316,9 +319,9 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
                     setCopiedSql(true);
                     window.setTimeout(() => setCopiedSql(false), 1500);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#333333] px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:border-[#FFA500] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#BFDBFE] dark:border-[#333333] px-3 py-1.5 text-xs font-semibold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
                 >
-                  {copiedSql ? <Check className="h-3.5 w-3.5 text-[#FFA500]" /> : <Copy className="h-3.5 w-3.5 text-[#FFA500]" />}
+                  {copiedSql ? <Check className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" /> : <Copy className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />}
                   <span>{copiedSql ? 'Copied SQL' : 'Copy Admin SQL'}</span>
                 </button>
               </div>
@@ -366,14 +369,14 @@ export function NotificationsPage() {
   return (
     <div className="max-w-3xl space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+        <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
           {t.social.notificationsTitle}
         </h1>
         {items.some((n) => !n.is_read) && (
           <button
             type="button"
             onClick={() => void markAllRead()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] cursor-pointer"
           >
             <CheckCheck className="h-4 w-4" />
             <span>{t.social.markAllRead}</span>
@@ -382,11 +385,11 @@ export function NotificationsPage() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-[#BDBDBD]">Loading notifications...</p>
+        <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">Loading notifications...</p>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center space-y-2">
-          <Bell className="h-8 w-8 text-[#FFA500] mx-auto" />
-          <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">{t.social.noNotifications}</p>
+        <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center space-y-2">
+          <Bell className="h-8 w-8 text-[#2563EB] dark:text-[#FFA500] mx-auto" />
+          <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.social.noNotifications}</p>
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -406,12 +409,12 @@ export function NotificationsPage() {
               }}
               className={`w-full rounded-xl border p-4 text-start transition-colors cursor-pointer ${
                 n.is_read
-                  ? 'border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]'
-                  : 'border-[#FFA500] bg-[#FFA500]/10'
+                  ? 'border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]'
+                  : 'border-[#2563EB] dark:border-[#FFA500] bg-[#EFF6FF] dark:bg-[#FFA500]/10'
               }`}
             >
-              <p className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">{n.title}</p>
-              {n.body && <p className="text-xs text-[#525252] dark:text-[#BDBDBD] mt-1">{n.body}</p>}
+              <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">{n.title}</p>
+              {n.body && <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-1">{n.body}</p>}
             </button>
           ))}
         </div>
@@ -481,20 +484,20 @@ export function BookmarksAndDownloadsPage({
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+      <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
         {mode === 'bookmarks' ? t.nav.bookmarks : t.nav.downloads}
       </h1>
 
       {loading ? (
-        <p className="text-sm text-[#BDBDBD]">Loading...</p>
+        <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">Loading...</p>
       ) : audios.length === 0 && videos.length === 0 && reels.length === 0 ? (
-        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center space-y-2">
+        <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center space-y-2">
           {mode === 'bookmarks' ? (
-            <Bookmark className="h-8 w-8 text-[#FFA500] mx-auto" />
+            <Bookmark className="h-8 w-8 text-[#2563EB] dark:text-[#FFA500] mx-auto" />
           ) : (
-            <Download className="h-8 w-8 text-[#FFA500] mx-auto" />
+            <Download className="h-8 w-8 text-[#2563EB] dark:text-[#FFA500] mx-auto" />
           )}
-          <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">
+          <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">
             {mode === 'bookmarks' ? 'No bookmarked media yet.' : 'No downloadable audios published yet.'}
           </p>
         </div>
@@ -503,19 +506,19 @@ export function BookmarksAndDownloadsPage({
           {audios.map((a) => (
             <div
               key={a.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5"
             >
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={() => playAudio(a, audios)}
-                  className="h-10 w-10 rounded-full bg-[#FFA500] text-[#0B0B0B] flex items-center justify-center shrink-0 cursor-pointer"
+                  className="h-10 w-10 rounded-full bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B] flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <Play className="h-4 w-4 fill-current" />
                 </button>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold">{a.title}</p>
-                  <p className="text-xs text-[#737373] dark:text-[#BDBDBD] tabular-nums">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">{a.title}</p>
+                  <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
                     {a.scholar?.full_name || t.brandName} · {formatDuration(a.duration_seconds)}
                   </p>
                 </div>
@@ -526,7 +529,7 @@ export function BookmarksAndDownloadsPage({
                   download
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#0B0B0B]"
+                  className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>{t.media.download}</span>
@@ -540,10 +543,10 @@ export function BookmarksAndDownloadsPage({
               key={v.id}
               type="button"
               onClick={() => onSelectVideo(v.id)}
-              className="w-full flex items-center justify-between rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 text-start hover:border-[#FFA500] cursor-pointer"
+              className="w-full flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
             >
-              <span className="text-sm font-bold">{v.title}</span>
-              <span className="text-xs font-mono tabular-nums text-[#BDBDBD]">
+              <span className="min-w-0 flex-1 truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">{v.title}</span>
+              <span className="shrink-0 text-xs font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
                 {formatDuration(v.duration_seconds)}
               </span>
             </button>
@@ -552,7 +555,7 @@ export function BookmarksAndDownloadsPage({
           {reels.length > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {reels.map((r) => (
-                <div key={r.id} className="aspect-[9/16] overflow-hidden rounded-xl border border-[#333333] bg-[#0B0B0B]">
+                <div key={r.id} className="aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B]">
                   <video src={r.video_url} controls playsInline className="h-full w-full object-cover" />
                 </div>
               ))}
@@ -577,33 +580,33 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy'
 
   return (
     <div className="max-w-3xl space-y-6">
-      <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-8 space-y-4">
-        <div className="flex items-center gap-4">
+      <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-8 space-y-4">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <img src={LOGO_SRC} alt={t.brandName} className="h-16 w-auto object-contain" />
           <div>
-            <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+            <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               {title}
             </h1>
-            <p className="text-sm text-[#FFA500] font-semibold">
+            <p className="text-sm text-[#2563EB] dark:text-[#FFA500] font-semibold">
               {t.brandName} — {t.tagline}
             </p>
           </div>
         </div>
 
         {mode === 'about' ? (
-          <div className="space-y-3 text-sm text-[#525252] dark:text-[#BDBDBD] leading-relaxed">
+          <div className="space-y-3 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
             <p>
               Hanyar Tsira is a dedicated Islamic Da&apos;awah media library and short-video social
               platform built to make authentic Quranic recitation, scholarly audio lectures, video
               series, and beneficial short reminders accessible in English, Hausa, and Arabic.
             </p>
-            <div className="flex items-center gap-2 pt-2 text-xs text-[#FFA500]">
+            <div className="flex items-center gap-2 pt-2 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500]">
               <Shield className="h-4 w-4" />
               <span>Powered by Supabase PostgreSQL, Auth, Storage, and Realtime.</span>
             </div>
           </div>
         ) : mode === 'privacy' ? (
-          <div className="space-y-3 text-sm text-[#525252] dark:text-[#BDBDBD] leading-relaxed">
+          <div className="space-y-3 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
             <p>
               When you sign in with Google, Hanyar Tsira receives your basic profile name, email
               address, and avatar via Supabase Authentication to create and secure your account.
@@ -611,11 +614,11 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy'
             <p>
               Your reels, comments, bookmarks, playlists, and direct messages are stored securely
               in Supabase with Row Level Security. We never sell personal data. Contact{' '}
-              <span className="text-[#FFA500]">useemaipaint@gmail.com</span> for data requests.
+              <span className="font-semibold text-[#2563EB] dark:text-[#FFA500]">useemaipaint@gmail.com</span> for data requests.
             </p>
           </div>
         ) : mode === 'terms' ? (
-          <div className="space-y-3 text-sm text-[#525252] dark:text-[#BDBDBD] leading-relaxed">
+          <div className="space-y-3 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
             <p>
               Hanyar Tsira is an Islamic educational media library and Da&apos;awah platform. Users
               agree to share respectful, lawful content and respect the intellectual rights of
@@ -627,11 +630,11 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy'
             </p>
           </div>
         ) : (
-          <div className="space-y-4 text-sm text-[#525252] dark:text-[#BDBDBD] leading-relaxed">
+          <div className="space-y-4 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
             <div className="flex items-start gap-2.5">
-              <HelpCircle className="h-4 w-4 text-[#FFA500] shrink-0 mt-1" />
+              <HelpCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500] shrink-0 mt-1" />
               <div>
-                <p className="font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                <p className="font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                   How do I save lectures, comment, or upload Da&apos;awah reels?
                 </p>
                 <p>
@@ -642,9 +645,9 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy'
               </div>
             </div>
             <div className="flex items-start gap-2.5">
-              <HelpCircle className="h-4 w-4 text-[#FFA500] shrink-0 mt-1" />
+              <HelpCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500] shrink-0 mt-1" />
               <div>
-                <p className="font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                <p className="font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                   How do I enable an Application Security PIN?
                 </p>
                 <p>

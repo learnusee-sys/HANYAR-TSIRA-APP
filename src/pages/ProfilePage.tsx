@@ -127,12 +127,12 @@ export function ProfilePage({
 
   if (!targetId) {
     return (
-      <div className="rounded-2xl border border-[#333333] bg-[#171717] p-10 text-center space-y-4">
-        <p className="text-sm text-[#BDBDBD]">{t.auth.signInRequiredDesc}</p>
+      <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center space-y-4">
+        <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.auth.signInRequiredDesc}</p>
         <button
           type="button"
           onClick={() => requireAuth()}
-          className="rounded-xl bg-[#FFA500] px-6 py-2.5 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+          className="rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-6 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] cursor-pointer"
         >
           {t.auth.signInWithGoogle}
         </button>
@@ -230,18 +230,18 @@ export function ProfilePage({
 
   return (
     <div className="space-y-6">
-      <div className="overflow-hidden rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]">
-        <div className="h-32 sm:h-40 w-full bg-[#0B0B0B] relative">
+      <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]">
+        <div className="h-32 sm:h-40 w-full bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] dark:from-[#0B0B0B] dark:to-[#171717] relative">
           {viewedProfile?.cover_url && (
-            <img src={viewedProfile.cover_url} alt="Cover" className="h-full w-full object-cover opacity-70" />
+            <img src={viewedProfile.cover_url} alt="Cover" className="h-full w-full object-cover opacity-80" />
           )}
         </div>
-        <div className="px-6 pb-6">
-          <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
+        <div className="px-4 sm:px-6 pb-5 sm:pb-6">
+          <div className="-mt-10 sm:-mt-12 flex flex-wrap items-end justify-between gap-4">
             <img
               src={viewedProfile?.avatar_url || LOGO_SRC}
               alt={viewedProfile?.full_name || 'Member'}
-              className="h-24 w-24 rounded-full border-4 border-[#FFFFFF] dark:border-[#171717] bg-[#0B0B0B] object-cover relative z-10"
+              className="h-20 w-20 sm:h-24 sm:w-24 rounded-full border-4 border-[#FFFFFF] dark:border-[#171717] bg-[#EFF6FF] dark:bg-[#0B0B0B] object-cover relative z-10 shadow-sm"
             />
             <div className="flex flex-wrap items-center gap-2 pt-2">
               {isOwn ? (
@@ -249,7 +249,7 @@ export function ProfilePage({
                   <button
                     type="button"
                     onClick={() => setEditOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] hover:bg-[#F28C00] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] whitespace-nowrap cursor-pointer"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
                     <span>{t.social.editProfile}</span>
@@ -258,7 +258,7 @@ export function ProfilePage({
                     type="button"
                     onClick={() => onNavigate('settings')}
                     aria-label={t.nav.settings}
-                    className="rounded-xl border border-[#E5E5E5] dark:border-[#333333] p-2 text-[#525252] dark:text-[#BDBDBD] hover:border-[#FFA500] cursor-pointer"
+                    className="rounded-xl border border-[#BFDBFE] dark:border-[#333333] p-2 text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
                   >
                     <Settings className="h-4 w-4" />
                   </button>
@@ -268,10 +268,10 @@ export function ProfilePage({
                   <button
                     type="button"
                     onClick={() => void toggleFollow()}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
                       isFollowing
-                        ? 'border border-[#333333] bg-[#0B0B0B] text-[#FFFFFF]'
-                        : 'bg-[#FFA500] text-[#0B0B0B]'
+                        ? 'border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#1D4ED8] dark:text-[#FFFFFF]'
+                        : 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
                     }`}
                   >
                     {isFollowing ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
@@ -280,15 +280,15 @@ export function ProfilePage({
                   <button
                     type="button"
                     onClick={() => void startDm()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#333333] px-4 py-2 text-xs font-bold hover:border-[#FFA500] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-4 py-2 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] whitespace-nowrap cursor-pointer"
                   >
-                    <MessageCircle className="h-4 w-4 text-[#FFA500]" />
+                    <MessageCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
                     <span>{t.social.messageUser}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => void toggleBlock()}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#333333] px-3 py-2 text-xs font-semibold text-[#BDBDBD] hover:text-[#FFA500] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-3 py-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] whitespace-nowrap cursor-pointer"
                   >
                     <Ban className="h-3.5 w-3.5" />
                     <span>{isBlocked ? t.social.unblockUser : t.social.blockUser}</span>
@@ -299,34 +299,34 @@ export function ProfilePage({
           </div>
 
           <div className="mt-4 space-y-2">
-            <h1 className="flex items-center gap-1.5 font-display text-xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+            <h1 className="flex items-center gap-1.5 font-display text-xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               <span>{viewedProfile?.full_name || 'Hanyar Tsira Member'}</span>
-              {viewedProfile?.is_verified && <BadgeCheck className="h-5 w-5 text-[#FFA500]" />}
+              {viewedProfile?.is_verified && <BadgeCheck className="h-5 w-5 text-[#2563EB] dark:text-[#FFA500]" />}
             </h1>
             {viewedProfile?.username && (
-              <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">@{viewedProfile.username}</p>
+              <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">@{viewedProfile.username}</p>
             )}
             {viewedProfile?.bio && (
-              <p className="text-sm text-[#525252] dark:text-[#BDBDBD] max-w-2xl">{viewedProfile.bio}</p>
+              <p className="text-sm text-[#475569] dark:text-[#BDBDBD] max-w-2xl">{viewedProfile.bio}</p>
             )}
-            <div className="flex items-center gap-6 pt-2 text-xs tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs tabular-nums">
               <span>
-                <strong className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                <strong className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                   {formatCompactCount(viewedProfile?.followers_count || 0)}
                 </strong>{' '}
-                <span className="text-[#737373] dark:text-[#BDBDBD]">{t.social.followers}</span>
+                <span className="text-[#475569] dark:text-[#BDBDBD]">{t.social.followers}</span>
               </span>
               <span>
-                <strong className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                <strong className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                   {formatCompactCount(viewedProfile?.following_count || 0)}
                 </strong>{' '}
-                <span className="text-[#737373] dark:text-[#BDBDBD]">{t.social.following}</span>
+                <span className="text-[#475569] dark:text-[#BDBDBD]">{t.social.following}</span>
               </span>
               <span>
-                <strong className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                <strong className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                   {formatCompactCount(viewedProfile?.likes_count || 0)}
                 </strong>{' '}
-                <span className="text-[#737373] dark:text-[#BDBDBD]">{t.social.likes}</span>
+                <span className="text-[#475569] dark:text-[#BDBDBD]">{t.social.likes}</span>
               </span>
             </div>
           </div>
@@ -334,12 +334,14 @@ export function ProfilePage({
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[#E5E5E5] dark:border-[#333333] pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-[#DBEAFE] dark:border-[#333333] pb-3">
         <button
           type="button"
           onClick={() => setTab('reels')}
-          className={`rounded-lg px-4 py-2 text-xs font-bold cursor-pointer ${
-            tab === 'reels' ? 'bg-[#FFA500] text-[#0B0B0B]' : 'text-[#BDBDBD]'
+          className={`rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
+            tab === 'reels'
+              ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
+              : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
           }`}
         >
           {t.nav.reels} ({reels.length})
@@ -349,8 +351,10 @@ export function ProfilePage({
             <button
               type="button"
               onClick={() => setTab('saved')}
-              className={`rounded-lg px-4 py-2 text-xs font-bold cursor-pointer ${
-                tab === 'saved' ? 'bg-[#FFA500] text-[#0B0B0B]' : 'text-[#BDBDBD]'
+              className={`rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
+                tab === 'saved'
+                  ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
+                  : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
               }`}
             >
               {t.social.saved} ({savedReels.length})
@@ -358,7 +362,7 @@ export function ProfilePage({
             <button
               type="button"
               onClick={() => onNavigate('reels')}
-              className="rounded-lg px-4 py-2 text-xs font-bold text-[#BDBDBD] hover:text-[#FFA500] cursor-pointer"
+              className="rounded-lg px-4 py-2 text-xs font-bold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] whitespace-nowrap cursor-pointer"
             >
               {t.reels.drafts} ({draftsCount})
             </button>
@@ -367,8 +371,10 @@ export function ProfilePage({
         <button
           type="button"
           onClick={() => setTab('playlists')}
-          className={`rounded-lg px-4 py-2 text-xs font-bold cursor-pointer ${
-            tab === 'playlists' ? 'bg-[#FFA500] text-[#0B0B0B]' : 'text-[#BDBDBD]'
+          className={`rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
+            tab === 'playlists'
+              ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
+              : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
           }`}
         >
           {t.home.playlists} ({playlists.length})
@@ -378,10 +384,10 @@ export function ProfilePage({
       {tab === 'reels' && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {reels.length === 0 ? (
-            <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">{t.reels.noReels}</p>
+            <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.reels.noReels}</p>
           ) : (
             reels.map((r) => (
-              <div key={r.id} className="aspect-[9/16] overflow-hidden rounded-xl border border-[#333333] bg-[#0B0B0B]">
+              <div key={r.id} className="aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B]">
                 <video src={r.video_url} poster={r.thumbnail_url || undefined} controls playsInline className="h-full w-full object-cover" />
               </div>
             ))
@@ -392,10 +398,10 @@ export function ProfilePage({
       {tab === 'saved' && isOwn && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {savedReels.length === 0 ? (
-            <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">No saved reels yet.</p>
+            <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">No saved reels yet.</p>
           ) : (
             savedReels.map((r) => (
-              <div key={r.id} className="aspect-[9/16] overflow-hidden rounded-xl border border-[#333333] bg-[#0B0B0B]">
+              <div key={r.id} className="aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B]">
                 <video src={r.video_url} poster={r.thumbnail_url || undefined} controls playsInline className="h-full w-full object-cover" />
               </div>
             ))
@@ -406,15 +412,15 @@ export function ProfilePage({
       {tab === 'playlists' && (
         <div className="grid gap-3 sm:grid-cols-2">
           {playlists.length === 0 ? (
-            <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">No playlists created yet.</p>
+            <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">No playlists created yet.</p>
           ) : (
             playlists.map((pl) => (
               <div
                 key={pl.id}
-                className="rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4"
+                className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4"
               >
-                <p className="text-sm font-bold">{pl.title}</p>
-                <p className="text-xs text-[#737373] dark:text-[#BDBDBD] tabular-nums">
+                <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">{pl.title}</p>
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
                   {pl.items_count} items
                 </p>
               </div>
@@ -424,58 +430,63 @@ export function ProfilePage({
       )}
 
       {editOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
           <form
             onSubmit={handleSaveProfile}
-            className="w-full max-w-md rounded-2xl border border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-xl"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+              <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {t.social.editProfile}
               </h2>
-              <button type="button" onClick={() => setEditOpen(false)} className="text-[#BDBDBD] cursor-pointer">
+              <button type="button" onClick={() => setEditOpen(false)} className="text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
-              className="block w-full text-xs text-[#BDBDBD]"
-            />
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                Profile Photo
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                className="block w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#BDBDBD]"
+              />
+            </label>
             <input
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Full Name"
-              className="w-full rounded-xl border border-[#333333] bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#FFFFFF]"
+              className="w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
             />
             <input
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="username"
-              className="w-full rounded-xl border border-[#333333] bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#FFFFFF]"
+              className="w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
             />
             <textarea
               rows={3}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder="Bio"
-              className="w-full rounded-xl border border-[#333333] bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#FFFFFF]"
+              className="w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
             />
             <input
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder="Location"
-              className="w-full rounded-xl border border-[#333333] bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#FFFFFF]"
+              className="w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
             />
-            {editError && <p className="text-xs text-[#FFA500]">{editError}</p>}
+            {editError && <p className="text-xs font-medium text-[#2563EB] dark:text-[#FFA500]">{editError}</p>}
             <button
               type="submit"
               disabled={saving}
-              className="w-full rounded-xl bg-[#FFA500] py-2.5 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+              className="w-full rounded-xl bg-[#2563EB] dark:bg-[#FFA500] py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] cursor-pointer"
             >
               {saving ? 'Saving...' : t.social.saveChanges}
             </button>

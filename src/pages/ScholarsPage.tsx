@@ -64,7 +64,9 @@ export function ScholarsPage({
       }
 
       if (sortBy === 'featured') {
-        query = query.order('is_featured', { ascending: false }).order('followers_count', { ascending: false });
+        query = query
+          .order('is_featured', { ascending: false })
+          .order('followers_count', { ascending: false });
       } else if (sortBy === 'followers') {
         query = query.order('followers_count', { ascending: false });
       } else {
@@ -165,16 +167,20 @@ export function ScholarsPage({
 
   if (selectedScholarId) {
     if (detailLoading) {
-      return <p className="py-12 text-center text-sm text-[#BDBDBD]">Loading scholar...</p>;
+      return (
+        <p className="py-12 text-center text-sm text-[#475569] dark:text-[#BDBDBD]">
+          Loading scholar...
+        </p>
+      );
     }
     if (!detailScholar) {
       return (
         <div className="py-12 text-center space-y-4">
-          <p className="text-sm text-[#BDBDBD]">{t.scholars.noScholars}</p>
+          <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.scholars.noScholars}</p>
           <button
             type="button"
             onClick={() => onSelectScholar(null)}
-            className="rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+            className="rounded-xl bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B] px-4 py-2 text-xs font-bold cursor-pointer"
           >
             {t.scholars.backToScholars}
           </button>
@@ -204,43 +210,46 @@ export function ScholarsPage({
         <button
           type="button"
           onClick={() => onSelectScholar(null)}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-[#BDBDBD] hover:text-[#FFA500] cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{t.scholars.backToScholars}</span>
         </button>
 
         {/* Scholar Header */}
-        <div className="overflow-hidden rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]">
-          <div className="h-36 sm:h-48 w-full bg-[#0B0B0B] relative">
+        <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] shadow-sm">
+          <div className="h-36 sm:h-48 w-full bg-gradient-to-r from-[#1E3A8A] via-[#1D4ED8] to-[#2563EB] dark:from-[#0B0B0B] dark:to-[#171717] relative">
             {detailScholar.banner_image_url && (
               <img
                 src={detailScholar.banner_image_url}
                 alt={detailScholar.full_name}
-                className="h-full w-full object-cover opacity-70"
+                className="h-full w-full object-cover opacity-75"
               />
             )}
           </div>
-          <div className="px-6 pb-6">
-            <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
-              <div className="flex items-end gap-4">
+          <div className="px-4 sm:px-6 pb-5 sm:pb-6">
+            <div className="-mt-10 sm:-mt-12 flex flex-wrap items-end justify-between gap-4">
+              <div className="flex items-end gap-3 sm:gap-4 min-w-0 flex-1">
                 <img
                   src={detailScholar.profile_image_url || LOGO_SRC}
                   alt={detailScholar.full_name}
-                  className="h-24 w-24 rounded-2xl border-4 border-[#FFFFFF] dark:border-[#171717] bg-[#0B0B0B] object-cover relative z-10"
+                  className="h-20 w-20 sm:h-24 sm:w-24 rounded-2xl border-4 border-[#FFFFFF] dark:border-[#171717] bg-[#EFF6FF] dark:bg-[#0B0B0B] object-cover relative z-10 shadow-md shrink-0"
                 />
-                <div className="pt-2">
-                  <h1 className="flex items-center gap-1.5 font-display text-xl sm:text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                <div className="pt-2 min-w-0 flex-1">
+                  <h1 className="flex flex-wrap items-center gap-1.5 font-display text-lg sm:text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF] break-words">
                     <span>
                       {detailScholar.title_prefix ? `${detailScholar.title_prefix} ` : ''}
                       {detailScholar.full_name}
                     </span>
-                    {detailScholar.is_verified && <BadgeCheck className="h-5 w-5 text-[#FFA500]" />}
+                    {detailScholar.is_verified && (
+                      <BadgeCheck className="h-5 w-5 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
+                    )}
                   </h1>
-                  <p className="text-xs text-[#525252] dark:text-[#BDBDBD] tabular-nums">
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
                     {detailScholar.country || 'Islamic Scholar'} ·{' '}
                     {formatCompactCount(detailScholar.followers_count)} {t.scholars.followers} ·{' '}
-                    {detailAudios.length} {t.scholars.audios} · {detailVideos.length} {t.scholars.videos}
+                    {detailAudios.length} {t.scholars.audios} · {detailVideos.length}{' '}
+                    {t.scholars.videos}
                   </p>
                 </div>
               </div>
@@ -250,8 +259,8 @@ export function ScholarsPage({
                 onClick={() => void toggleFollowScholar()}
                 className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold cursor-pointer ${
                   isFollowing
-                    ? 'border border-[#333333] bg-[#0B0B0B] text-[#FFFFFF] hover:border-[#FFA500]'
-                    : 'bg-[#FFA500] text-[#0B0B0B] hover:bg-[#F28C00]'
+                    ? 'border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#1D4ED8] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
+                    : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B]'
                 }`}
               >
                 {isFollowing ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
@@ -262,7 +271,7 @@ export function ScholarsPage({
         </div>
 
         {/* Scholar Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-[#E5E5E5] dark:border-[#333333] pb-3">
+        <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] dark:border-[#333333] pb-3">
           {(
             [
               { id: 'audios', label: `${t.scholars.audios} (${detailAudios.length})` },
@@ -277,8 +286,8 @@ export function ScholarsPage({
               onClick={() => setDetailTab(tab.id)}
               className={`rounded-lg px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
                 detailTab === tab.id
-                  ? 'bg-[#FFA500] text-[#0B0B0B]'
-                  : 'bg-[#FFFFFF] dark:bg-[#171717] text-[#525252] dark:text-[#BDBDBD] border border-[#E5E5E5] dark:border-[#333333] hover:border-[#FFA500]'
+                  ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+                  : 'bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD] border border-[#DBEAFE] dark:border-[#333333] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
               }`}
             >
               {tab.label}
@@ -287,26 +296,28 @@ export function ScholarsPage({
         </div>
 
         {detailTab === 'bio' && (
-          <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 space-y-4">
+          <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 space-y-4 shadow-sm">
             {localizedQuote && (
-              <blockquote className="rounded-xl bg-[#0B0B0B] p-4 text-sm italic text-[#FFA500]">
+              <blockquote className="rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-4 text-sm italic text-[#1D4ED8] dark:text-[#FFA500]">
                 “{localizedQuote}”
               </blockquote>
             )}
-            <p className="whitespace-pre-line text-sm leading-relaxed text-[#0B0B0B] dark:text-[#BDBDBD]">
+            <p className="whitespace-pre-line text-sm leading-relaxed text-[#0F172A] dark:text-[#BDBDBD]">
               {localizedBio || 'No biography available yet.'}
             </p>
             {detailProfile && (
-              <div className="grid gap-3 pt-4 border-t border-[#E5E5E5] dark:border-[#333333] sm:grid-cols-2 text-xs text-[#525252] dark:text-[#BDBDBD]">
+              <div className="grid gap-3 pt-4 border-t border-[#E2E8F0] dark:border-[#333333] sm:grid-cols-2 text-xs text-[#475569] dark:text-[#BDBDBD]">
                 {detailProfile.institution && (
                   <p>
-                    <strong className="text-[#0B0B0B] dark:text-[#FFFFFF]">Institution:</strong>{' '}
+                    <strong className="text-[#0F172A] dark:text-[#FFFFFF]">Institution:</strong>{' '}
                     {detailProfile.institution}
                   </p>
                 )}
                 {detailProfile.specializations?.length > 0 && (
                   <p>
-                    <strong className="text-[#0B0B0B] dark:text-[#FFFFFF]">Specializations:</strong>{' '}
+                    <strong className="text-[#0F172A] dark:text-[#FFFFFF]">
+                      Specializations:
+                    </strong>{' '}
                     {detailProfile.specializations.join(' · ')}
                   </p>
                 )}
@@ -315,7 +326,7 @@ export function ScholarsPage({
                     href={detailProfile.website_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#FFA500] hover:underline"
+                    className="inline-flex items-center gap-1 text-[#2563EB] dark:text-[#FFA500] hover:underline"
                   >
                     <span>Official Website</span>
                     <ExternalLink className="h-3 w-3" />
@@ -329,31 +340,32 @@ export function ScholarsPage({
         {detailTab === 'audios' && (
           <div className="space-y-2.5">
             {detailAudios.length === 0 ? (
-              <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">{t.media.noAudios}</p>
+              <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.media.noAudios}</p>
             ) : (
               detailAudios.map((audio) => (
                 <div
                   key={audio.id}
-                  className="flex items-center justify-between gap-4 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <button
                       type="button"
                       onClick={() => playAudio(audio, detailAudios)}
-                      className="h-10 w-10 shrink-0 rounded-full bg-[#FFA500] text-[#0B0B0B] flex items-center justify-center hover:bg-[#F28C00] cursor-pointer"
+                      className="h-10 w-10 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
                     >
                       <Play className="h-4 w-4 fill-current ms-0.5" />
                     </button>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                         {audio.title}
                       </p>
-                      <p className="text-xs text-[#737373] dark:text-[#BDBDBD] tabular-nums">
-                        {formatDuration(audio.duration_seconds)} · {formatCompactCount(audio.plays_count)} plays
+                      <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                        {formatDuration(audio.duration_seconds)} ·{' '}
+                        {formatCompactCount(audio.plays_count)} plays
                       </p>
                     </div>
                   </div>
-                  <Headphones className="h-4 w-4 text-[#BDBDBD] shrink-0" />
+                  <Headphones className="h-4 w-4 text-[#2563EB] dark:text-[#BDBDBD] shrink-0" />
                 </div>
               ))
             )}
@@ -363,30 +375,30 @@ export function ScholarsPage({
         {detailTab === 'videos' && (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {detailVideos.length === 0 ? (
-              <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">{t.media.noVideos}</p>
+              <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.media.noVideos}</p>
             ) : (
               detailVideos.map((vid) => (
                 <button
                   key={vid.id}
                   type="button"
                   onClick={() => onSelectVideo(vid.id)}
-                  className="overflow-hidden rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-start hover:border-[#FFA500] cursor-pointer"
+                  className="overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                 >
-                  <div className="relative aspect-video bg-[#0B0B0B]">
+                  <div className="relative aspect-video bg-[#0F172A] dark:bg-[#0B0B0B]">
                     <img
                       src={vid.thumbnail_url || detailScholar.profile_image_url || LOGO_SRC}
                       alt={vid.title}
                       className="h-full w-full object-cover"
                     />
-                    <span className="absolute bottom-2 end-2 rounded bg-[#0B0B0B]/85 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-[#FFFFFF]">
+                    <span className="absolute bottom-2 end-2 rounded bg-[#0F172A]/85 dark:bg-[#0B0B0B]/85 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-[#FFFFFF]">
                       {formatDuration(vid.duration_seconds)}
                     </span>
                   </div>
                   <div className="p-3">
-                    <p className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF] line-clamp-2">
+                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] line-clamp-2">
                       {vid.title}
                     </p>
-                    <p className="mt-1 text-xs text-[#737373] dark:text-[#BDBDBD] tabular-nums">
+                    <p className="mt-1 text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
                       {formatCompactCount(vid.views_count)} views
                     </p>
                   </div>
@@ -399,12 +411,12 @@ export function ScholarsPage({
         {detailTab === 'reels' && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {detailReels.length === 0 ? (
-              <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">{t.reels.noReels}</p>
+              <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.reels.noReels}</p>
             ) : (
               detailReels.map((reel) => (
                 <div
                   key={reel.id}
-                  className="relative aspect-[9/16] overflow-hidden rounded-xl border border-[#333333] bg-[#0B0B0B]"
+                  className="relative aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0F172A] dark:bg-[#0B0B0B]"
                 >
                   <video
                     src={reel.video_url}
@@ -425,29 +437,29 @@ export function ScholarsPage({
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+        <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
           {t.scholars.title}
         </h1>
-        <p className="text-sm text-[#525252] dark:text-[#BDBDBD]">{t.scholars.subtitle}</p>
+        <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.scholars.subtitle}</p>
       </div>
 
       {/* Filters */}
       <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
         <div className="relative">
-          <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#737373] dark:text-[#BDBDBD]" />
+          <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] dark:text-[#BDBDBD]" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.scholars.searchPlaceholder}
-            className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-2.5 ps-10 pe-4 text-sm text-[#0B0B0B] dark:text-[#FFFFFF] focus:border-[#FFA500] focus:outline-none"
+            className="w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-2.5 ps-10 pe-4 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
           />
         </div>
 
         <select
           value={languageFilter}
           onChange={(e) => setLanguageFilter(e.target.value)}
-          className="rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-3.5 py-2.5 text-sm text-[#0B0B0B] dark:text-[#FFFFFF] focus:border-[#FFA500] focus:outline-none"
+          className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
         >
           <option value="all">{t.scholars.allLanguages}</option>
           <option value="ha">Hausa</option>
@@ -458,7 +470,7 @@ export function ScholarsPage({
         <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as 'featured' | 'followers' | 'name')}
-          className="rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-3.5 py-2.5 text-sm text-[#0B0B0B] dark:text-[#FFFFFF] focus:border-[#FFA500] focus:outline-none"
+          className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
         >
           <option value="featured">{t.scholars.sortFeatured}</option>
           <option value="followers">{t.scholars.sortFollowers}</option>
@@ -471,13 +483,13 @@ export function ScholarsPage({
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="h-56 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] animate-pulse"
+              className="h-56 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] animate-pulse"
             />
           ))}
         </div>
       ) : scholars.length === 0 ? (
-        <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center">
-          <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">{t.scholars.noScholars}</p>
+        <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center shadow-sm">
+          <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.scholars.noScholars}</p>
         </div>
       ) : (
         <>
@@ -487,42 +499,46 @@ export function ScholarsPage({
                 key={sc.id}
                 type="button"
                 onClick={() => onSelectScholar(sc.id)}
-                className="flex flex-col rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#FFA500] transition-colors cursor-pointer"
+                className="flex flex-col rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer shadow-sm"
               >
                 <div className="flex items-center gap-3.5">
                   <img
                     src={sc.profile_image_url || LOGO_SRC}
                     alt={sc.full_name}
-                    className="h-16 w-16 rounded-xl object-cover bg-[#0B0B0B] border border-[#333333] shrink-0"
+                    className="h-16 w-16 rounded-xl object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333] shrink-0"
                   />
                   <div className="min-w-0">
-                    <h2 className="flex items-center gap-1 text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                    <h2 className="flex items-center gap-1 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                       <span className="truncate">
                         {sc.title_prefix ? `${sc.title_prefix} ` : ''}
                         {sc.full_name}
                       </span>
-                      {sc.is_verified && <BadgeCheck className="h-4 w-4 shrink-0 text-[#FFA500]" />}
+                      {sc.is_verified && (
+                        <BadgeCheck className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
+                      )}
                     </h2>
-                    <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">
+                    <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
                       {sc.country || 'Scholar'}
                     </p>
                   </div>
                 </div>
                 {sc.short_description && (
-                  <p className="mt-3 text-xs text-[#525252] dark:text-[#BDBDBD] line-clamp-2">
+                  <p className="mt-3 text-xs text-[#475569] dark:text-[#BDBDBD] line-clamp-2">
                     {sc.short_description}
                   </p>
                 )}
-                <div className="mt-auto pt-3 flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#737373] dark:text-[#BDBDBD]">
+                <div className="mt-auto pt-3 flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
                   <span className="inline-flex items-center gap-1">
-                    <Headphones className="h-3.5 w-3.5 text-[#FFA500]" />
+                    <Headphones className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
                     {sc.audios_count}
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <PlaySquare className="h-3.5 w-3.5 text-[#FFA500]" />
+                    <PlaySquare className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
                     {sc.videos_count}
                   </span>
-                  <span className="ms-auto">{formatCompactCount(sc.followers_count)} {t.scholars.followers}</span>
+                  <span className="ms-auto">
+                    {formatCompactCount(sc.followers_count)} {t.scholars.followers}
+                  </span>
                 </div>
               </button>
             ))}
@@ -533,7 +549,7 @@ export function ScholarsPage({
               <button
                 type="button"
                 onClick={() => setLimit((prev) => prev + PAGE_SIZE)}
-                className="rounded-xl border border-[#333333] bg-[#171717] px-6 py-2.5 text-xs font-bold text-[#FFFFFF] hover:border-[#FFA500] cursor-pointer"
+                className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-6 py-2.5 text-xs font-bold text-[#2563EB] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
               >
                 Load More
               </button>

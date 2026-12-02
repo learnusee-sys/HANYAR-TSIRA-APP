@@ -77,19 +77,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.dir = nextLang === 'ar' ? 'rtl' : 'ltr';
   }, []);
 
-  const applyTheme = useCallback((nextTheme: ThemePreference) => {
-    setThemeState(nextTheme);
-    localStorage.setItem('ht_theme', nextTheme);
-    const root = document.documentElement;
-    if (nextTheme === 'dark') {
-      root.classList.add('dark');
-    } else if (nextTheme === 'light') {
-      root.classList.remove('dark');
-    } else {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      root.classList.toggle('dark', prefersDark);
+  const syncThemeMeta = useCallback((isDark: boolean) => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', isDark ? '#0B0B0B' : '#2563EB');
     }
   }, []);
+
+  const applyTheme = useCallback(
+    (nextTheme: ThemePreference) => {
+      setThemeState(nextTheme);
+      localStorage.setItem('ht_theme', nextTheme);
+      const root = document.documentElement;
+      let isDark = true;
+      if (nextTheme === 'dark') {
+        root.classList.add('dark');
+        isDark = true;
+      } else if (nextTheme === 'light') {
+        root.classList.remove('dark');
+        isDark = false;
+      } else {
+        isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        root.classList.toggle('dark', isDark);
+      }
+      syncThemeMeta(isDark);
+    },
+    [syncThemeMeta]
+  );
 
   useEffect(() => {
     applyLanguage(lang);
@@ -98,11 +112,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const onSystemChange = () => {
       if (theme === 'system') {
         document.documentElement.classList.toggle('dark', media.matches);
+        syncThemeMeta(media.matches);
       }
     };
     media.addEventListener('change', onSystemChange);
     return () => media.removeEventListener('change', onSystemChange);
-  }, [lang, theme, applyLanguage, applyTheme]);
+  }, [lang, theme, applyLanguage, applyTheme, syncThemeMeta]);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);

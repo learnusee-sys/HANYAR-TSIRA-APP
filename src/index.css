@@ -1,9 +1,44 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  color-scheme: light;
+  --ht-canvas: #F8FAFC;
+  --ht-surface: #FFFFFF;
+  --ht-surface-soft: #EFF6FF;
+  --ht-border: #DBEAFE;
+  --ht-text: #0F172A;
+  --ht-muted: #475569;
+  --ht-accent: #2563EB;
+  --ht-accent-hover: #1D4ED8;
+  --ht-accent-fg: #FFFFFF;
+}
+
+.dark {
+  color-scheme: dark;
+  --ht-canvas: #0B0B0B;
+  --ht-surface: #171717;
+  --ht-surface-soft: #141414;
+  --ht-border: #333333;
+  --ht-text: #FFFFFF;
+  --ht-muted: #BDBDBD;
+  --ht-accent: #FFA500;
+  --ht-accent-hover: #F28C00;
+  --ht-accent-fg: #0B0B0B;
+}
+
 @layer base {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     font-family: "DM Sans", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+    background-color: var(--ht-canvas);
+    color: var(--ht-text);
   }
 
   h1, h2, h3, .font-display {

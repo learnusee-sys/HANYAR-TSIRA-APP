@@ -50,6 +50,9 @@ interface AdminLogRow {
   created_at: string;
 }
 
+const INPUT_CLS =
+  'w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none';
+
 export function AdminPage() {
   const { user, isAdmin, adminRoleName, t, maintenance, refreshMaintenance } = useAuth();
   const [tab, setTab] = useState<AdminTab>('dashboard');
@@ -136,19 +139,19 @@ export function AdminPage() {
     const targetEmail = user?.email || 'useemaipaint@gmail.com';
     const promoSql = `INSERT INTO public.admin_users (user_id, admin_role_id, is_active)\nSELECT u.id, r.id, true\nFROM auth.users u\nJOIN public.admin_roles r ON r.name = 'super_admin'\nWHERE u.email = '${targetEmail}'\nON CONFLICT (user_id) DO UPDATE SET admin_role_id = EXCLUDED.admin_role_id, is_active = true;`;
     return (
-      <div className="mx-auto max-w-2xl rounded-2xl border border-[#333333] bg-[#171717] p-8 space-y-4">
+      <div className="mx-auto max-w-2xl rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-8 space-y-4 shadow-sm">
         <div className="flex items-center gap-3">
-          <Shield className="h-8 w-8 text-[#FFA500] shrink-0" />
-          <div>
-            <h1 className="font-display text-xl font-bold text-[#FFFFFF]">
+          <Shield className="h-8 w-8 text-[#2563EB] dark:text-[#FFA500] shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h1 className="font-display text-lg sm:text-xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               Administrator Access Setup
             </h1>
-            <p className="text-xs text-[#BDBDBD]">
+            <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
               Sign in with Google first, then run this one-time SQL in Supabase SQL Editor to activate your Super Admin role.
             </p>
           </div>
         </div>
-        <pre className="overflow-x-auto rounded-xl border border-[#333333] bg-[#0B0B0B] p-4 text-xs font-mono text-[#FFA500]">
+        <pre className="w-full max-w-full overflow-x-auto whitespace-pre-wrap break-all sm:whitespace-pre rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-4 text-xs font-mono text-[#1D4ED8] dark:text-[#FFA500]">
           {promoSql}
         </pre>
       </div>
@@ -280,11 +283,14 @@ export function AdminPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+          <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
             {t.admin.title}
           </h1>
-          <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">
-            Role: <strong className="text-[#FFA500]">{adminRoleName || 'admin'}</strong>
+          <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+            Role:{' '}
+            <strong className="text-[#2563EB] dark:text-[#FFA500]">
+              {adminRoleName || 'admin'}
+            </strong>
           </p>
         </div>
 
@@ -293,8 +299,8 @@ export function AdminPage() {
           onClick={() => void toggleMaintenanceQuick()}
           className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold cursor-pointer ${
             mEnabled
-              ? 'border-[#FFA500] bg-[#FFA500] text-[#0B0B0B]'
-              : 'border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#525252] dark:text-[#BDBDBD]'
+              ? 'border-[#2563EB] bg-[#2563EB] text-[#FFFFFF] dark:border-[#FFA500] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+              : 'border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD]'
           }`}
         >
           <Wrench className="h-4 w-4" />
@@ -305,16 +311,16 @@ export function AdminPage() {
       </div>
 
       {/* Admin Sub-Navigation */}
-      <div className="flex flex-wrap gap-2 border-b border-[#E5E5E5] dark:border-[#333333] pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] dark:border-[#333333] pb-3">
         {navItems.map(({ id, label, Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors ${
               tab === id
-                ? 'bg-[#FFA500] text-[#0B0B0B]'
-                : 'bg-[#FFFFFF] dark:bg-[#171717] text-[#525252] dark:text-[#BDBDBD] border border-[#E5E5E5] dark:border-[#333333]'
+                ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+                : 'bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD] border border-[#DBEAFE] dark:border-[#333333]'
             }`}
           >
             <Icon className="h-3.5 w-3.5" />
@@ -335,15 +341,15 @@ export function AdminPage() {
           ].map(({ label, value, Icon }) => (
             <div
               key={label}
-              className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 flex items-center justify-between"
+              className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 flex items-center justify-between shadow-sm"
             >
               <div>
-                <p className="text-xs font-medium text-[#737373] dark:text-[#BDBDBD]">{label}</p>
-                <p className="mt-1 font-display text-3xl font-bold tabular-nums text-[#0B0B0B] dark:text-[#FFFFFF]">
+                <p className="text-xs font-medium text-[#475569] dark:text-[#BDBDBD]">{label}</p>
+                <p className="mt-1 font-display text-3xl font-bold tabular-nums text-[#0F172A] dark:text-[#FFFFFF]">
                   {formatCompactCount(value)}
                 </p>
               </div>
-              <span className="h-12 w-12 rounded-xl bg-[#0B0B0B] border border-[#333333] flex items-center justify-center text-[#FFA500]">
+              <span className="h-12 w-12 rounded-xl bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333] flex items-center justify-center text-[#2563EB] dark:text-[#FFA500]">
                 <Icon className="h-5 w-5" />
               </span>
             </div>
@@ -360,20 +366,22 @@ export function AdminPage() {
             value={userSearch}
             onChange={(e) => setUserSearch(e.target.value)}
             placeholder="Search users by name or @username..."
-            className="w-full max-w-md rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-4 py-2.5 text-sm"
+            className="w-full max-w-md rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-4 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
           />
           <div className="space-y-2.5">
             {users.map((u) => (
               <div
                 key={u.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 shadow-sm"
               >
                 <div>
-                  <p className="flex items-center gap-1.5 text-sm font-bold">
+                  <p className="flex items-center gap-1.5 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                     <span>{u.full_name || 'Member'}</span>
-                    {u.is_verified && <BadgeCheck className="h-4 w-4 text-[#FFA500]" />}
+                    {u.is_verified && (
+                      <BadgeCheck className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+                    )}
                   </p>
-                  <p className="text-xs text-[#737373] dark:text-[#BDBDBD]">
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
                     {u.username ? `@${u.username}` : u.id} ·{' '}
                     {u.is_suspended ? 'Suspended' : 'Active'}
                   </p>
@@ -382,7 +390,7 @@ export function AdminPage() {
                   <button
                     type="button"
                     onClick={() => void toggleVerifyUser(u)}
-                    className="rounded-lg border border-[#333333] px-3 py-1.5 text-xs font-bold hover:border-[#FFA500] cursor-pointer"
+                    className="rounded-lg border border-[#DBEAFE] dark:border-[#333333] px-3 py-1.5 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
                   >
                     {u.is_verified ? 'Unverify' : 'Verify'}
                   </button>
@@ -391,8 +399,8 @@ export function AdminPage() {
                     onClick={() => void toggleSuspendUser(u)}
                     className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
                       u.is_suspended
-                        ? 'bg-[#FFA500] text-[#0B0B0B]'
-                        : 'border border-[#333333] text-[#BDBDBD] hover:text-[#FFA500]'
+                        ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+                        : 'border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500]'
                     }`}
                   >
                     {u.is_suspended ? 'Unsuspend' : 'Suspend'}
@@ -407,32 +415,32 @@ export function AdminPage() {
       {tab === 'moderation' && (
         <div className="space-y-3">
           {reports.length === 0 ? (
-            <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">No moderation reports.</p>
+            <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">No moderation reports.</p>
           ) : (
             reports.map((r) => (
               <div
                 key={r.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 shadow-sm"
               >
                 <div>
-                  <p className="text-sm font-bold">
+                  <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                     {r.target_type} · {r.status}
                   </p>
-                  <p className="text-xs text-[#525252] dark:text-[#BDBDBD]">{r.reason}</p>
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">{r.reason}</p>
                 </div>
                 {r.status === 'pending' && (
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => void resolveReport(r, 'removed')}
-                      className="rounded-lg bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+                      className="rounded-lg bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B] px-3 py-1.5 text-xs font-bold cursor-pointer"
                     >
                       Remove Target
                     </button>
                     <button
                       type="button"
                       onClick={() => void resolveReport(r, 'dismissed')}
-                      className="rounded-lg border border-[#333333] px-3 py-1.5 text-xs font-bold text-[#BDBDBD] cursor-pointer"
+                      className="rounded-lg border border-[#DBEAFE] dark:border-[#333333] px-3 py-1.5 text-xs font-bold text-[#475569] dark:text-[#BDBDBD] cursor-pointer"
                     >
                       Dismiss
                     </button>
@@ -447,16 +455,18 @@ export function AdminPage() {
       {tab === 'broadcasts' && (
         <form
           onSubmit={sendBroadcast}
-          className="max-w-lg rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 space-y-4"
+          className="max-w-lg rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 space-y-4 shadow-sm"
         >
-          <h2 className="text-sm font-bold">Send Global Notification Broadcast</h2>
+          <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+            Send Global Notification Broadcast
+          </h2>
           <input
             type="text"
             required
             value={bcTitle}
             onChange={(e) => setBcTitle(e.target.value)}
             placeholder="Notification Title"
-            className="w-full rounded-xl border border-[#333333] bg-[#0B0B0B] px-3.5 py-2.5 text-sm text-[#FFFFFF]"
+            className={INPUT_CLS}
           />
           <textarea
             rows={4}
@@ -464,12 +474,16 @@ export function AdminPage() {
             value={bcBody}
             onChange={(e) => setBcBody(e.target.value)}
             placeholder="Broadcast message..."
-            className="w-full rounded-xl border border-[#333333] bg-[#0B0B0B] px-3.5 py-2.5 text-sm text-[#FFFFFF]"
+            className={INPUT_CLS}
           />
-          {bcFeedback && <p className="text-xs font-semibold text-[#FFA500]">{bcFeedback}</p>}
+          {bcFeedback && (
+            <p className="text-xs font-semibold text-[#2563EB] dark:text-[#FFA500]">
+              {bcFeedback}
+            </p>
+          )}
           <button
             type="submit"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#FFA500] px-5 py-2.5 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-5 py-2.5 text-xs font-bold cursor-pointer"
           >
             <Send className="h-4 w-4" />
             <span>Send Broadcast</span>
@@ -480,16 +494,18 @@ export function AdminPage() {
       {tab === 'settings' && (
         <form
           onSubmit={saveMaintenanceSettings}
-          className="max-w-lg rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 space-y-4"
+          className="max-w-lg rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 space-y-4 shadow-sm"
         >
-          <h2 className="text-sm font-bold">Maintenance Mode Configuration</h2>
-          <label className="flex items-center justify-between text-sm">
+          <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+            Maintenance Mode Configuration
+          </h2>
+          <label className="flex items-center justify-between text-sm text-[#0F172A] dark:text-[#FFFFFF]">
             <span>Enable Maintenance Gate for Non-Admins</span>
             <input
               type="checkbox"
               checked={mEnabled}
               onChange={(e) => setMEnabled(e.target.checked)}
-              className="h-4 w-4 accent-[#FFA500]"
+              className="h-4 w-4 accent-[#2563EB] dark:accent-[#FFA500]"
             />
           </label>
           <input
@@ -497,19 +513,23 @@ export function AdminPage() {
             value={mTitleEn}
             onChange={(e) => setMTitleEn(e.target.value)}
             placeholder="Maintenance Title"
-            className="w-full rounded-xl border border-[#333333] bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#FFFFFF]"
+            className={INPUT_CLS}
           />
           <textarea
             rows={3}
             value={mMessageEn}
             onChange={(e) => setMMessageEn(e.target.value)}
             placeholder="Maintenance Message"
-            className="w-full rounded-xl border border-[#333333] bg-[#0B0B0B] px-3.5 py-2 text-sm text-[#FFFFFF]"
+            className={INPUT_CLS}
           />
-          {settingsSaved && <p className="text-xs font-semibold text-[#FFA500]">{settingsSaved}</p>}
+          {settingsSaved && (
+            <p className="text-xs font-semibold text-[#2563EB] dark:text-[#FFA500]">
+              {settingsSaved}
+            </p>
+          )}
           <button
             type="submit"
-            className="rounded-xl bg-[#FFA500] px-5 py-2.5 text-xs font-bold text-[#0B0B0B] cursor-pointer"
+            className="rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-5 py-2.5 text-xs font-bold cursor-pointer"
           >
             Save Maintenance Settings
           </button>
@@ -519,15 +539,17 @@ export function AdminPage() {
       {tab === 'logs' && (
         <div className="space-y-2">
           {logs.length === 0 ? (
-            <p className="text-sm text-[#737373] dark:text-[#BDBDBD]">No admin activity logs yet.</p>
+            <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">No admin activity logs yet.</p>
           ) : (
             logs.map((l) => (
               <div
                 key={l.id}
-                className="flex items-center justify-between rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-4 py-3 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-4 py-3 text-xs shadow-sm"
               >
-                <span className="font-mono font-bold text-[#FFA500]">{l.action}</span>
-                <span className="text-[#737373] dark:text-[#BDBDBD]">
+                <span className="font-mono font-bold text-[#2563EB] dark:text-[#FFA500] break-all">
+                  {l.action}
+                </span>
+                <span className="text-[#475569] dark:text-[#BDBDBD]">
                   {l.target_type || '-'} · {new Date(l.created_at).toLocaleString()}
                 </span>
               </div>
