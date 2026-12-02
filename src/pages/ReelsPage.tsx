@@ -366,6 +366,17 @@ export function ReelsPage({
   const [isMuted, setIsMuted] = useState(false);
   const [activeProgress, setActiveProgress] = useState(0);
 
+  const activeReelIdRef = useRef<string | null>(null);
+  const isPausedByUserRef = useRef(false);
+  const isMutedRef = useRef(false);
+  const blockedRef = useRef(false);
+
+  const blockedByModal = Boolean(reportReel || editingDraft || feedTab === 'drafts');
+  activeReelIdRef.current = activeReelId;
+  isPausedByUserRef.current = isPausedByUser;
+  isMutedRef.current = isMuted;
+  blockedRef.current = blockedByModal;
+
   const registerVideoRef = useCallback((reelId: string, el: HTMLVideoElement | null) => {
     if (el) {
       videoRefs.current.set(reelId, el);
@@ -390,6 +401,29 @@ export function ReelsPage({
         // Ignore media element errors
       }
     });
+  }, []);
+
+  const attemptPlayVideo = useCallback((videoEl: HTMLVideoElement) => {
+    if (blockedRef.current || isPausedByUserRef.current) return;
+    videoEl.muted = isMutedRef.current;
+    if (!videoEl.paused) return;
+
+    const playPromise = videoEl.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch((err: unknown) => {
+        const name = err instanceof Error ? err.name : '';
+        if (name === 'NotAllowedError') {
+          // Browser blocked unmuted autoplay before gesture: fall back silently to muted autoplay so video ALWAYS plays like TikTok
+          videoEl.muted = true;
+          isMutedRef.current = true;
+          setIsMuted(true);
+          void videoEl.play().catch(() => {
+            // Keep video ready without forcing user-paused state
+          });
+        }
+        // Ignore AbortError caused by rapid swiping or buffering
+      });
+    }
   }, []);
 
   const loadFeed = useCallback(async () => {
@@ -466,27 +500,42 @@ export function ReelsPage({
   // Pause all videos on unmount or when browser tab goes hidden
   useEffect(() => {
     const onVisibilityChange = () => {
-      if (document.hidden) pauseAllVideos();
+      if (document.hidden) {
+        pauseAllVideos();
+      } else if (activeReelIdRef.current && !isPausedByUserRef.current && !blockedRef.current) {
+        const el = videoRefs.current.get(activeReelIdRef.current);
+        if (el) attemptPlayVideo(el);
+      }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       pauseAllVideos();
     };
-  }, [pauseAllVideos]);
+  }, [attemptPlayVideo, pauseAllVideos]);
 
-  // Observe visible reel inside the vertical snap container
+  // Observe visible reel inside the vertical snap container + instant scroll tracking
   useEffect(() => {
     if (feedTab === 'drafts' || reels.length === 0) return;
     const container = feedContainerRef.current;
     if (!container) return;
+
+    const activateReel = (targetId: string) => {
+      if (activeReelIdRef.current !== targetId) {
+        activeReelIdRef.current = targetId;
+        isPausedByUserRef.current = false;
+        setIsPausedByUser(false);
+        setActiveProgress(0);
+        setActiveReelId(targetId);
+      }
+    };
 
     const observer = new IntersectionObserver(
       (entries) => {
         let bestId: string | null = null;
         let bestRatio = 0;
         for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.55 && entry.intersectionRatio > bestRatio) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.5 && entry.intersectionRatio > bestRatio) {
             const id = (entry.target as HTMLElement).dataset.reelId || null;
             if (id) {
               bestId = id;
@@ -494,55 +543,42 @@ export function ReelsPage({
             }
           }
         }
-        if (bestId) {
-          setActiveReelId((prev) => {
-            if (prev !== bestId) {
-              setIsPausedByUser(false);
-              setActiveProgress(0);
-            }
-            return bestId;
-          });
-        }
+        if (bestId) activateReel(bestId);
       },
       {
         root: container,
-        threshold: [0.55, 0.75, 0.9],
+        threshold: [0.5, 0.7, 0.9],
       }
     );
 
     reelCardRefs.current.forEach((el) => observer.observe(el));
 
-    // Debounced scroll-snap fallback for fast flicks
-    let scrollTimer: number | null = null;
+    let scrollRaf: number | null = null;
+    const syncFromScrollPosition = () => {
+      if (!container.clientHeight) return;
+      const idx = Math.round(container.scrollTop / container.clientHeight);
+      const clampedIdx = Math.max(0, Math.min(reels.length - 1, idx));
+      const target = reels[clampedIdx];
+      if (target) activateReel(target.id);
+    };
+
     const handleScroll = () => {
-      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
-      scrollTimer = window.setTimeout(() => {
-        if (!container.clientHeight) return;
-        const idx = Math.round(container.scrollTop / container.clientHeight);
-        const target = reels[Math.max(0, Math.min(reels.length - 1, idx))];
-        if (target) {
-          setActiveReelId((prev) => {
-            if (prev !== target.id) {
-              setIsPausedByUser(false);
-              setActiveProgress(0);
-            }
-            return target.id;
-          });
-        }
-      }, 90);
+      if (scrollRaf !== null) window.cancelAnimationFrame(scrollRaf);
+      scrollRaf = window.requestAnimationFrame(syncFromScrollPosition);
     };
 
     container.addEventListener('scroll', handleScroll, { passive: true });
+    container.addEventListener('scrollend', syncFromScrollPosition, { passive: true });
     return () => {
       observer.disconnect();
       container.removeEventListener('scroll', handleScroll);
-      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+      container.removeEventListener('scrollend', syncFromScrollPosition);
+      if (scrollRaf !== null) window.cancelAnimationFrame(scrollRaf);
     };
   }, [feedTab, reels]);
 
-  // Enforce strict single-video playback whenever activeReelId or play state changes
+  // Enforce strict single-video playback whenever activeReelId or play/modal state changes
   useEffect(() => {
-    const blockedByModal = Boolean(reportReel || editingDraft || feedTab === 'drafts');
     videoRefs.current.forEach((videoEl, id) => {
       if (id !== activeReelId || blockedByModal || isPausedByUser) {
         try {
@@ -555,23 +591,7 @@ export function ReelsPage({
         }
         return;
       }
-
-      videoEl.muted = isMuted;
-      const playPromise = videoEl.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch((err: unknown) => {
-          const name = err instanceof Error ? err.name : '';
-          if (name === 'NotAllowedError') {
-            videoEl.muted = true;
-            setIsMuted(true);
-            void videoEl.play().catch(() => {
-              setIsPausedByUser(true);
-            });
-          } else {
-            setIsPausedByUser(true);
-          }
-        });
-      }
+      attemptPlayVideo(videoEl);
     });
 
     if (activeReelId && !blockedByModal && !viewedIdsRef.current.has(activeReelId)) {
@@ -581,7 +601,14 @@ export function ReelsPage({
         p_entity_id: activeReelId,
       });
     }
-  }, [activeReelId, isPausedByUser, isMuted, feedTab, reportReel, editingDraft]);
+  }, [activeReelId, isPausedByUser, blockedByModal, attemptPlayVideo]);
+
+  // Sync mute state cleanly without interrupting active play() promises
+  useEffect(() => {
+    videoRefs.current.forEach((videoEl) => {
+      videoEl.muted = isMuted;
+    });
+  }, [isMuted]);
 
   const activeIndex = reels.findIndex((r) => r.id === activeReelId);
 
@@ -901,7 +928,7 @@ export function ReelsPage({
               const isSaved = bookmarkedIds.has(reel.id);
               const isFollowed = followedAuthorIds.has(reel.author_id);
               const isActive = activeReelId === reel.id;
-              const isNearActive = Math.abs(index - (activeIndex >= 0 ? activeIndex : 0)) <= 1;
+              const isNearActive = Math.abs(index - (activeIndex >= 0 ? activeIndex : 0)) <= 2;
 
               return (
                 <article
@@ -915,9 +942,16 @@ export function ReelsPage({
                     src={reel.video_url}
                     poster={reel.thumbnail_url || undefined}
                     preload={isNearActive ? 'auto' : 'metadata'}
+                    autoPlay={isActive && !isPausedByUser}
                     loop
                     playsInline
                     muted={isMuted}
+                    onLoadedData={(e) => {
+                      if (reel.id === activeReelIdRef.current) attemptPlayVideo(e.currentTarget);
+                    }}
+                    onCanPlay={(e) => {
+                      if (reel.id === activeReelIdRef.current) attemptPlayVideo(e.currentTarget);
+                    }}
                     onClick={() => {
                       if (isActive) {
                         setIsPausedByUser((prev) => !prev);
@@ -954,12 +988,23 @@ export function ReelsPage({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setIsMuted((m) => !m);
+                        setIsMuted((m) => {
+                          const next = !m;
+                          isMutedRef.current = next;
+                          return next;
+                        });
                       }}
                       aria-label={isMuted ? t.reels.unmute : t.reels.mute}
-                      className="min-h-[44px] min-w-[44px] rounded-full bg-black/45 backdrop-blur-sm border border-white/15 flex items-center justify-center text-[#FFFFFF] hover:bg-black/65 cursor-pointer"
+                      className="min-h-[44px] px-3 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 flex items-center justify-center gap-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/70 cursor-pointer"
                     >
-                      {isMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+                      {isMuted ? (
+                        <>
+                          <VolumeX className="h-4 w-4 text-[#FFA500]" />
+                          <span>{t.reels.unmute}</span>
+                        </>
+                      ) : (
+                        <Volume2 className="h-5 w-5" />
+                      )}
                     </button>
                   </div>
 

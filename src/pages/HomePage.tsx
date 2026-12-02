@@ -3,6 +3,8 @@ import {
   ArrowRight,
   BadgeCheck,
   Bell,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Film,
   Headphones,
@@ -50,6 +52,7 @@ export function HomePage({
   const [searchTerm, setSearchTerm] = useState('');
   const [banners, setBanners] = useState<HomepageBanner[]>([]);
   const [bannerIdx, setBannerIdx] = useState(0);
+  const [slideIntervalSec, setSlideIntervalSec] = useState(5);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [scholars, setScholars] = useState<Scholar[]>([]);
@@ -64,6 +67,7 @@ export function HomePage({
       setLoading(true);
       const [
         bannerRes,
+        intervalRes,
         annRes,
         catRes,
         scholarRes,
@@ -77,7 +81,13 @@ export function HomePage({
           .select('*')
           .eq('is_active', true)
           .order('sort_order', { ascending: true })
-          .limit(5),
+          .order('created_at', { ascending: true })
+          .limit(20),
+        supabase
+          .from('application_settings')
+          .select('value')
+          .eq('key', 'hero_slide_interval_seconds')
+          .maybeSingle(),
         supabase
           .from('announcements')
           .select('*')
@@ -130,7 +140,13 @@ export function HomePage({
       ]);
 
       if (!active) return;
-      setBanners((bannerRes.data as HomepageBanner[]) || []);
+      const loadedBanners = (bannerRes.data as HomepageBanner[]) || [];
+      setBanners(loadedBanners);
+      setBannerIdx(0);
+      const rawInterval = Number(intervalRes.data?.value);
+      if (Number.isFinite(rawInterval) && rawInterval >= 2 && rawInterval <= 60) {
+        setSlideIntervalSec(rawInterval);
+      }
       setAnnouncements((annRes.data as Announcement[]) || []);
       setCategories((catRes.data as Category[]) || []);
       setScholars((scholarRes.data as Scholar[]) || []);
@@ -148,13 +164,17 @@ export function HomePage({
 
   useEffect(() => {
     if (banners.length <= 1) return;
+    const ms = Math.max(2000, slideIntervalSec * 1000);
     const timer = window.setInterval(() => {
       setBannerIdx((prev) => (prev + 1) % banners.length);
-    }, 6000);
+    }, ms);
     return () => window.clearInterval(timer);
-  }, [banners.length]);
+  }, [banners.length, slideIntervalSec]);
 
   const activeBanner = banners[bannerIdx] || null;
+  const isCustomSlideHeadline =
+    Boolean(activeBanner?.title_en) &&
+    activeBanner?.title_en.trim().toLowerCase() !== 'hero slide';
 
   const localizedBannerTitle = activeBanner
     ? (lang === 'ha'
@@ -238,26 +258,29 @@ export function HomePage({
 
       {/* Hero Banner — Royal Blue Gradient in Light Mode, Obsidian Black in Dark Mode */}
       <section className="relative overflow-hidden rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#1D4ED8] dark:bg-[#171717] text-[#FFFFFF] shadow-md">
-        {activeBanner?.image_url && (
+        {/* Crossfading Background Images */}
+        {banners.map((b, i) => (
           <img
-            src={activeBanner.image_url}
-            alt={localizedBannerTitle}
-            className="absolute inset-0 h-full w-full object-cover opacity-30"
+            key={b.id}
+            src={b.image_url}
+            alt={b.title_en}
+            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-in-out ${
+              i === bannerIdx ? 'opacity-35' : 'opacity-0'
+            }`}
           />
-        )}
-        <div className="relative z-10 grid gap-6 p-6 sm:p-10 lg:grid-cols-[1.35fr_0.65fr] lg:items-center bg-gradient-to-r from-[#1E3A8A]/95 via-[#1D4ED8]/90 to-[#2563EB]/80 dark:from-[#0B0B0B]/95 dark:via-[#0B0B0B]/80 dark:to-[#0B0B0B]/40">
+        ))}
+
+        <div className="relative z-10 grid gap-6 p-5 sm:p-8 lg:p-10 lg:grid-cols-[1.2fr_0.8fr] lg:items-center bg-gradient-to-r from-[#1E3A8A]/95 via-[#1D4ED8]/85 to-[#2563EB]/75 dark:from-[#0B0B0B]/95 dark:via-[#0B0B0B]/80 dark:to-[#0B0B0B]/50">
           <div className="space-y-4">
             <p className="text-xs font-semibold uppercase tracking-widest text-[#BFDBFE] dark:text-[#FFA500]">
               {t.brandName} · {t.tagline}
             </p>
             <h1 className="font-display text-2xl sm:text-4xl font-bold leading-tight text-[#FFFFFF]">
-              {localizedBannerTitle}
+              {t.home.welcomeHeadline}
             </h1>
-            {localizedBannerSub && (
-              <p className="max-w-xl text-sm sm:text-base text-[#E0E7FF] dark:text-[#BDBDBD] leading-relaxed">
-                {localizedBannerSub}
-              </p>
-            )}
+            <p className="max-w-xl text-sm sm:text-base text-[#E0E7FF] dark:text-[#BDBDBD] leading-relaxed">
+              {localizedBannerSub || t.home.welcomeSub}
+            </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
@@ -276,32 +299,80 @@ export function HomePage({
                 <span>{t.home.exploreLibrary}</span>
               </button>
             </div>
+          </div>
 
-            {banners.length > 1 && (
-              <div className="flex items-center gap-2 pt-2">
+          {/* Rotating Hero Photo Showcase Frame (Visible on Mobile & Desktop) */}
+          <div className="w-full">
+            {banners.length > 0 ? (
+              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-white/25 dark:border-[#333333] bg-[#0B0B0B] shadow-2xl">
                 {banners.map((b, i) => (
-                  <button
+                  <img
                     key={b.id}
-                    type="button"
-                    aria-label={`Banner ${i + 1}`}
-                    onClick={() => setBannerIdx(i)}
-                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                      i === bannerIdx
-                        ? 'w-7 bg-[#FFFFFF] dark:bg-[#FFA500]'
-                        : 'w-2 bg-white/40 dark:bg-[#BDBDBD]/40'
+                    src={b.image_url}
+                    alt={b.title_en}
+                    className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-in-out ${
+                      i === bannerIdx ? 'opacity-100' : 'opacity-0'
                     }`}
                   />
                 ))}
+
+                {/* Optional Slide Caption Overlay */}
+                {isCustomSlideHeadline && (
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-3.5 pt-8">
+                    <p className="text-xs sm:text-sm font-bold text-[#FFFFFF] line-clamp-1">
+                      {localizedBannerTitle}
+                    </p>
+                  </div>
+                )}
+
+                {banners.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBannerIdx((prev) => (prev - 1 + banners.length) % banners.length)
+                      }
+                      aria-label="Previous slide"
+                      className="absolute left-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/45 hover:bg-black/70 text-[#FFFFFF] flex items-center justify-center backdrop-blur-sm cursor-pointer"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBannerIdx((prev) => (prev + 1) % banners.length)}
+                      aria-label="Next slide"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/45 hover:bg-black/70 text-[#FFFFFF] flex items-center justify-center backdrop-blur-sm cursor-pointer"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+
+                    <div className="absolute bottom-2.5 right-3 flex items-center gap-1.5">
+                      {banners.map((b, i) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          aria-label={`Slide ${i + 1}`}
+                          onClick={() => setBannerIdx(i)}
+                          className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                            i === bannerIdx
+                              ? 'w-6 bg-[#FFFFFF] dark:bg-[#FFA500]'
+                              : 'w-1.5 bg-white/50'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="hidden lg:flex justify-center">
+                <img
+                  src={LOGO_SRC}
+                  alt={t.brandName}
+                  className="h-44 w-auto object-contain drop-shadow-2xl"
+                />
               </div>
             )}
-          </div>
-
-          <div className="hidden lg:flex justify-center">
-            <img
-              src={LOGO_SRC}
-              alt={t.brandName}
-              className="h-44 w-auto object-contain drop-shadow-2xl"
-            />
           </div>
         </div>
       </section>

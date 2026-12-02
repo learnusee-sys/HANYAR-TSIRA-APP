@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ImagePlus, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Clock, ImagePlus, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import { supabase, uploadStorageFile } from '../../lib/supabase';
 import type {
   Announcement,
@@ -93,10 +93,13 @@ export function AdminCmsTab({
   const [plTitle, setPlTitle] = useState('');
   const [plType, setPlType] = useState<'audio' | 'video' | 'mixed'>('audio');
 
-  // Banner form
+  // Banner / Hero Slideshow form
   const [banTitleEn, setBanTitleEn] = useState('');
   const [banSubEn, setBanSubEn] = useState('');
-  const [banFile, setBanFile] = useState<File | null>(null);
+  const [banFiles, setBanFiles] = useState<File[]>([]);
+  const [banUrlInput, setBanUrlInput] = useState('');
+  const [slideIntervalSec, setSlideIntervalSec] = useState('5');
+  const [savingInterval, setSavingInterval] = useState(false);
 
   // Announcement form
   const [annTitleEn, setAnnTitleEn] = useState('');
@@ -109,7 +112,7 @@ export function AdminCmsTab({
   };
 
   const loadAll = useCallback(async () => {
-    const [scRes, catRes, auRes, vidRes, plRes, banRes, annRes] = await Promise.all([
+    const [scRes, catRes, auRes, vidRes, plRes, banRes, intervalRes, annRes] = await Promise.all([
       supabase.from('scholars').select('*').order('created_at', { ascending: false }),
       supabase.from('categories').select('*').order('sort_order', { ascending: true }),
       supabase
@@ -123,7 +126,16 @@ export function AdminCmsTab({
         .order('created_at', { ascending: false })
         .limit(40),
       supabase.from('playlists').select('*').order('created_at', { ascending: false }).limit(40),
-      supabase.from('homepage_banners').select('*').order('sort_order', { ascending: true }),
+      supabase
+        .from('homepage_banners')
+        .select('*')
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('application_settings')
+        .select('value')
+        .eq('key', 'hero_slide_interval_seconds')
+        .maybeSingle(),
       supabase.from('announcements').select('*').order('created_at', { ascending: false }),
     ]);
     setScholars((scRes.data as Scholar[]) || []);
@@ -132,6 +144,10 @@ export function AdminCmsTab({
     setVideos((vidRes.data as VideoItem[]) || []);
     setPlaylists((plRes.data as Playlist[]) || []);
     setBanners((banRes.data as HomepageBanner[]) || []);
+    const rawInterval = Number(intervalRes.data?.value);
+    if (Number.isFinite(rawInterval) && rawInterval >= 2 && rawInterval <= 60) {
+      setSlideIntervalSec(String(rawInterval));
+    }
     setAnnouncements((annRes.data as Announcement[]) || []);
   }, []);
 
@@ -437,40 +453,101 @@ export function AdminCmsTab({
     }
   };
 
+  const handleSaveSlideInterval = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const secs = Math.max(2, Math.min(60, Math.round(Number(slideIntervalSec) || 5)));
+    setSavingInterval(true);
+    const { error } = await supabase.from('application_settings').upsert(
+      {
+        key: 'hero_slide_interval_seconds',
+        value: secs,
+        description: 'Hero banner slideshow rotation interval in seconds',
+        is_public: true,
+        updated_by: adminUserId,
+      },
+      { onConflict: 'key' }
+    );
+    setSavingInterval(false);
+    if (error) {
+      showFeedback(error.message, true);
+    } else {
+      setSlideIntervalSec(String(secs));
+      await onLogAction('update_hero_slide_interval', 'application_settings');
+      showFeedback(`Hero slideshow interval saved (${secs} seconds).`);
+    }
+  };
+
   const handleCreateBanner = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!banTitleEn.trim() || !banFile) return;
-    setSaving(true);
-    const up = await uploadStorageFile(
-      'homepage-banners',
-      `banners/${Date.now()}_${banFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-      banFile
-    );
-    if (up.error || !up.publicUrl) {
-      setSaving(false);
-      showFeedback(up.error || 'Banner image upload failed', true);
+    if (banFiles.length === 0 && !banUrlInput.trim()) {
+      showFeedback('Please select at least one photo or paste an image URL.', true);
       return;
     }
-    const { data, error } = await supabase
-      .from('homepage_banners')
-      .insert({
-        title_en: banTitleEn.trim(),
-        subtitle_en: banSubEn.trim() || null,
-        image_url: up.publicUrl,
-        is_active: true,
-      })
-      .select('id')
-      .single();
-    setSaving(false);
-    if (error) showFeedback(error.message, true);
-    else {
+    setSaving(true);
+    setStatusMsg(null);
+
+    const headline = banTitleEn.trim() || 'Hero Slide';
+    const sub = banSubEn.trim() || null;
+
+    if (banFiles.length > 0) {
+      for (const file of banFiles) {
+        const up = await uploadStorageFile(
+          'homepage-banners',
+          `banners/${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+          file
+        );
+        if (up.error || !up.publicUrl) {
+          setSaving(false);
+          showFeedback(up.error || 'Banner image upload failed', true);
+          return;
+        }
+        const { data, error } = await supabase
+          .from('homepage_banners')
+          .insert({
+            title_en: headline,
+            subtitle_en: sub,
+            image_url: up.publicUrl,
+            is_active: true,
+          })
+          .select('id')
+          .single();
+        if (error) {
+          setSaving(false);
+          showFeedback(error.message, true);
+          return;
+        }
+        await onLogAction('create_banner', 'homepage_banner', data?.id);
+      }
+    } else if (banUrlInput.trim()) {
+      const { data, error } = await supabase
+        .from('homepage_banners')
+        .insert({
+          title_en: headline,
+          subtitle_en: sub,
+          image_url: banUrlInput.trim(),
+          is_active: true,
+        })
+        .select('id')
+        .single();
+      if (error) {
+        setSaving(false);
+        showFeedback(error.message, true);
+        return;
+      }
       await onLogAction('create_banner', 'homepage_banner', data?.id);
-      setBanTitleEn('');
-      setBanSubEn('');
-      setBanFile(null);
-      showFeedback('Banner published.');
-      await loadAll();
     }
+
+    setSaving(false);
+    setBanTitleEn('');
+    setBanSubEn('');
+    setBanFiles([]);
+    setBanUrlInput('');
+    showFeedback(
+      banFiles.length > 1
+        ? `${banFiles.length} hero photos published.`
+        : 'Hero slide photo published.'
+    );
+    await loadAll();
   };
 
   const handleCreateAnnouncement = async (e: React.FormEvent) => {
@@ -1043,58 +1120,143 @@ export function AdminCmsTab({
       )}
 
       {entity === 'banners' && (
-        <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-          <form onSubmit={handleCreateBanner} className={CARD_CLS}>
-            <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-              Add Homepage Banner
-            </h3>
-            <input
-              type="text"
-              required
-              value={banTitleEn}
-              onChange={(e) => setBanTitleEn(e.target.value)}
-              placeholder="Headline (English)"
-              className={INPUT_CLS}
-            />
-            <input
-              type="text"
-              value={banSubEn}
-              onChange={(e) => setBanSubEn(e.target.value)}
-              placeholder="Subtitle (English)"
-              className={INPUT_CLS}
-            />
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                Banner Image (JPG / PNG)
-              </span>
+        <div className="space-y-6">
+          {/* Slide Rotation Timing Settings */}
+          <form
+            onSubmit={handleSaveSlideInterval}
+            className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 flex flex-wrap items-end justify-between gap-4 shadow-sm"
+          >
+            <div className="space-y-1 min-w-0">
+              <p className="flex items-center gap-2 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                <Clock className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+                <span>Home Hero Slideshow Timing (Seconds)</span>
+              </p>
+              <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                Choose how many seconds before the hero screen switches to the next photo (2–60s).
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {['3', '5', '8', '10'].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setSlideIntervalSec(preset)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-bold border cursor-pointer ${
+                    slideIntervalSec === preset
+                      ? 'border-[#2563EB] bg-[#EFF6FF] text-[#2563EB] dark:border-[#FFA500] dark:bg-[#FFA500]/15 dark:text-[#FFA500]'
+                      : 'border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD]'
+                  }`}
+                >
+                  {preset}s
+                </button>
+              ))}
               <input
-                type="file"
-                required
-                accept="image/*"
-                onChange={(e) => setBanFile(e.target.files?.[0] || null)}
-                className="block w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#BDBDBD]"
+                type="number"
+                min={2}
+                max={60}
+                value={slideIntervalSec}
+                onChange={(e) => setSlideIntervalSec(e.target.value)}
+                aria-label="Slide interval in seconds"
+                className="w-20 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-1.5 text-sm font-mono text-[#0F172A] dark:text-[#FFFFFF]"
               />
-            </label>
-            <button type="submit" disabled={saving} className={PRIMARY_BTN_CLS}>
-              Publish Banner
-            </button>
+              <button
+                type="submit"
+                disabled={savingInterval}
+                className="rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-4 py-2 text-xs font-bold cursor-pointer"
+              >
+                {savingInterval ? 'Saving...' : 'Save Seconds'}
+              </button>
+            </div>
           </form>
 
-          <div className="space-y-2.5">
-            {banners.map((b) => (
-              <div key={b.id} className={ROW_CLS}>
-                <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                  {b.title_en}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void deleteRow('homepage_banners', b.id)}
-                  className="text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+          <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
+            <form onSubmit={handleCreateBanner} className={CARD_CLS}>
+              <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                Add Hero Slideshow Photos
+              </h3>
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  Select 1 or Multiple Photos (JPG / PNG / WebP)
+                </span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  onChange={(e) => setBanFiles(Array.from(e.target.files || []))}
+                  className="block w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#BDBDBD]"
+                />
+                {banFiles.length > 0 && (
+                  <p className="text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500]">
+                    {banFiles.length} image(s) ready to upload
+                  </p>
+                )}
+              </label>
+              <input
+                type="url"
+                value={banUrlInput}
+                onChange={(e) => setBanUrlInput(e.target.value)}
+                placeholder="Or paste Image URL (https://...)"
+                className={INPUT_CLS}
+              />
+              <input
+                type="text"
+                value={banTitleEn}
+                onChange={(e) => setBanTitleEn(e.target.value)}
+                placeholder="Photo Caption (Optional)"
+                className={INPUT_CLS}
+              />
+              <input
+                type="text"
+                value={banSubEn}
+                onChange={(e) => setBanSubEn(e.target.value)}
+                placeholder="Subtitle (Optional)"
+                className={INPUT_CLS}
+              />
+              <button type="submit" disabled={saving} className={PRIMARY_BTN_CLS}>
+                <ImagePlus className="h-4 w-4" />
+                <span>{saving ? 'Uploading...' : 'Publish Hero Photo(s)'}</span>
+              </button>
+            </form>
+
+            <div className="space-y-2.5">
+              {banners.length === 0 ? (
+                <div className={ROW_CLS}>
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                    No hero photos uploaded yet. Upload photos on the left to display a rotating slideshow on the Home screen.
+                  </p>
+                </div>
+              ) : (
+                banners.map((b) => (
+                  <div key={b.id} className={ROW_CLS}>
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <img
+                        src={b.image_url}
+                        alt={b.title_en}
+                        className="h-14 w-24 rounded-lg object-cover border border-[#DBEAFE] dark:border-[#333333] shrink-0 bg-[#0B0B0B]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                          {b.title_en}
+                        </p>
+                        {b.subtitle_en && (
+                          <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
+                            {b.subtitle_en}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void deleteRow('homepage_banners', b.id)}
+                      aria-label="Delete hero photo"
+                      className="text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}
