@@ -26,7 +26,7 @@ import { type PlaybackSpeed, usePlayer } from '../context/PlayerContext';
 import { formatDuration, supabase } from '../lib/supabase';
 import type { Playlist } from '../types/database';
 
-const LOGO_SRC = '/assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png';
+const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 const SPEEDS: PlaybackSpeed[] = [1, 1.25, 1.5, 2];
 
 export function AddToPlaylistModal({

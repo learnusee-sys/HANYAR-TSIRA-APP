@@ -43,7 +43,7 @@ export type AppRoute =
   | 'about'
   | 'admin';
 
-const LOGO_SRC = '/assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png';
+const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 
 export function Layout({
   route,
@@ -324,6 +324,20 @@ export function Layout({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onNavigate('admin')}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                  route === 'admin'
+                    ? 'border-[#FFA500] bg-[#FFA500]/15 text-[#FFA500]'
+                    : 'border-[#E5E5E5] dark:border-[#333333] text-[#0B0B0B] dark:text-[#FFFFFF] hover:border-[#FFA500]'
+                }`}
+              >
+                <Shield className="h-3.5 w-3.5 text-[#FFA500]" />
+                <span className="hidden sm:inline">{t.nav.admin}</span>
+              </button>
+            )}
             {user ? (
               <button
                 type="button"

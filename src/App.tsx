@@ -146,7 +146,7 @@ function HanyarTsiraApp() {
         <BookmarksAndDownloadsPage mode="downloads" onSelectVideo={openVideo} />
       )}
 
-      {route === 'settings' && <SettingsPage />}
+      {route === 'settings' && <SettingsPage onNavigate={navigate} />}
       {route === 'help' && <HelpAndAboutPages mode="help" />}
       {route === 'about' && <HelpAndAboutPages mode="about" />}
       {route === 'admin' && <AdminPage />}

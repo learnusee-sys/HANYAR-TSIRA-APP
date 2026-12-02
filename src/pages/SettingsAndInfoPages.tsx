@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Bell, Bookmark, CheckCheck, Download, HelpCircle, Lock, Play, Shield, Unlock } from 'lucide-react';
+import { Bell, Bookmark, Check, CheckCheck, Copy, Download, HelpCircle, Lock, Play, RefreshCw, Shield, Unlock } from 'lucide-react';
+import type { AppRoute } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
 import { formatDuration, supabase } from '../lib/supabase';
 import type { AudioItem, NotificationItem, Profile, ReelItem, UserPrivacySettings, VideoItem } from '../types/database';
 
-const LOGO_SRC = '/assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png';
+const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 
-export function SettingsPage() {
+export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) => void }) {
   const {
     user,
+    isAdmin,
+    adminRoleName,
+    refreshProfile,
     lang,
     setLang,
     theme,
@@ -19,6 +23,7 @@ export function SettingsPage() {
     refreshSecurityState,
     requireAuth,
   } = useAuth();
+  const [copiedSql, setCopiedSql] = useState(false);
 
   const [privacy, setPrivacy] = useState<UserPrivacySettings | null>(null);
   const [blockedUsers, setBlockedUsers] = useState<{ id: string; blocked: Profile | null }[]>([]);
@@ -236,6 +241,64 @@ export function SettingsPage() {
                   </button>
                 </div>
               ))
+            )}
+          </section>
+
+          {/* Administrator Status */}
+          <section className="rounded-2xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Shield className="h-4 w-4 text-[#FFA500]" />
+                <h2 className="text-sm font-bold text-[#0B0B0B] dark:text-[#FFFFFF]">
+                  {t.nav.admin}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshProfile()}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#FFA500] hover:underline cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Refresh</span>
+              </button>
+            </div>
+            {isAdmin ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[#525252] dark:text-[#BDBDBD]">
+                  Active role: <strong className="text-[#FFA500]">{adminRoleName || 'admin'}</strong>
+                </p>
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('admin')}
+                    className="rounded-xl bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#0B0B0B] hover:bg-[#F28C00] cursor-pointer"
+                  >
+                    {t.nav.admin}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-xs text-[#525252] dark:text-[#BDBDBD]">
+                  To activate your Super Admin account, run this once in Supabase SQL Editor, then click Refresh:
+                </p>
+                <pre className="overflow-x-auto rounded-xl border border-[#333333] bg-[#0B0B0B] p-3 text-[11px] font-mono text-[#FFA500]">
+                  {`INSERT INTO public.admin_users (user_id, admin_role_id, is_active)\nSELECT '${user.id}', id, true FROM public.admin_roles WHERE name = 'super_admin'\nON CONFLICT (user_id) DO UPDATE SET admin_role_id = EXCLUDED.admin_role_id, is_active = true;`}
+                </pre>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sql = `INSERT INTO public.admin_users (user_id, admin_role_id, is_active)\nSELECT '${user.id}', id, true FROM public.admin_roles WHERE name = 'super_admin'\nON CONFLICT (user_id) DO UPDATE SET admin_role_id = EXCLUDED.admin_role_id, is_active = true;`;
+                    void navigator.clipboard?.writeText(sql);
+                    setCopiedSql(true);
+                    window.setTimeout(() => setCopiedSql(false), 1500);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#333333] px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] hover:border-[#FFA500] cursor-pointer"
+                >
+                  {copiedSql ? <Check className="h-3.5 w-3.5 text-[#FFA500]" /> : <Copy className="h-3.5 w-3.5 text-[#FFA500]" />}
+                  <span>{copiedSql ? 'Copied SQL' : 'Copy Admin SQL'}</span>
+                </button>
+              </div>
             )}
           </section>
         </>

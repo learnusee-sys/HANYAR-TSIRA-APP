@@ -14,7 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatCompactCount, supabase, uploadStorageFile } from '../lib/supabase';
 import type { Playlist, Profile, ReelItem } from '../types/database';
 
-const LOGO_SRC = '/assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png';
+const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 
 export function ProfilePage({
   viewedUserId,

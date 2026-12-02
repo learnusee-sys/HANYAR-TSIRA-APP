@@ -82,7 +82,7 @@ export function AdminPage() {
     async (action: string, targetType: string, targetId?: string) => {
       if (!user) return;
       await supabase.from('admin_activity_logs').insert({
-        admin_user_id: user.id,
+        admin_id: user.id,
         action,
         target_type: targetType,
         target_id: targetId || null,
@@ -133,13 +133,24 @@ export function AdminPage() {
   }, [isAdmin, tab, loadDashboard, loadUsers, loadReports, loadLogs]);
 
   if (!isAdmin || !user) {
+    const targetEmail = user?.email || 'useemaipaint@gmail.com';
+    const promoSql = `INSERT INTO public.admin_users (user_id, admin_role_id, is_active)\nSELECT u.id, r.id, true\nFROM auth.users u\nJOIN public.admin_roles r ON r.name = 'super_admin'\nWHERE u.email = '${targetEmail}'\nON CONFLICT (user_id) DO UPDATE SET admin_role_id = EXCLUDED.admin_role_id, is_active = true;`;
     return (
-      <div className="rounded-2xl border border-[#333333] bg-[#171717] p-10 text-center space-y-3">
-        <Shield className="h-10 w-10 text-[#FFA500] mx-auto" />
-        <h1 className="font-display text-xl font-bold text-[#FFFFFF]">Administrator Access Only</h1>
-        <p className="text-sm text-[#BDBDBD]">
-          Your account does not have an active role in the admin permissions table.
-        </p>
+      <div className="mx-auto max-w-2xl rounded-2xl border border-[#333333] bg-[#171717] p-8 space-y-4">
+        <div className="flex items-center gap-3">
+          <Shield className="h-8 w-8 text-[#FFA500] shrink-0" />
+          <div>
+            <h1 className="font-display text-xl font-bold text-[#FFFFFF]">
+              Administrator Access Setup
+            </h1>
+            <p className="text-xs text-[#BDBDBD]">
+              Sign in with Google first, then run this one-time SQL in Supabase SQL Editor to activate your Super Admin role.
+            </p>
+          </div>
+        </div>
+        <pre className="overflow-x-auto rounded-xl border border-[#333333] bg-[#0B0B0B] p-4 text-xs font-mono text-[#FFA500]">
+          {promoSql}
+        </pre>
       </div>
     );
   }
@@ -196,10 +207,10 @@ export function AdminPage() {
     await supabase
       .from('moderation_reports')
       .update({
-        status: actionTaken === 'removed' ? 'resolved' : 'dismissed',
-        reviewed_by: user.id,
-        reviewed_at: new Date().toISOString(),
-        resolution_notes: actionTaken,
+        status: actionTaken === 'removed' ? 'action_taken' : 'dismissed',
+        resolved_by: user.id,
+        resolved_at: new Date().toISOString(),
+        resolution_note: actionTaken,
       })
       .eq('id', rep.id);
     await logAction(`moderation_${actionTaken}`, rep.target_type, rep.target_id);
@@ -213,9 +224,9 @@ export function AdminPage() {
     const { data: bcRow, error } = await supabase
       .from('notification_broadcasts')
       .insert({
-        title: bcTitle.trim(),
-        body: bcBody.trim(),
-        audience: 'all',
+        title_en: bcTitle.trim(),
+        body_en: bcBody.trim(),
+        target_audience: 'all',
         created_by: user.id,
       })
       .select('id')

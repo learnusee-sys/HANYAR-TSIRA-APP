@@ -6,7 +6,7 @@ import { usePlayer } from '../context/PlayerContext';
 import { formatCompactCount, formatDuration, supabase } from '../lib/supabase';
 import type { AudioItem, Category, Playlist, Profile, ReelItem, Scholar, VideoItem } from '../types/database';
 
-const LOGO_SRC = '/assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png';
+const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 
 interface HashtagRow {
   id: string;
