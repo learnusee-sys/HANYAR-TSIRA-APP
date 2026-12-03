@@ -21,11 +21,10 @@ In **Supabase Dashboard → Authentication → URL Configuration → Redirect UR
 ---
 
 ## 2. Building Locally After Downloading Repository ZIP
-Requirements: **Node.js 22+**, **Java 21**, and **Android Studio** (for Android) or **Xcode** (for iOS on macOS).
+Requirements: **Node.js 24+**, **Java 21**, and **Android Studio** (for Android) or **Xcode** (for iOS on macOS).
 
 ```bash
 npm install --legacy-peer-deps
-npm install -D --legacy-peer-deps @capacitor/cli@^9.0.0 @capacitor/android@^9.0.0
 npx cap add android
 npm run mobile:android
 ```

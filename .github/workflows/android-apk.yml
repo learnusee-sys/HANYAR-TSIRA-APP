@@ -19,10 +19,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -31,12 +31,15 @@ jobs:
           java-version: 21
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
-            npm ci --legacy-peer-deps
+            npm ci --legacy-peer-deps || npm install --legacy-peer-deps
           else
             npm install --legacy-peer-deps
           fi
@@ -48,9 +51,6 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run build
 
-      - name: Install Capacitor Android toolchain
-        run: npm install --no-save --legacy-peer-deps @capacitor/cli@^9.0.0 @capacitor/android@^9.0.0
-
       - name: Add Android project and sync assets
         run: |
           if [ ! -d android ]; then
@@ -60,38 +60,43 @@ jobs:
 
       - name: Configure app icon and OAuth deep link
         run: |
-          node -e '
-            const fs = require("fs");
-            const path = require("path");
-            const iconSrc = path.join("public", "pwa-512x512.png");
-            const resDir = path.join("android", "app", "src", "main", "res");
-            if (fs.existsSync(iconSrc) && fs.existsSync(resDir)) {
-              for (const dir of fs.readdirSync(resDir)) {
-                if (dir.startsWith("mipmap-")) {
-                  const targetDir = path.join(resDir, dir);
-                  for (const name of ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]) {
-                    const dest = path.join(targetDir, name);
-                    if (fs.existsSync(dest)) fs.copyFileSync(iconSrc, dest);
+          node << 'EOF'
+          const fs = require("fs");
+          const path = require("path");
+
+          const iconSrc = path.join("public", "pwa-512x512.png");
+          const resDir = path.join("android", "app", "src", "main", "res");
+          if (fs.existsSync(iconSrc) && fs.existsSync(resDir)) {
+            for (const dir of fs.readdirSync(resDir)) {
+              if (dir.startsWith("mipmap-")) {
+                const targetDir = path.join(resDir, dir);
+                for (const name of ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]) {
+                  const dest = path.join(targetDir, name);
+                  if (fs.existsSync(dest)) {
+                    fs.copyFileSync(iconSrc, dest);
                   }
                 }
               }
             }
-            const manifestPath = path.join("android", "app", "src", "main", "AndroidManifest.xml");
-            if (fs.existsSync(manifestPath)) {
-              let xml = fs.readFileSync(manifestPath, "utf8");
-              if (!xml.includes("com.hanyartsira.app")) {
-                const intentFilter = `
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.hanyartsira.app" android:host="auth" />
-            </intent-filter>`;
-                xml = xml.replace("</activity>", `${intentFilter}\n        </activity>`);
-                fs.writeFileSync(manifestPath, xml, "utf8");
-              }
+          }
+
+          const manifestPath = path.join("android", "app", "src", "main", "AndroidManifest.xml");
+          if (fs.existsSync(manifestPath)) {
+            let xml = fs.readFileSync(manifestPath, "utf8");
+            if (!xml.includes("com.hanyartsira.app")) {
+              const intentFilter = [
+                '            <intent-filter>',
+                '                <action android:name="android.intent.action.VIEW" />',
+                '                <category android:name="android.intent.category.DEFAULT" />',
+                '                <category android:name="android.intent.category.BROWSABLE" />',
+                '                <data android:scheme="com.hanyartsira.app" android:host="auth" />',
+                '            </intent-filter>'
+              ].join("\n");
+              xml = xml.replace("</activity>", `${intentFilter}\n        </activity>`);
+              fs.writeFileSync(manifestPath, xml, "utf8");
             }
-          '
+          }
+          EOF
 
       - name: Build Debug APK
         run: |
