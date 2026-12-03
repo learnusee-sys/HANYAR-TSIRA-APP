@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { type PlaybackSpeed, usePlayer } from '../context/PlayerContext';
+import { nativeShare, triggerHaptic } from '../lib/native';
 import { formatDuration, supabase } from '../lib/supabase';
 import type { Playlist } from '../types/database';
 
@@ -314,16 +315,10 @@ export function PersistentAudioPlayer() {
   const handleShareAudio = async () => {
     const baseUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`;
     const text = `${currentAudio.title}${currentAudio.scholar?.full_name ? ` — ${currentAudio.scholar.full_name}` : ''}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: currentAudio.title, text, url: baseUrl });
-        return;
-      }
-      await navigator.clipboard.writeText(`${text}\n${baseUrl}`);
+    const res = await nativeShare({ title: currentAudio.title, text, url: baseUrl });
+    if (res === 'copied') {
       setCopiedShare(true);
       window.setTimeout(() => setCopiedShare(false), 1800);
-    } catch {
-      // Ignored safely
     }
   };
 
@@ -333,7 +328,7 @@ export function PersistentAudioPlayer() {
     <>
       {/* Persistent Mini Audio Player */}
       {!isFullPlayerOpen && (
-        <div className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] lg:bottom-4 left-2.5 right-2.5 sm:left-3 sm:right-3 lg:left-auto lg:right-6 lg:w-[420px] z-30 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#0F172A] dark:text-[#FFFFFF] shadow-xl">
+        <div className="fixed bottom-[calc(3.9rem+env(safe-area-inset-bottom))] lg:bottom-4 left-2.5 right-2.5 sm:left-3 sm:right-3 lg:left-auto lg:right-6 lg:w-[420px] z-30 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#171717]/95 backdrop-blur-md text-[#0F172A] dark:text-[#FFFFFF] shadow-xl">
           <div className="h-0.5 w-full bg-[#DBEAFE] dark:bg-[#333333] rounded-t-xl overflow-hidden">
             <div
               className="h-full bg-[#2563EB] dark:bg-[#FFA500] transition-all duration-150"
@@ -392,7 +387,7 @@ export function PersistentAudioPlayer() {
 
       {/* Full Audio Player Modal */}
       {isFullPlayerOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-[#F8FAFC] dark:bg-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex flex-col bg-[#F8FAFC] dark:bg-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
           <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-4 sm:px-6 py-4 sm:py-6 gap-4 sm:gap-6">
             {/* Top Bar */}
             <div className="flex items-center justify-between">
@@ -565,7 +560,10 @@ export function PersistentAudioPlayer() {
 
                 <button
                   type="button"
-                  onClick={togglePlay}
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    togglePlay();
+                  }}
                   aria-label={isPlaying ? t.media.pause : t.media.play}
                   className="h-12 w-12 sm:h-14 sm:w-14 flex items-center justify-center rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] cursor-pointer shrink-0 shadow-md"
                 >

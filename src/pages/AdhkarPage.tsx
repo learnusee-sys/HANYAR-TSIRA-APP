@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Moon, RotateCcw, Sparkles, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { triggerHaptic } from '../lib/native';
 
 interface DhikrPreset {
   id: string;
@@ -228,13 +229,7 @@ export function AdhkarPage() {
     const next = count + 1;
     setCount(next);
     setDailyTotal((prev) => prev + 1);
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      if (next % target === 0) {
-        navigator.vibrate([45, 45, 90]);
-      } else {
-        navigator.vibrate(18);
-      }
-    }
+    void triggerHaptic(next % target === 0 ? 'heavy' : 'light');
   };
 
   const handleSelectPreset = (preset: DhikrPreset) => {
@@ -247,9 +242,7 @@ export function AdhkarPage() {
     setAdhkarProgress((prev) => {
       const current = prev[item.id] || 0;
       if (current >= item.repeatTarget) return prev;
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        navigator.vibrate(15);
-      }
+      void triggerHaptic('light');
       return { ...prev, [item.id]: current + 1 };
     });
   };

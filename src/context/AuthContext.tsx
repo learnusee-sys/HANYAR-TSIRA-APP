@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
 import type { Session, User } from '@supabase/supabase-js';
+import { isNativeMobileApp, syncNativeStatusBar } from '../lib/native';
 import { supabase } from '../lib/supabase';
 import { TRANSLATIONS, type Translations } from '../i18n/translations';
 import type {
@@ -78,10 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const syncThemeMeta = useCallback((isDark: boolean) => {
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', isDark ? '#0B0B0B' : '#2563EB');
-    }
+    void syncNativeStatusBar(isDark);
   }, []);
 
   const applyTheme = useCallback(
@@ -343,9 +342,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user, refreshCounts]);
 
+  useEffect(() => {
+    if (!isNativeMobileApp()) return;
+    let handlePromise = CapApp.addListener('appUrlOpen', async ({ url }) => {
+      try {
+        const parsed = new URL(url);
+        const code = parsed.searchParams.get('code');
+        if (code) {
+          await supabase.auth.exchangeCodeForSession(code);
+        }
+      } catch {
+        // Ignore malformed deep link
+      }
+    });
+    return () => {
+      void handlePromise.then((h) => h.remove());
+    };
+  }, []);
+
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
-    const redirectUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`;
+    const redirectUrl = isNativeMobileApp()
+      ? 'com.hanyartsira.app://auth/callback'
+      : `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {

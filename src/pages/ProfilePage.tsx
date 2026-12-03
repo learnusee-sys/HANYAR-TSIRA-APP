@@ -334,11 +334,11 @@ export function ProfilePage({
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[#DBEAFE] dark:border-[#333333] pb-3">
+      <div className="flex overflow-x-auto no-scrollbar gap-2 border-b border-[#DBEAFE] dark:border-[#333333] pb-3">
         <button
           type="button"
           onClick={() => setTab('reels')}
-          className={`rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 min-h-[40px] rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
             tab === 'reels'
               ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
               : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
@@ -351,7 +351,7 @@ export function ProfilePage({
             <button
               type="button"
               onClick={() => setTab('saved')}
-              className={`rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
+              className={`shrink-0 min-h-[40px] rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
                 tab === 'saved'
                   ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
                   : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
@@ -362,7 +362,7 @@ export function ProfilePage({
             <button
               type="button"
               onClick={() => onNavigate('reels')}
-              className="rounded-lg px-4 py-2 text-xs font-bold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] whitespace-nowrap cursor-pointer"
+              className="shrink-0 min-h-[40px] rounded-lg px-4 py-2 text-xs font-bold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] whitespace-nowrap cursor-pointer"
             >
               {t.reels.drafts} ({draftsCount})
             </button>
@@ -371,7 +371,7 @@ export function ProfilePage({
         <button
           type="button"
           onClick={() => setTab('playlists')}
-          className={`rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 min-h-[40px] rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
             tab === 'playlists'
               ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
               : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'

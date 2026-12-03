@@ -32,8 +32,60 @@ export default defineConfig(() => {
           background_color: '#F8FAFC',
           display: 'standalone',
           orientation: 'portrait-primary',
+          prefer_related_applications: false,
+          categories: ['education', 'lifestyle', 'social'],
           start_url: isRelative ? './' : '/',
           scope: isRelative ? './' : '/',
+          shortcuts: [
+            {
+              name: 'Da\'awah Reels',
+              short_name: 'Reels',
+              url: isRelative ? './?view=reels' : '/?view=reels',
+              icons: [
+                {
+                  src: isRelative ? './pwa-192x192.png' : '/pwa-192x192.png',
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
+            },
+            {
+              name: 'Tasbih & Adhkar',
+              short_name: 'Adhkar',
+              url: isRelative ? './?view=adhkar' : '/?view=adhkar',
+              icons: [
+                {
+                  src: isRelative ? './pwa-192x192.png' : '/pwa-192x192.png',
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
+            },
+            {
+              name: 'Audio Library',
+              short_name: 'Audios',
+              url: isRelative ? './?view=audios' : '/?view=audios',
+              icons: [
+                {
+                  src: isRelative ? './pwa-192x192.png' : '/pwa-192x192.png',
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
+            },
+            {
+              name: 'Video Lectures',
+              short_name: 'Videos',
+              url: isRelative ? './?view=videos' : '/?view=videos',
+              icons: [
+                {
+                  src: isRelative ? './pwa-192x192.png' : '/pwa-192x192.png',
+                  sizes: '192x192',
+                  type: 'image/png',
+                },
+              ],
+            },
+          ],
           icons: [
             {
               src: isRelative ? './pwa-192x192.png' : '/pwa-192x192.png',

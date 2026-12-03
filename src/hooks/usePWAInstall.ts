@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isNativeMobileApp, isStandaloneApp } from '../lib/native';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -7,15 +8,16 @@ interface BeforeInstallPromptEvent extends Event {
 
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(() => isStandaloneApp());
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
-    const checkStandalone = () =>
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    if (isNativeMobileApp()) {
+      setIsInstalled(true);
+      return;
+    }
 
-    setIsInstalled(checkStandalone());
+    setIsInstalled(isStandaloneApp());
 
     const ua = window.navigator.userAgent;
     const isIOSDevice =

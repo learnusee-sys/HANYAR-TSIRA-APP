@@ -271,7 +271,7 @@ export function ScholarsPage({
         </div>
 
         {/* Scholar Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] dark:border-[#333333] pb-3">
+        <div className="flex overflow-x-auto no-scrollbar gap-2 border-b border-[#E2E8F0] dark:border-[#333333] pb-3">
           {(
             [
               { id: 'audios', label: `${t.scholars.audios} (${detailAudios.length})` },
@@ -284,7 +284,7 @@ export function ScholarsPage({
               key={tab.id}
               type="button"
               onClick={() => setDetailTab(tab.id)}
-              className={`rounded-lg px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+              className={`whitespace-nowrap shrink-0 min-h-[40px] rounded-lg px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
                 detailTab === tab.id
                   ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
                   : 'bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD] border border-[#DBEAFE] dark:border-[#333333] hover:border-[#2563EB] dark:hover:border-[#FFA500]'

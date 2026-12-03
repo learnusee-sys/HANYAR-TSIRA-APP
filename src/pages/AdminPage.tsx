@@ -640,7 +640,7 @@ export function AdminPage() {
             className="fixed inset-0 bg-black/70"
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#FFFFFF] dark:bg-[#171717] border-e border-[#DBEAFE] dark:border-[#333333] p-4 overflow-y-auto">
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#FFFFFF] dark:bg-[#171717] border-e border-[#DBEAFE] dark:border-[#333333] p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-y-auto">
             <div className="flex items-center justify-end pb-2">
               <button
                 type="button"

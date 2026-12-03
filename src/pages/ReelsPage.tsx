@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { nativeShare, triggerHaptic } from '../lib/native';
 import { formatCompactCount, supabase, uploadStorageFile } from '../lib/supabase';
 import type { Category, CommentReply, ReelComment, ReelItem } from '../types/database';
 
@@ -646,6 +647,7 @@ export function ReelsPage({
 
   const toggleLike = async (reel: ReelItem) => {
     if (!requireAuth() || !user) return;
+    void triggerHaptic('light');
     const liked = likedIds.has(reel.id);
     if (liked) {
       await supabase.from('reel_likes').delete().eq('reel_id', reel.id).eq('user_id', user.id);
@@ -668,6 +670,7 @@ export function ReelsPage({
 
   const toggleBookmark = async (reel: ReelItem) => {
     if (!requireAuth() || !user) return;
+    void triggerHaptic('light');
     const saved = bookmarkedIds.has(reel.id);
     if (saved) {
       await supabase.from('bookmarks').delete().eq('reel_id', reel.id).eq('user_id', user.id);
@@ -686,6 +689,7 @@ export function ReelsPage({
 
   const toggleFollowAuthor = async (authorId: string) => {
     if (!requireAuth() || !user || authorId === user.id) return;
+    void triggerHaptic('light');
     const followed = followedAuthorIds.has(authorId);
     if (followed) {
       await supabase
@@ -705,14 +709,17 @@ export function ReelsPage({
   };
 
   const handleShare = async (reel: ReelItem) => {
+    void triggerHaptic('light');
     const baseUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`;
     const shareUrl = `${baseUrl}?reel=${reel.id}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    const outcome = await nativeShare({
+      title: reel.caption || 'Hanyar Tsira Reel',
+      text: reel.caption || "Watch this Islamic Da'awah reminder on Hanyar Tsira",
+      url: shareUrl,
+    });
+    if (outcome === 'copied') {
       setCopiedId(reel.id);
       window.setTimeout(() => setCopiedId(null), 1500);
-    } catch {
-      // Fallback ignored safely
     }
     void supabase.rpc('increment_media_counter', {
       p_entity_type: 'reel_share',
@@ -814,9 +821,9 @@ export function ReelsPage({
   };
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2.5 sm:space-y-4">
       {/* Header Tabs */}
-      <div className="mx-auto max-w-[430px] md:max-w-xl flex flex-wrap items-center justify-between gap-3">
+      <div className="mx-auto max-w-[430px] md:max-w-xl flex flex-wrap items-center justify-between gap-3 px-3 sm:px-0">
         <div className="flex items-center gap-4">
           <button
             type="button"
@@ -921,7 +928,7 @@ export function ReelsPage({
           {/* TikTok-style Full-Height Snap-Scroll Feed */}
           <div
             ref={feedContainerRef}
-            className="w-full max-w-[430px] h-[calc(100dvh-11.5rem)] sm:h-[calc(100dvh-11rem)] lg:h-[calc(100dvh-9rem)] min-h-[430px] max-h-[820px] overflow-y-auto snap-y snap-mandatory overscroll-y-contain rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B] shadow-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="w-full sm:max-w-[430px] h-[calc(100dvh-10.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-10.75rem)] lg:h-[calc(100dvh-8.75rem)] min-h-[430px] max-h-[840px] overflow-y-auto snap-y snap-mandatory overscroll-y-contain sm:rounded-2xl sm:border sm:border-[#DBEAFE] sm:dark:border-[#333333] bg-[#0B0B0B] shadow-lg no-scrollbar"
           >
             {reels.map((reel, index) => {
               const isLiked = likedIds.has(reel.id);
@@ -1182,8 +1189,9 @@ export function ReelsPage({
 
       {/* Comments & Nested Replies Drawer */}
       {activeCommentReel && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4">
-          <div className="w-full max-w-lg rounded-t-2xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-4 max-h-[85dvh] flex flex-col shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4">
+          <div className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4 max-h-[85dvh] flex flex-col shadow-xl">
+            <div className="w-10 h-1.5 rounded-full bg-[#CBD5E1] dark:bg-[#404040] mx-auto sm:hidden shrink-0" />
             <div className="flex items-center justify-between border-b border-[#DBEAFE] dark:border-[#333333] pb-3">
               <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {t.media.comments} ({comments.length})

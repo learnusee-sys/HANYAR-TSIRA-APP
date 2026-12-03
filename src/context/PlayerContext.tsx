@@ -188,6 +188,91 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setCurrentTime(0);
   }, []);
 
+  const togglePlayRef = useRef<() => void>(() => {});
+  const playPreviousRef = useRef<() => void>(() => {});
+  const skipByRef = useRef<(d: number) => void>(() => {});
+  const seekToRef = useRef<(s: number) => void>(() => {});
+
+  useEffect(() => {
+    togglePlayRef.current = togglePlay;
+    playPreviousRef.current = playPrevious;
+    skipByRef.current = skipBy;
+    seekToRef.current = seekTo;
+  }, [togglePlay, playPrevious, skipBy, seekTo]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    if (!currentAudio) {
+      ms.metadata = null;
+      ms.playbackState = 'none';
+      return;
+    }
+
+    const fallbackArt = new URL(
+      `${import.meta.env.BASE_URL}pwa-512x512.png`,
+      window.location.href
+    ).toString();
+    const artUrl = currentAudio.cover_image_url || currentAudio.scholar?.profile_image_url || fallbackArt;
+
+    try {
+      ms.metadata = new MediaMetadata({
+        title: currentAudio.title,
+        artist: currentAudio.scholar?.full_name || 'Hanyar Tsira',
+        album: 'Hanyar Tsira',
+        artwork: [{ src: artUrl, sizes: '512x512' }],
+      });
+    } catch {
+      // Ignore environments with restricted MediaMetadata
+    }
+
+    ms.playbackState = isPlaying ? 'playing' : 'paused';
+
+    const safeHandler = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        // Unsupported action on platform
+      }
+    };
+
+    safeHandler('play', () => {
+      if (audioRef.current?.paused) togglePlayRef.current();
+    });
+    safeHandler('pause', () => {
+      if (audioRef.current && !audioRef.current.paused) togglePlayRef.current();
+    });
+    safeHandler('previoustrack', () => playPreviousRef.current());
+    safeHandler('nexttrack', () => playNextRef.current());
+    safeHandler('seekbackward', (details) => skipByRef.current(-(details.seekOffset || 10)));
+    safeHandler('seekforward', (details) => skipByRef.current(details.seekOffset || 10));
+    safeHandler('seekto', (details) => {
+      if (typeof details.seekTime === 'number') seekToRef.current(details.seekTime);
+    });
+  }, [currentAudio, isPlaying]);
+
+  useEffect(() => {
+    if (
+      typeof navigator === 'undefined' ||
+      !('mediaSession' in navigator) ||
+      typeof navigator.mediaSession.setPositionState !== 'function' ||
+      !currentAudio
+    ) {
+      return;
+    }
+    const safeDuration = Math.max(duration || currentAudio.duration_seconds || 0, 0);
+    if (safeDuration <= 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: safeDuration,
+        playbackRate: speed,
+        position: Math.min(currentTime, safeDuration),
+      });
+    } catch {
+      // Ignore position state sync error
+    }
+  }, [currentAudio, currentTime, duration, speed]);
+
   useEffect(() => {
     const el = new Audio();
     el.preload = 'metadata';

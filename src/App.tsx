@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
 import { type AppRoute, Layout } from './components/Layout';
 import { AuthProvider } from './context/AuthContext';
-import { PlayerProvider } from './context/PlayerContext';
+import { PlayerProvider, usePlayer } from './context/PlayerContext';
+import { isNativeMobileApp } from './lib/native';
 import { AdminPage } from './pages/AdminPage';
 import { AdhkarPage } from './pages/AdhkarPage';
 import { ExplorePage } from './pages/ExplorePage';
@@ -18,52 +20,220 @@ import {
   SettingsPage,
 } from './pages/SettingsAndInfoPages';
 
+interface NavSnapshot {
+  htRoute: AppRoute;
+  scholarId: string | null;
+  videoId: string | null;
+  profileId: string | null;
+  conversationId: string | null;
+}
+
+const VALID_VIEWS = new Set<AppRoute>([
+  'home',
+  'scholars',
+  'audios',
+  'videos',
+  'reels',
+  'explore',
+  'adhkar',
+  'bookmarks',
+  'downloads',
+  'messages',
+  'notifications',
+  'profile',
+  'settings',
+  'help',
+  'about',
+  'privacy',
+  'terms',
+  'admin',
+]);
+
+function getInitialRouteFromQuery(): {
+  route: AppRoute;
+  scholarId: string | null;
+  videoId: string | null;
+} {
+  if (typeof window === 'undefined') {
+    return { route: 'home', scholarId: null, videoId: null };
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('code') || params.get('error')) {
+    return { route: 'home', scholarId: null, videoId: null };
+  }
+  const vid = params.get('video');
+  if (vid) return { route: 'videos', scholarId: null, videoId: vid };
+  const sch = params.get('scholar');
+  if (sch) return { route: 'scholars', scholarId: sch, videoId: null };
+  if (params.get('reel')) return { route: 'reels', scholarId: null, videoId: null };
+  const view = params.get('view') as AppRoute | null;
+  if (view && VALID_VIEWS.has(view)) {
+    return { route: view, scholarId: null, videoId: null };
+  }
+  return { route: 'home', scholarId: null, videoId: null };
+}
+
 function HanyarTsiraApp() {
-  const [route, setRoute] = useState<AppRoute>('home');
-  const [selectedScholarId, setSelectedScholarId] = useState<string | null>(null);
-  const [selectedVideoId, setSelectedVideoId] = useState<string | null>(null);
+  const initial = getInitialRouteFromQuery();
+  const [route, setRoute] = useState<AppRoute>(initial.route);
+  const [selectedScholarId, setSelectedScholarId] = useState<string | null>(initial.scholarId);
+  const [selectedVideoId, setSelectedVideoId] = useState<string | null>(initial.videoId);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [uploadReelOpen, setUploadReelOpen] = useState(false);
   const [reelsRefreshKey, setReelsRefreshKey] = useState(0);
+  const { isFullPlayerOpen, setIsFullPlayerOpen } = usePlayer();
+
+  const historyDepthRef = useRef(0);
+  const stateRef = useRef<NavSnapshot>({
+    htRoute: initial.route,
+    scholarId: initial.scholarId,
+    videoId: initial.videoId,
+    profileId: null,
+    conversationId: null,
+  });
+  stateRef.current = {
+    htRoute: route,
+    scholarId: selectedScholarId,
+    videoId: selectedVideoId,
+    profileId: selectedProfileId,
+    conversationId: selectedConversationId,
+  };
+
+  const commitNavigation = useCallback((next: NavSnapshot, push = true) => {
+    setSelectedScholarId(next.scholarId);
+    setSelectedVideoId(next.videoId);
+    setSelectedProfileId(next.profileId);
+    setSelectedConversationId(next.conversationId);
+    setRoute(next.htRoute);
+    if (push) {
+      historyDepthRef.current += 1;
+      window.history.pushState(next, '');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    if (!window.history.state?.htRoute) {
+      window.history.replaceState(stateRef.current, '');
+    }
+
+    const onPopState = (e: PopStateEvent) => {
+      const snap = e.state as NavSnapshot | null;
+      if (snap && snap.htRoute) {
+        historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
+        setSelectedScholarId(snap.scholarId ?? null);
+        setSelectedVideoId(snap.videoId ?? null);
+        setSelectedProfileId(snap.profileId ?? null);
+        setSelectedConversationId(snap.conversationId ?? null);
+        setRoute(snap.htRoute);
+      } else {
+        setSelectedScholarId(null);
+        setSelectedVideoId(null);
+        setSelectedProfileId(null);
+        setRoute('home');
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (!isNativeMobileApp()) return;
+    const listenerPromise = CapApp.addListener('backButton', ({ canGoBack }) => {
+      if (uploadReelOpen) {
+        setUploadReelOpen(false);
+        return;
+      }
+      if (isFullPlayerOpen) {
+        setIsFullPlayerOpen(false);
+        return;
+      }
+      if (historyDepthRef.current > 0 || canGoBack) {
+        window.history.back();
+        return;
+      }
+      if (stateRef.current.htRoute !== 'home') {
+        commitNavigation(
+          {
+            htRoute: 'home',
+            scholarId: null,
+            videoId: null,
+            profileId: null,
+            conversationId: null,
+          },
+          false
+        );
+        return;
+      }
+      void CapApp.exitApp();
+    });
+    return () => {
+      void listenerPromise.then((h) => h.remove());
+    };
+  }, [uploadReelOpen, isFullPlayerOpen, setIsFullPlayerOpen, commitNavigation]);
 
   const navigate = (next: AppRoute) => {
-    if (next !== 'scholars') setSelectedScholarId(null);
-    if (next !== 'videos') setSelectedVideoId(null);
-    if (next !== 'profile') setSelectedProfileId(null);
-    setRoute(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    commitNavigation({
+      htRoute: next,
+      scholarId: next === 'scholars' ? selectedScholarId : null,
+      videoId: next === 'videos' ? selectedVideoId : null,
+      profileId: next === 'profile' ? selectedProfileId : null,
+      conversationId: selectedConversationId,
+    });
   };
 
   const openScholar = (scholarId: string) => {
-    setSelectedScholarId(scholarId);
-    setRoute('scholars');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    commitNavigation({
+      htRoute: 'scholars',
+      scholarId,
+      videoId: null,
+      profileId: null,
+      conversationId: selectedConversationId,
+    });
   };
 
   const openVideo = (videoId: string | null) => {
-    setSelectedVideoId(videoId);
-    setRoute('videos');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    commitNavigation({
+      htRoute: 'videos',
+      scholarId: null,
+      videoId,
+      profileId: null,
+      conversationId: selectedConversationId,
+    });
   };
 
   const openProfile = (userId: string) => {
-    setSelectedProfileId(userId);
-    setRoute('profile');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    commitNavigation({
+      htRoute: 'profile',
+      scholarId: null,
+      videoId: null,
+      profileId: userId,
+      conversationId: selectedConversationId,
+    });
   };
 
   const openConversation = (conversationId: string) => {
-    setSelectedConversationId(conversationId);
-    setRoute('messages');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    commitNavigation({
+      htRoute: 'messages',
+      scholarId: null,
+      videoId: null,
+      profileId: null,
+      conversationId,
+    });
   };
 
   const handleGlobalSearch = (q: string) => {
     setSearchQuery(q);
-    setRoute('explore');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    commitNavigation({
+      htRoute: 'explore',
+      scholarId: null,
+      videoId: null,
+      profileId: null,
+      conversationId: selectedConversationId,
+    });
   };
 
   return (

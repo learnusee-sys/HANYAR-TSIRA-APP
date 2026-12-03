@@ -18,6 +18,7 @@ import {
 import { AddToPlaylistModal, CustomVideoPlayer } from '../components/MediaPlayers';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
+import { nativeShare, triggerHaptic } from '../lib/native';
 import { formatCompactCount, formatDuration, supabase } from '../lib/supabase';
 import type { AudioItem, Category, Playlist, VideoItem } from '../types/database';
 
@@ -353,18 +354,13 @@ export function MediaLibraryPage({
 
   const handleShareVideo = async () => {
     if (!videoDetail) return;
-    const baseUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`;
+    void triggerHaptic('light');
+    const baseUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}?view=videos&video=${encodeURIComponent(videoDetail.id)}`;
     const text = `${videoDetail.title}${videoDetail.scholar?.full_name ? ` — ${videoDetail.scholar.full_name}` : ''}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: videoDetail.title, text, url: baseUrl });
-        return;
-      }
-      await navigator.clipboard.writeText(`${text}\n${baseUrl}`);
+    const result = await nativeShare({ title: videoDetail.title, text, url: baseUrl });
+    if (result === 'copied') {
       setCopiedShare(true);
       window.setTimeout(() => setCopiedShare(false), 1800);
-    } catch {
-      // Ignored safely
     }
   };
 
@@ -605,7 +601,7 @@ export function MediaLibraryPage({
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1">
         {(
           [
             { id: 'all', label: t.media.allTab },
@@ -620,9 +616,10 @@ export function MediaLibraryPage({
             type="button"
             onClick={() => {
               if ((tb.id === 'recent' || tb.id === 'favorites') && !requireAuth()) return;
+              void triggerHaptic('light');
               setTab(tb.id);
             }}
-            className={`rounded-lg px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+            className={`whitespace-nowrap shrink-0 min-h-[40px] rounded-lg px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
               tab === tb.id
                 ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
                 : 'bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD] border border-[#DBEAFE] dark:border-[#333333] hover:border-[#2563EB] dark:hover:border-[#FFA500]'

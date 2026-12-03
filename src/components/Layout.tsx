@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { triggerHaptic } from '../lib/native';
 import { PersistentAudioPlayer } from './MediaPlayers';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -275,7 +276,13 @@ export function Layout({
   };
 
   return (
-    <div className="min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0B0B0B] dark:text-[#FFFFFF] pb-24 lg:pb-0">
+    <div
+      className={`min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0B0B0B] dark:text-[#FFFFFF] lg:pb-0 ${
+        route === 'reels'
+          ? 'pb-[calc(3.75rem+env(safe-area-inset-bottom))]'
+          : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))]'
+      }`}
+    >
       {/* Animated Website Entry Experience */}
       {(introVisible || loadingAuth) && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0B0B] transition-opacity duration-500 px-6 text-center">
@@ -292,14 +299,17 @@ export function Layout({
       )}
 
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#DBEAFE] bg-[#FFFFFF]/95 backdrop-blur dark:border-[#333333] dark:bg-[#0B0B0B]/95">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 h-14">
+      <header className="sticky top-0 z-30 border-b border-[#DBEAFE] bg-[#FFFFFF]/95 backdrop-blur-md dark:border-[#333333] dark:bg-[#0B0B0B]/95 pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 h-13 sm:h-14">
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={() => {
+                void triggerHaptic('light');
+                setDrawerOpen(true);
+              }}
               aria-label="Open menu"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] shrink-0 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] shrink-0 cursor-pointer"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -413,7 +423,11 @@ export function Layout({
       )}
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-3.5 sm:px-6 py-4 sm:py-6 min-w-0">
+      <main
+        className={`mx-auto w-full max-w-7xl flex-1 min-w-0 ${
+          route === 'reels' ? 'px-0 pt-2 pb-1 sm:px-6 sm:py-4' : 'px-3.5 sm:px-6 py-4 sm:py-6'
+        }`}
+      >
         {children}
       </main>
 
@@ -498,12 +512,15 @@ export function Layout({
       </footer>
 
       {/* Mobile Bottom Tab Bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 lg:hidden border-t border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#0B0B0B]/95 backdrop-blur pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-5 items-center h-16 px-1">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 lg:hidden border-t border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#0B0B0B]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] select-none">
+        <div className="grid grid-cols-5 items-center h-14 px-1">
           <button
             type="button"
-            onClick={() => onNavigate('home')}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium min-w-0 px-0.5 cursor-pointer ${
+            onClick={() => {
+              void triggerHaptic('light');
+              onNavigate('home');
+            }}
+            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium min-w-0 px-0.5 cursor-pointer ${
               route === 'home'
                 ? 'text-[#2563EB] dark:text-[#FFA500]'
                 : 'text-[#475569] dark:text-[#BDBDBD]'
@@ -515,8 +532,11 @@ export function Layout({
 
           <button
             type="button"
-            onClick={() => onNavigate('reels')}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium min-w-0 px-0.5 cursor-pointer ${
+            onClick={() => {
+              void triggerHaptic('light');
+              onNavigate('reels');
+            }}
+            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium min-w-0 px-0.5 cursor-pointer ${
               route === 'reels'
                 ? 'text-[#2563EB] dark:text-[#FFA500]'
                 : 'text-[#475569] dark:text-[#BDBDBD]'
@@ -529,20 +549,24 @@ export function Layout({
           <button
             type="button"
             onClick={() => {
+              void triggerHaptic('medium');
               if (requireAuth()) onOpenUploadReel();
             }}
             aria-label={t.nav.upload}
-            className="flex items-center justify-center cursor-pointer"
+            className="min-h-[44px] flex items-center justify-center cursor-pointer"
           >
-            <span className="h-10 w-10 rounded-full bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B] flex items-center justify-center shadow">
+            <span className="h-10 w-10 rounded-full bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B] flex items-center justify-center shadow active:scale-95 transition-transform">
               <Plus className="h-5 w-5" />
             </span>
           </button>
 
           <button
             type="button"
-            onClick={() => handleNavClick('messages', true)}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium min-w-0 px-0.5 cursor-pointer ${
+            onClick={() => {
+              void triggerHaptic('light');
+              handleNavClick('messages', true);
+            }}
+            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium min-w-0 px-0.5 cursor-pointer ${
               route === 'messages'
                 ? 'text-[#2563EB] dark:text-[#FFA500]'
                 : 'text-[#475569] dark:text-[#BDBDBD]'
@@ -554,8 +578,11 @@ export function Layout({
 
           <button
             type="button"
-            onClick={() => handleNavClick('profile', true)}
-            className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium min-w-0 px-0.5 cursor-pointer ${
+            onClick={() => {
+              void triggerHaptic('light');
+              handleNavClick('profile', true);
+            }}
+            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium min-w-0 px-0.5 cursor-pointer ${
               route === 'profile'
                 ? 'text-[#2563EB] dark:text-[#FFA500]'
                 : 'text-[#475569] dark:text-[#BDBDBD]'
@@ -572,10 +599,10 @@ export function Layout({
         <div className="fixed inset-0 z-50 flex">
           <div
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 bg-black/70"
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#FFFFFF] dark:bg-[#0B0B0B] border-e border-[#DBEAFE] dark:border-[#333333] p-4 overflow-y-auto">
+          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#FFFFFF] dark:bg-[#0B0B0B] border-e border-[#DBEAFE] dark:border-[#333333] p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-[#DBEAFE] dark:border-[#333333]">
               <div className="flex items-center gap-2.5">
                 <img src={LOGO_SRC} alt={t.brandName} className="h-9 w-auto object-contain" />
