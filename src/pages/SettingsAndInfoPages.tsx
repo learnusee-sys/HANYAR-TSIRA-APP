@@ -777,16 +777,55 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy'
             )}
           </div>
         ) : mode === 'privacy' ? (
-          <div className="space-y-3 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
-            <p>
-              When you sign in with Google, Hanyar Tsira receives your basic profile name, email
-              address, and avatar via Supabase Authentication to create and secure your account.
-            </p>
-            <p>
-              Your reels, comments, bookmarks, playlists, and direct messages are stored securely
-              in Supabase with Row Level Security. We never sell personal data. Contact{' '}
-              <span className="font-semibold text-[#2563EB] dark:text-[#FFA500]">useemaipaint@gmail.com</span> for data requests.
-            </p>
+          <div className="space-y-4 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
+            <div className="space-y-1.5">
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                1. Information We Collect
+              </h2>
+              <p>
+                You can browse lectures, audios, videos, and Adhkar without creating an account.
+                When you choose to sign in with Google, Hanyar Tsira receives your basic profile
+                name, email address, and profile photo via Supabase Authentication solely to create
+                and secure your account.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                2. User Content, Security &amp; Data Protection
+              </h2>
+              <p>
+                Your reels, comments, bookmarks, playlists, and direct messages are transmitted over
+                encrypted HTTPS and protected in Supabase with Row Level Security. We never sell or
+                rent your personal data to third parties or advertisers.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                3. Content Moderation &amp; Safety
+              </h2>
+              <p>
+                Users can report inappropriate reels or comments directly inside the app and block
+                other users from profiles or settings. Reported content is reviewed by platform
+                administrators.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                4. Account &amp; Data Deletion Requests
+              </h2>
+              <p>
+                To request permanent deletion of your Hanyar Tsira account and all associated
+                profile, reel, comment, bookmark, and message data, send an email from your
+                registered address to{' '}
+                <a
+                  href="mailto:useemaipaint@gmail.com?subject=Hanyar%20Tsira%20Account%20Deletion%20Request"
+                  className="font-semibold text-[#2563EB] dark:text-[#FFA500] underline"
+                >
+                  useemaipaint@gmail.com
+                </a>
+                . Verified requests are completed within 7 business days.
+              </p>
+            </div>
           </div>
         ) : mode === 'terms' ? (
           <div className="space-y-3 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
