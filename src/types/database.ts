@@ -323,3 +323,15 @@ export interface AdminUserRecord {
   role?: AdminRole | null;
 }
 
+export interface PlatformIdentitySettings {
+  app_name: string;
+  tagline: string;
+  description: string;
+  contact_email: string;
+  contact_phone: string;
+  website_url: string;
+  youtube_url: string;
+  telegram_url: string;
+}
+
+

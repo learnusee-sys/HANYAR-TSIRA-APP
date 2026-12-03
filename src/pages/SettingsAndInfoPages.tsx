@@ -1,11 +1,38 @@
 import { useEffect, useState } from 'react';
-import { Bell, Bookmark, Check, CheckCheck, Copy, Download, HelpCircle, Lock, Play, RefreshCw, Shield, Unlock } from 'lucide-react';
+import {
+  Bell,
+  Bookmark,
+  Check,
+  CheckCheck,
+  Copy,
+  Download,
+  ExternalLink,
+  Globe,
+  HelpCircle,
+  Lock,
+  Mail,
+  Phone,
+  Play,
+  RefreshCw,
+  Send,
+  Shield,
+  Unlock,
+  Youtube,
+} from 'lucide-react';
 import type { AppRoute } from '../components/Layout';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
-import { formatDuration, supabase } from '../lib/supabase';
-import type { AudioItem, NotificationItem, Profile, ReelItem, UserPrivacySettings, VideoItem } from '../types/database';
+import { formatDuration, isSafeHttpUrl, supabase } from '../lib/supabase';
+import type {
+  AudioItem,
+  NotificationItem,
+  PlatformIdentitySettings,
+  Profile,
+  ReelItem,
+  UserPrivacySettings,
+  VideoItem,
+} from '../types/database';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 
@@ -569,6 +596,25 @@ export function BookmarksAndDownloadsPage({
 
 export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy' | 'terms' }) {
   const { t } = useAuth();
+  const [identity, setIdentity] = useState<PlatformIdentitySettings | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'about' && mode !== 'help') return;
+    let active = true;
+    supabase
+      .from('application_settings')
+      .select('value')
+      .eq('key', 'platform_identity')
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active || !data?.value || typeof data.value !== 'object') return;
+        setIdentity(data.value as PlatformIdentitySettings);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode]);
+
   const title =
     mode === 'help'
       ? t.nav.help
@@ -578,32 +624,157 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy'
           ? 'Privacy Policy'
           : 'Terms of Service';
 
+  const displayName = identity?.app_name?.trim() || t.brandName;
+  const displayTagline = identity?.tagline?.trim() || t.tagline;
+  const displayDescription =
+    identity?.description?.trim() ||
+    "Hanyar Tsira is a dedicated Islamic Da'awah media library and short-video social platform built to make authentic Quranic recitation, scholarly audio lectures, video series, and beneficial short reminders accessible in English, Hausa, and Arabic.";
+
+  const hasContactOrLinks = Boolean(
+    identity?.contact_email ||
+      identity?.contact_phone ||
+      (identity?.website_url && isSafeHttpUrl(identity.website_url)) ||
+      (identity?.youtube_url && isSafeHttpUrl(identity.youtube_url)) ||
+      (identity?.telegram_url && isSafeHttpUrl(identity.telegram_url))
+  );
+
   return (
     <div className="max-w-3xl space-y-6">
-      <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-8 space-y-4">
+      <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-8 space-y-5 shadow-sm">
         <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-          <img src={LOGO_SRC} alt={t.brandName} className="h-16 w-auto object-contain" />
-          <div>
+          <img src={LOGO_SRC} alt={displayName} className="h-16 w-auto object-contain shrink-0" />
+          <div className="min-w-0 flex-1">
             <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               {title}
             </h1>
             <p className="text-sm text-[#2563EB] dark:text-[#FFA500] font-semibold">
-              {t.brandName} — {t.tagline}
+              {displayName} — {displayTagline}
             </p>
           </div>
         </div>
 
         {mode === 'about' ? (
-          <div className="space-y-3 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
-            <p>
-              Hanyar Tsira is a dedicated Islamic Da&apos;awah media library and short-video social
-              platform built to make authentic Quranic recitation, scholarly audio lectures, video
-              series, and beneficial short reminders accessible in English, Hausa, and Arabic.
-            </p>
-            <div className="flex items-center gap-2 pt-2 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500]">
-              <Shield className="h-4 w-4" />
-              <span>Powered by Supabase PostgreSQL, Auth, Storage, and Realtime.</span>
-            </div>
+          <div className="space-y-5 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
+            <p className="whitespace-pre-line">{displayDescription}</p>
+
+            {hasContactOrLinks && (
+              <div className="space-y-3 pt-2 border-t border-[#DBEAFE] dark:border-[#333333]">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                  Contact &amp; Official Links
+                </h2>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {identity?.contact_email && (
+                    <a
+                      href={`mailto:${identity.contact_email}`}
+                      className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3.5 hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors min-w-0"
+                    >
+                      <span className="h-10 w-10 rounded-lg bg-[#EFF6FF] dark:bg-[#171717] border border-[#BFDBFE] dark:border-[#333333] flex items-center justify-center text-[#2563EB] dark:text-[#FFA500] shrink-0">
+                        <Mail className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold text-[#64748B] dark:text-[#BDBDBD]">
+                          Contact Email
+                        </p>
+                        <p className="truncate text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                          {identity.contact_email}
+                        </p>
+                      </div>
+                    </a>
+                  )}
+
+                  {identity?.contact_phone && (
+                    <a
+                      href={`tel:${identity.contact_phone}`}
+                      className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3.5 hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors min-w-0"
+                    >
+                      <span className="h-10 w-10 rounded-lg bg-[#EFF6FF] dark:bg-[#171717] border border-[#BFDBFE] dark:border-[#333333] flex items-center justify-center text-[#2563EB] dark:text-[#FFA500] shrink-0">
+                        <Phone className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold text-[#64748B] dark:text-[#BDBDBD]">
+                          Contact Phone
+                        </p>
+                        <p className="truncate text-xs sm:text-sm font-bold font-mono tabular-nums text-[#0F172A] dark:text-[#FFFFFF]">
+                          {identity.contact_phone}
+                        </p>
+                      </div>
+                    </a>
+                  )}
+
+                  {identity?.website_url && isSafeHttpUrl(identity.website_url) && (
+                    <a
+                      href={identity.website_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3.5 hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors min-w-0"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="h-10 w-10 rounded-lg bg-[#EFF6FF] dark:bg-[#171717] border border-[#BFDBFE] dark:border-[#333333] flex items-center justify-center text-[#2563EB] dark:text-[#FFA500] shrink-0">
+                          <Globe className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-[#64748B] dark:text-[#BDBDBD]">
+                            Website
+                          </p>
+                          <p className="truncate text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                            {identity.website_url.replace(/^https?:\/\//, '')}
+                          </p>
+                        </div>
+                      </div>
+                      <ExternalLink className="h-4 w-4 text-[#64748B] dark:text-[#BDBDBD] shrink-0" />
+                    </a>
+                  )}
+
+                  {identity?.youtube_url && isSafeHttpUrl(identity.youtube_url) && (
+                    <a
+                      href={identity.youtube_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3.5 hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors min-w-0"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="h-10 w-10 rounded-lg bg-[#EFF6FF] dark:bg-[#171717] border border-[#BFDBFE] dark:border-[#333333] flex items-center justify-center text-[#2563EB] dark:text-[#FFA500] shrink-0">
+                          <Youtube className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-[#64748B] dark:text-[#BDBDBD]">
+                            YouTube Channel
+                          </p>
+                          <p className="truncate text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                            Watch on YouTube
+                          </p>
+                        </div>
+                      </div>
+                      <ExternalLink className="h-4 w-4 text-[#64748B] dark:text-[#BDBDBD] shrink-0" />
+                    </a>
+                  )}
+
+                  {identity?.telegram_url && isSafeHttpUrl(identity.telegram_url) && (
+                    <a
+                      href={identity.telegram_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3.5 hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors min-w-0"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="h-10 w-10 rounded-lg bg-[#EFF6FF] dark:bg-[#171717] border border-[#BFDBFE] dark:border-[#333333] flex items-center justify-center text-[#2563EB] dark:text-[#FFA500] shrink-0">
+                          <Send className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-[#64748B] dark:text-[#BDBDBD]">
+                            Telegram
+                          </p>
+                          <p className="truncate text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                            Join Telegram Channel
+                          </p>
+                        </div>
+                      </div>
+                      <ExternalLink className="h-4 w-4 text-[#64748B] dark:text-[#BDBDBD] shrink-0" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         ) : mode === 'privacy' ? (
           <div className="space-y-3 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">

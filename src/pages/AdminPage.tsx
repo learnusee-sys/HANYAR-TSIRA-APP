@@ -5,6 +5,7 @@ import {
   Bell,
   Film,
   Flag,
+  Globe,
   Headphones,
   Heart,
   LayoutDashboard,
@@ -23,7 +24,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatCompactCount, supabase } from '../lib/supabase';
-import type { AdminRole, AdminUserRecord, Profile } from '../types/database';
+import type { AdminRole, AdminUserRecord, PlatformIdentitySettings, Profile } from '../types/database';
 import { AdminCmsTab } from './admin/AdminCmsTab';
 
 type AdminTab =
@@ -102,6 +103,22 @@ export function AdminPage() {
   const [mMessageEn, setMMessageEn] = useState(maintenance?.message_en || '');
   const [mEnabled, setMEnabled] = useState(Boolean(maintenance?.is_maintenance_mode));
   const [settingsSaved, setSettingsSaved] = useState<string | null>(null);
+
+  // Platform Identity & Links (shown on About page)
+  const [identity, setIdentity] = useState<PlatformIdentitySettings>({
+    app_name: 'HANYAR TSIRA',
+    tagline: 'Guidance for a Better Life',
+    description: '',
+    contact_email: '',
+    contact_phone: '',
+    website_url: '',
+    youtube_url: '',
+    telegram_url: '',
+  });
+  const [savingIdentity, setSavingIdentity] = useState(false);
+  const [identityFeedback, setIdentityFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
 
   const isSuperAdmin = adminRoleName === 'super_admin';
 
@@ -210,6 +227,27 @@ export function AdminPage() {
     setLogs((data as AdminLogRow[]) || []);
   }, []);
 
+  const loadPlatformIdentity = useCallback(async () => {
+    const { data } = await supabase
+      .from('application_settings')
+      .select('value')
+      .eq('key', 'platform_identity')
+      .maybeSingle();
+    if (data?.value && typeof data.value === 'object') {
+      const val = data.value as Partial<PlatformIdentitySettings>;
+      setIdentity({
+        app_name: val.app_name || 'HANYAR TSIRA',
+        tagline: val.tagline || 'Guidance for a Better Life',
+        description: val.description || '',
+        contact_email: val.contact_email || '',
+        contact_phone: val.contact_phone || '',
+        website_url: val.website_url || '',
+        youtube_url: val.youtube_url || '',
+        telegram_url: val.telegram_url || '',
+      });
+    }
+  }, []);
+
   useEffect(() => {
     if (!isAdmin) return;
     if (tab === 'dashboard') void loadDashboard();
@@ -222,6 +260,7 @@ export function AdminPage() {
       void searchCandidates(candidateSearch);
     }
     if (tab === 'moderation') void loadReports();
+    if (tab === 'settings') void loadPlatformIdentity();
     if (tab === 'logs') void loadLogs();
   }, [
     isAdmin,
@@ -232,6 +271,7 @@ export function AdminPage() {
     searchCandidates,
     candidateSearch,
     loadReports,
+    loadPlatformIdentity,
     loadLogs,
   ]);
 
@@ -449,6 +489,45 @@ export function AdminPage() {
     await logAction('update_maintenance_settings', 'maintenance_settings', '1');
     await refreshMaintenance();
     setSettingsSaved('Maintenance settings updated.');
+  };
+
+  const savePlatformIdentity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingIdentity(true);
+    setIdentityFeedback(null);
+    const cleaned: PlatformIdentitySettings = {
+      app_name: identity.app_name.trim() || 'HANYAR TSIRA',
+      tagline: identity.tagline.trim() || 'Guidance for a Better Life',
+      description: identity.description.trim(),
+      contact_email: identity.contact_email.trim(),
+      contact_phone: identity.contact_phone.trim(),
+      website_url: identity.website_url.trim(),
+      youtube_url: identity.youtube_url.trim(),
+      telegram_url: identity.telegram_url.trim(),
+    };
+
+    const { error } = await supabase.from('application_settings').upsert(
+      {
+        key: 'platform_identity',
+        value: cleaned,
+        description: 'Platform Identity, contact info, and social links displayed on About page',
+        is_public: true,
+        updated_by: user.id,
+      },
+      { onConflict: 'key' }
+    );
+
+    setSavingIdentity(false);
+    if (error) {
+      setIdentityFeedback({ type: 'err', text: error.message });
+    } else {
+      setIdentity(cleaned);
+      await logAction('update_platform_identity', 'application_settings');
+      setIdentityFeedback({
+        type: 'ok',
+        text: 'Platform Identity & Links saved and now live on the About page.',
+      });
+    }
   };
 
   const navItems: {
@@ -1086,48 +1165,195 @@ export function AdminPage() {
         )}
 
         {tab === 'settings' && (
-          <form
-            onSubmit={saveMaintenanceSettings}
-            className="max-w-lg rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 space-y-4 shadow-sm"
-          >
-            <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-              Maintenance Mode Configuration
-            </h2>
-            <label className="flex items-center justify-between text-sm text-[#0F172A] dark:text-[#FFFFFF]">
-              <span>Enable Maintenance Gate for Non-Admins</span>
-              <input
-                type="checkbox"
-                checked={mEnabled}
-                onChange={(e) => setMEnabled(e.target.checked)}
-                className="h-4 w-4 accent-[#2563EB] dark:accent-[#FFA500]"
-              />
-            </label>
-            <input
-              type="text"
-              value={mTitleEn}
-              onChange={(e) => setMTitleEn(e.target.value)}
-              placeholder="Maintenance Title"
-              className={INPUT_CLS}
-            />
-            <textarea
-              rows={3}
-              value={mMessageEn}
-              onChange={(e) => setMMessageEn(e.target.value)}
-              placeholder="Maintenance Message"
-              className={INPUT_CLS}
-            />
-            {settingsSaved && (
-              <p className="text-xs font-semibold text-[#2563EB] dark:text-[#FFA500]">
-                {settingsSaved}
-              </p>
-            )}
-            <button
-              type="submit"
-              className="rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-5 py-2.5 text-xs font-bold cursor-pointer"
+          <div className="grid gap-6 lg:grid-cols-2 items-start">
+            {/* Platform Identity & Links (displayed on About Page) */}
+            <form
+              onSubmit={savePlatformIdentity}
+              className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 space-y-4 shadow-sm"
             >
-              Save Maintenance Settings
-            </button>
-          </form>
+              <div className="flex items-center gap-2">
+                <Globe className="h-5 w-5 text-[#2563EB] dark:text-[#FFA500]" />
+                <div>
+                  <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                    Platform Identity &amp; Links
+                  </h2>
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                    Displayed publicly on the About page.
+                  </p>
+                </div>
+              </div>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  App Name
+                </span>
+                <input
+                  type="text"
+                  value={identity.app_name}
+                  onChange={(e) => setIdentity((p) => ({ ...p, app_name: e.target.value }))}
+                  placeholder="HANYAR TSIRA"
+                  className={INPUT_CLS}
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  Tagline
+                </span>
+                <input
+                  type="text"
+                  value={identity.tagline}
+                  onChange={(e) => setIdentity((p) => ({ ...p, tagline: e.target.value }))}
+                  placeholder="Guidance for a Better Life"
+                  className={INPUT_CLS}
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  Description
+                </span>
+                <textarea
+                  rows={3}
+                  value={identity.description}
+                  onChange={(e) => setIdentity((p) => ({ ...p, description: e.target.value }))}
+                  placeholder="Describe Hanyar Tsira mission, scholars, and Da'awah services..."
+                  className={INPUT_CLS}
+                />
+              </label>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                    Contact Email
+                  </span>
+                  <input
+                    type="email"
+                    value={identity.contact_email}
+                    onChange={(e) => setIdentity((p) => ({ ...p, contact_email: e.target.value }))}
+                    placeholder="contact@example.com"
+                    className={INPUT_CLS}
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                    Contact Phone
+                  </span>
+                  <input
+                    type="tel"
+                    value={identity.contact_phone}
+                    onChange={(e) => setIdentity((p) => ({ ...p, contact_phone: e.target.value }))}
+                    placeholder="09133584293"
+                    className={INPUT_CLS}
+                  />
+                </label>
+              </div>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  Website URL
+                </span>
+                <input
+                  type="url"
+                  value={identity.website_url}
+                  onChange={(e) => setIdentity((p) => ({ ...p, website_url: e.target.value }))}
+                  placeholder="https://example.com"
+                  className={INPUT_CLS}
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  YouTube URL
+                </span>
+                <input
+                  type="url"
+                  value={identity.youtube_url}
+                  onChange={(e) => setIdentity((p) => ({ ...p, youtube_url: e.target.value }))}
+                  placeholder="https://youtube.com/@..."
+                  className={INPUT_CLS}
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  Telegram URL
+                </span>
+                <input
+                  type="url"
+                  value={identity.telegram_url}
+                  onChange={(e) => setIdentity((p) => ({ ...p, telegram_url: e.target.value }))}
+                  placeholder="https://t.me/..."
+                  className={INPUT_CLS}
+                />
+              </label>
+
+              {identityFeedback && (
+                <p
+                  className={`text-xs font-semibold ${
+                    identityFeedback.type === 'err'
+                      ? 'text-red-600 dark:text-red-400'
+                      : 'text-[#2563EB] dark:text-[#FFA500]'
+                  }`}
+                >
+                  {identityFeedback.text}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={savingIdentity}
+                className="w-full rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-5 py-2.5 text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {savingIdentity ? 'Saving...' : 'Save Platform Identity & Links'}
+              </button>
+            </form>
+
+            {/* Maintenance Mode Configuration */}
+            <form
+              onSubmit={saveMaintenanceSettings}
+              className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 space-y-4 shadow-sm"
+            >
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                Maintenance Mode Configuration
+              </h2>
+              <label className="flex items-center justify-between text-sm text-[#0F172A] dark:text-[#FFFFFF]">
+                <span>Enable Maintenance Gate for Non-Admins</span>
+                <input
+                  type="checkbox"
+                  checked={mEnabled}
+                  onChange={(e) => setMEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-[#2563EB] dark:accent-[#FFA500]"
+                />
+              </label>
+              <input
+                type="text"
+                value={mTitleEn}
+                onChange={(e) => setMTitleEn(e.target.value)}
+                placeholder="Maintenance Title"
+                className={INPUT_CLS}
+              />
+              <textarea
+                rows={3}
+                value={mMessageEn}
+                onChange={(e) => setMMessageEn(e.target.value)}
+                placeholder="Maintenance Message"
+                className={INPUT_CLS}
+              />
+              {settingsSaved && (
+                <p className="text-xs font-semibold text-[#2563EB] dark:text-[#FFA500]">
+                  {settingsSaved}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-5 py-2.5 text-xs font-bold cursor-pointer"
+              >
+                Save Maintenance Settings
+              </button>
+            </form>
+          </div>
         )}
 
         {tab === 'logs' && (
