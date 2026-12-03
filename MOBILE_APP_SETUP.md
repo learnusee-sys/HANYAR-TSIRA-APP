@@ -5,8 +5,10 @@ This repository is ready for **Web/PWA (GitHub Pages)** and **Native Android / i
 ## 1. GitHub Push (Automatic Web PWA + Android APK)
 When you push changes to your GitHub repository (`main` or `master`):
 1. **PWA Website:** `.github/workflows/deploy.yml` builds and deploys the Progressive Web App to GitHub Pages.
-2. **Android APK:** `.github/workflows/android-apk.yml` automatically builds an installable Android APK (`app-debug.apk`).
-   - Open your GitHub repository → **Actions** tab → click **Build Hanyar Tsira Android APK** → download **Hanyar-Tsira-Android-APK** under **Artifacts**.
+2. **Android APK:** `.github/workflows/android-apk.yml` automatically builds an installable Android APK (`app-debug.apk`) and publishes **`Hanyar-Tsira.apk`** to **GitHub Releases** so anyone can download it directly without a GitHub account:
+   - Public Release Page: `https://github.com/<YOUR_USERNAME>/<YOUR_REPO>/releases/latest`
+   - Direct 1-Tap APK Link: `https://github.com/<YOUR_USERNAME>/<YOUR_REPO>/releases/latest/download/Hanyar-Tsira.apk`
+   - Or download from **Actions → Build Hanyar Tsira Android APK → Artifacts → Hanyar-Tsira-Android-APK**.
 
 ### Required GitHub Repository Variables / Secrets
 In **GitHub Repo → Settings → Secrets and variables → Actions**, add:
