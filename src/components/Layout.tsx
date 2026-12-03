@@ -277,7 +277,7 @@ export function Layout({
 
   return (
     <div
-      className={`min-h-[100dvh] w-full overflow-x-hidden flex flex-col bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0B0B0B] dark:text-[#FFFFFF] lg:pb-0 ${
+      className={`min-h-[100dvh] w-full overflow-x-clip flex flex-col bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0B0B0B] dark:text-[#FFFFFF] lg:pb-0 ${
         route === 'reels'
           ? 'pb-[calc(3.75rem+env(safe-area-inset-bottom))]'
           : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))]'

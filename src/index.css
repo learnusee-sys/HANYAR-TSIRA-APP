@@ -28,16 +28,14 @@
 }
 
 @layer base {
-  html,
-  body {
-    max-width: 100%;
-    overflow-x: hidden;
-    overscroll-behavior-y: contain;
+  html {
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
   }
 
   body {
+    max-width: 100%;
+    overflow-x: clip;
     font-family: "DM Sans", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
     background-color: var(--ht-canvas);
     color: var(--ht-text);

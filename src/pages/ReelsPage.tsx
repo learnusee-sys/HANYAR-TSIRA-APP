@@ -928,7 +928,7 @@ export function ReelsPage({
           {/* TikTok-style Full-Height Snap-Scroll Feed */}
           <div
             ref={feedContainerRef}
-            className="w-full sm:max-w-[430px] h-[calc(100dvh-10.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-10.75rem)] lg:h-[calc(100dvh-8.75rem)] min-h-[430px] max-h-[840px] overflow-y-auto snap-y snap-mandatory overscroll-y-contain sm:rounded-2xl sm:border sm:border-[#DBEAFE] sm:dark:border-[#333333] bg-[#0B0B0B] shadow-lg no-scrollbar"
+            className="w-full sm:max-w-[430px] h-[calc(100dvh-10.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-10.75rem)] lg:h-[calc(100dvh-8.75rem)] min-h-[430px] max-h-[840px] overflow-y-auto touch-pan-y snap-y snap-mandatory overscroll-y-contain sm:rounded-2xl sm:border sm:border-[#DBEAFE] sm:dark:border-[#333333] bg-[#0B0B0B] shadow-lg no-scrollbar"
           >
             {reels.map((reel, index) => {
               const isLiked = likedIds.has(reel.id);
