@@ -307,10 +307,10 @@ export function MessagesPage({
         </button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[300px_1fr] h-[calc(100dvh-13rem)] min-h-[420px] lg:h-[68vh]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_1fr] h-[calc(100dvh-11.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-[260px] lg:h-[68vh] min-w-0">
         {/* Conversation List */}
         <div
-          className={`rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 space-y-1.5 overflow-y-auto h-full ${
+          className={`min-w-0 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 space-y-1.5 overflow-y-auto h-full ${
             mobileShowThread && activeConvId ? 'hidden lg:block' : 'block'
           }`}
         >
@@ -357,13 +357,13 @@ export function MessagesPage({
 
         {/* Active Message Thread */}
         <div
-          className={`flex-col rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] overflow-hidden h-full ${
+          className={`min-w-0 min-h-0 flex-col rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] overflow-hidden h-full ${
             mobileShowThread && activeConvId ? 'flex' : 'hidden lg:flex'
           }`}
         >
           {activeConv ? (
             <>
-              <div className="flex items-center gap-2.5 sm:gap-3 border-b border-[#DBEAFE] dark:border-[#333333] px-3 sm:px-4 py-3 bg-[#F8FAFC] dark:bg-[#171717]">
+              <div className="shrink-0 flex items-center gap-2.5 sm:gap-3 border-b border-[#DBEAFE] dark:border-[#333333] px-3 sm:px-4 py-3 bg-[#F8FAFC] dark:bg-[#171717] min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileShowThread(false)}
@@ -389,13 +389,13 @@ export function MessagesPage({
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3">
+              <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-3">
                 {messages.map((m) => {
                   const mine = m.sender_id === user.id;
                   return (
-                    <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                    <div key={m.id} className={`flex min-w-0 ${mine ? 'justify-end' : 'justify-start'}`}>
                       <div
-                        className={`max-w-[82%] sm:max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm break-words ${
+                        className={`max-w-[85%] sm:max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm break-words ${
                           mine
                             ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
                             : 'bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] border border-[#DBEAFE] dark:border-[#333333]'
@@ -413,7 +413,7 @@ export function MessagesPage({
 
               <form
                 onSubmit={handleSend}
-                className="flex items-center gap-2 border-t border-[#DBEAFE] dark:border-[#333333] p-2.5 sm:p-3"
+                className="shrink-0 flex items-center gap-2 border-t border-[#DBEAFE] dark:border-[#333333] p-2.5 sm:p-3 bg-[#FFFFFF] dark:bg-[#171717] min-w-0"
               >
                 <label className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center rounded-lg border border-[#BFDBFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer">
                   <Paperclip className="h-4 w-4" />
@@ -425,14 +425,16 @@ export function MessagesPage({
                 </label>
                 <input
                   type="text"
+                  size={1}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder={attachmentFile ? `${attachmentFile.name} — add note...` : t.social.typeMessage}
-                  className="min-w-0 flex-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+                  className="w-0 min-w-0 flex-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={sending}
+                  aria-label={t.social.send}
                   className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 sm:px-4 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] disabled:opacity-50 whitespace-nowrap cursor-pointer"
                 >
                   <Send className="h-4 w-4" />
@@ -467,10 +469,11 @@ export function MessagesPage({
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#475569] dark:text-[#BDBDBD]" />
               <input
                 type="search"
+                size={1}
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
                 placeholder={t.social.searchUsersPlaceholder}
-                className="w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] py-2 ps-9 pe-3 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+                className="w-full max-w-full min-w-0 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] py-2 ps-9 pe-3 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
               />
             </div>
             <div className="max-h-64 overflow-y-auto space-y-2">
@@ -479,19 +482,21 @@ export function MessagesPage({
                   key={m.id}
                   type="button"
                   onClick={() => void startConversationWith(m.id)}
-                  className="w-full flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-2.5 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                  className="w-full min-w-0 flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-2.5 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
                 >
                   <img
                     src={m.avatar_url || LOGO_SRC}
                     alt={m.full_name || 'Member'}
-                    className="h-9 w-9 rounded-full object-cover"
+                    loading="lazy"
+                    decoding="async"
+                    className="h-9 w-9 shrink-0 rounded-full object-cover"
                   />
-                  <div>
-                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                       {m.full_name || 'Member'}
                     </p>
                     {m.username && (
-                      <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">@{m.username}</p>
+                      <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">@{m.username}</p>
                     )}
                   </div>
                 </button>

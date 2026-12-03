@@ -70,6 +70,7 @@ export function MediaLibraryPage({
   const [isScholarFollowed, setIsScholarFollowed] = useState(false);
   const [videoNote, setVideoNote] = useState('');
   const [copiedShare, setCopiedShare] = useState(false);
+  const [copiedAudioId, setCopiedAudioId] = useState<string | null>(null);
 
   useEffect(() => {
     supabase
@@ -364,6 +365,17 @@ export function MediaLibraryPage({
     }
   };
 
+  const handleShareAudio = async (audio: AudioItem) => {
+    void triggerHaptic('light');
+    const baseUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}?view=audios`;
+    const text = `${audio.title}${audio.scholar?.full_name ? ` — ${audio.scholar.full_name}` : ''}`;
+    const result = await nativeShare({ title: audio.title, text, url: baseUrl });
+    if (result === 'copied') {
+      setCopiedAudioId(audio.id);
+      window.setTimeout(() => setCopiedAudioId(null), 1800);
+    }
+  };
+
   const postVideoComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!videoDetail || !newComment.trim() || !requireAuth() || !user) return;
@@ -545,17 +557,18 @@ export function MediaLibraryPage({
           <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
             {t.media.comments} ({videoComments.length})
           </h2>
-          <form onSubmit={postVideoComment} className="flex gap-2">
+          <form onSubmit={postVideoComment} className="flex items-center gap-2 min-w-0">
             <input
               type="text"
+              size={1}
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
               placeholder={t.media.writeComment}
-              className="min-w-0 flex-1 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+              className="w-0 min-w-0 flex-1 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
             />
             <button
               type="submit"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 sm:px-4 py-2 text-xs font-bold cursor-pointer"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 sm:px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
               <span>{t.media.post}</span>
@@ -564,17 +577,19 @@ export function MediaLibraryPage({
 
           <div className="space-y-3">
             {videoComments.map((c) => (
-              <div key={c.id} className="flex gap-3 text-sm">
+              <div key={c.id} className="flex gap-3 text-sm min-w-0">
                 <img
                   src={c.author?.avatar_url || LOGO_SRC}
                   alt={c.author?.full_name || 'User'}
+                  loading="lazy"
+                  decoding="async"
                   className="h-8 w-8 rounded-full object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B] shrink-0"
                 />
-                <div>
-                  <p className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] truncate">
                     {c.author?.full_name || c.author?.username || 'Member'}
                   </p>
-                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-0.5">{c.content}</p>
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-0.5 break-words">{c.content}</p>
                 </div>
               </div>
             ))}
@@ -632,22 +647,23 @@ export function MediaLibraryPage({
 
       {/* Search & Category */}
       {tab !== 'playlists' && tab !== 'recent' && tab !== 'favorites' && (
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-          <div className="relative">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] min-w-0">
+          <div className="relative min-w-0">
             <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] dark:text-[#BDBDBD]" />
             <input
               type="search"
+              size={1}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.home.searchPlaceholder}
-              className="w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-2.5 ps-10 pe-4 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
+              className="w-full max-w-full min-w-0 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-2.5 ps-10 pe-4 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
             />
           </div>
 
           <select
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
+            className="w-full sm:w-auto max-w-full min-w-0 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
           >
             <option value="all">{t.media.allCategories}</option>
             {categories.map((c) => {
@@ -791,13 +807,27 @@ export function MediaLibraryPage({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleShareAudio(audio)}
+                      title={t.media.share}
+                      aria-label={t.media.share}
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500] cursor-pointer"
+                    >
+                      {copiedAudioId === audio.id ? (
+                        <Check className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+                      ) : (
+                        <Share2 className="h-4 w-4" />
+                      )}
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
                         if (requireAuth()) setPlaylistTarget({ type: 'audio', id: audio.id });
                       }}
                       title={t.media.addToPlaylist}
+                      aria-label={t.media.addToPlaylist}
                       className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500] cursor-pointer"
                     >
                       <Plus className="h-4 w-4" />
@@ -809,6 +839,7 @@ export function MediaLibraryPage({
                         target="_blank"
                         rel="noreferrer"
                         title={t.media.download}
+                        aria-label={t.media.download}
                         className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500]"
                       >
                         <Download className="h-4 w-4" />
@@ -837,6 +868,8 @@ export function MediaLibraryPage({
                 <img
                   src={vid.thumbnail_url || vid.scholar?.profile_image_url || LOGO_SRC}
                   alt={vid.title}
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover group-hover:scale-[1.02] transition-transform"
                 />
                 <span className="absolute bottom-2 end-2 rounded bg-[#0F172A]/85 dark:bg-[#0B0B0B]/85 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-[#FFFFFF]">

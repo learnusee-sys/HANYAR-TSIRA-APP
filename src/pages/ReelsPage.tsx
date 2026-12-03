@@ -248,16 +248,17 @@ export function UploadReelModal({
             />
           </label>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 min-w-0">
+            <label className="block space-y-1 min-w-0">
               <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
                 {t.reels.audioTitleLabel}
               </span>
               <input
                 type="text"
+                size={1}
                 value={audioTitle}
                 onChange={(e) => setAudioTitle(e.target.value)}
-                className="w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+                className="w-full max-w-full min-w-0 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
               />
             </label>
 
@@ -1190,9 +1191,9 @@ export function ReelsPage({
       {/* Comments & Nested Replies Drawer */}
       {activeCommentReel && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4">
-          <div className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4 max-h-[85dvh] flex flex-col shadow-xl">
+          <div className="w-full max-w-lg min-w-0 rounded-t-3xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4 max-h-[85dvh] flex flex-col shadow-xl">
             <div className="w-10 h-1.5 rounded-full bg-[#CBD5E1] dark:bg-[#404040] mx-auto sm:hidden shrink-0" />
-            <div className="flex items-center justify-between border-b border-[#DBEAFE] dark:border-[#333333] pb-3">
+            <div className="shrink-0 flex items-center justify-between border-b border-[#DBEAFE] dark:border-[#333333] pb-3">
               <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {t.media.comments} ({comments.length})
               </h3>
@@ -1205,7 +1206,7 @@ export function ReelsPage({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
               {comments.length === 0 ? (
                 <p className="text-xs text-[#475569] dark:text-[#BDBDBD] text-center py-6">
                   No comments yet.
@@ -1214,18 +1215,20 @@ export function ReelsPage({
                 comments.map((c) => {
                   const reps = repliesByComment[c.id] || [];
                   return (
-                    <div key={c.id} className="space-y-2">
-                      <div className="flex gap-3">
+                    <div key={c.id} className="space-y-2 min-w-0">
+                      <div className="flex gap-3 min-w-0">
                         <img
                           src={c.author?.avatar_url || LOGO_SRC}
                           alt={c.author?.full_name || 'User'}
+                          loading="lazy"
+                          decoding="async"
                           className="h-8 w-8 rounded-full object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B] shrink-0"
                         />
-                        <div className="flex-1">
-                          <p className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] truncate">
                             {c.author?.full_name || c.author?.username || 'Member'}
                           </p>
-                          <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-0.5">
+                          <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-0.5 break-words">
                             {c.content}
                           </p>
                           <button
@@ -1237,18 +1240,19 @@ export function ReelsPage({
                           </button>
 
                           {replyingToId === c.id && (
-                            <div className="mt-2 flex gap-2">
+                            <div className="mt-2 flex items-center gap-2 min-w-0">
                               <input
                                 type="text"
+                                size={1}
                                 value={replyText}
                                 onChange={(e) => setReplyText(e.target.value)}
                                 placeholder={t.reels.addReply}
-                                className="min-w-0 flex-1 rounded-lg border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-1.5 text-xs text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+                                className="w-0 min-w-0 flex-1 rounded-lg border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-1.5 text-xs text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
                               />
                               <button
                                 type="button"
                                 onClick={() => void submitReply(c.id)}
-                                className="shrink-0 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] cursor-pointer"
+                                className="shrink-0 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] whitespace-nowrap cursor-pointer"
                               >
                                 {t.media.post}
                               </button>
@@ -1256,13 +1260,13 @@ export function ReelsPage({
                           )}
 
                           {reps.length > 0 && (
-                            <div className="mt-2 space-y-2 ps-4 border-s border-[#BFDBFE] dark:border-[#333333]">
+                            <div className="mt-2 space-y-2 ps-4 border-s border-[#BFDBFE] dark:border-[#333333] min-w-0">
                               {reps.map((r) => (
-                                <div key={r.id}>
-                                  <p className="text-[11px] font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                                <div key={r.id} className="min-w-0">
+                                  <p className="text-[11px] font-bold text-[#0F172A] dark:text-[#FFFFFF] truncate">
                                     {r.author?.full_name || r.author?.username || 'Member'}
                                   </p>
-                                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] break-words">
                                     {r.content}
                                   </p>
                                 </div>
@@ -1277,17 +1281,18 @@ export function ReelsPage({
               )}
             </div>
 
-            <form onSubmit={submitComment} className="flex gap-2 pt-2 border-t border-[#DBEAFE] dark:border-[#333333]">
+            <form onSubmit={submitComment} className="shrink-0 flex items-center gap-2 pt-2 border-t border-[#DBEAFE] dark:border-[#333333] min-w-0">
               <input
                 type="text"
+                size={1}
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
                 placeholder={t.media.writeComment}
-                className="min-w-0 flex-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+                className="w-0 min-w-0 flex-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
               />
               <button
                 type="submit"
-                className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 sm:px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] cursor-pointer"
+                className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 sm:px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] whitespace-nowrap cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{t.media.post}</span>

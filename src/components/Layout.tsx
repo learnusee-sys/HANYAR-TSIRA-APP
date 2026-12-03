@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Bell,
   Bookmark,
@@ -66,7 +66,6 @@ export function Layout({
     user,
     profile,
     isAdmin,
-    loadingAuth,
     authError,
     clearAuthError,
     signInWithGoogle,
@@ -86,15 +85,9 @@ export function Layout({
   } = useAuth();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [introVisible, setIntroVisible] = useState(true);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setIntroVisible(false), 600);
-    return () => window.clearTimeout(timer);
-  }, []);
 
   const handleGoogleLogin = async () => {
     setSigningIn(true);
@@ -283,20 +276,6 @@ export function Layout({
           : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))]'
       }`}
     >
-      {/* Animated Website Entry Experience */}
-      {(introVisible || loadingAuth) && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0B0B] transition-opacity duration-500 px-6 text-center">
-          <img
-            src={LOGO_SRC}
-            alt={t.brandName}
-            className="h-28 w-auto object-contain animate-pulse"
-          />
-          <p className="mt-4 text-sm font-semibold tracking-wide text-[#2563EB] dark:text-[#FFA500]">
-            {t.brandName}
-          </p>
-          <p className="mt-1 text-xs text-[#475569] dark:text-[#BDBDBD]">{t.tagline}</p>
-        </div>
-      )}
 
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[#DBEAFE] bg-[#FFFFFF]/95 backdrop-blur-md dark:border-[#333333] dark:bg-[#0B0B0B]/95 pt-[env(safe-area-inset-top)]">

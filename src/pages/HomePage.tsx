@@ -9,6 +9,7 @@ import {
   Film,
   Headphones,
   ListMusic,
+  Pause,
   Play,
   PlaySquare,
   Search,
@@ -33,6 +34,28 @@ import type {
 } from '../types/database';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
+const HOME_CACHE_KEY = 'ht_home_feed_cache_v1';
+
+interface HomeFeedCache {
+  banners: HomepageBanner[];
+  slideIntervalSec: number;
+  announcements: Announcement[];
+  categories: Category[];
+  scholars: Scholar[];
+  audios: AudioItem[];
+  videos: VideoItem[];
+  reels: ReelItem[];
+  playlists: Playlist[];
+}
+
+function readHomeCache(): HomeFeedCache | null {
+  try {
+    const raw = sessionStorage.getItem(HOME_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as HomeFeedCache) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function HomePage({
   onNavigate,
@@ -46,25 +69,25 @@ export function HomePage({
   onGlobalSearch: (query: string) => void;
 }) {
   const { lang, t, isAdmin } = useAuth();
-  const { playAudio, currentAudio, isPlaying } = usePlayer();
+  const { playAudio, currentAudio, isPlaying, togglePlay, setIsFullPlayerOpen } = usePlayer();
+  const initialCache = readHomeCache();
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCache);
   const [searchTerm, setSearchTerm] = useState('');
-  const [banners, setBanners] = useState<HomepageBanner[]>([]);
+  const [banners, setBanners] = useState<HomepageBanner[]>(initialCache?.banners || []);
   const [bannerIdx, setBannerIdx] = useState(0);
-  const [slideIntervalSec, setSlideIntervalSec] = useState(5);
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [scholars, setScholars] = useState<Scholar[]>([]);
-  const [audios, setAudios] = useState<AudioItem[]>([]);
-  const [videos, setVideos] = useState<VideoItem[]>([]);
-  const [reels, setReels] = useState<ReelItem[]>([]);
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [slideIntervalSec, setSlideIntervalSec] = useState(initialCache?.slideIntervalSec || 5);
+  const [announcements, setAnnouncements] = useState<Announcement[]>(initialCache?.announcements || []);
+  const [categories, setCategories] = useState<Category[]>(initialCache?.categories || []);
+  const [scholars, setScholars] = useState<Scholar[]>(initialCache?.scholars || []);
+  const [audios, setAudios] = useState<AudioItem[]>(initialCache?.audios || []);
+  const [videos, setVideos] = useState<VideoItem[]>(initialCache?.videos || []);
+  const [reels, setReels] = useState<ReelItem[]>(initialCache?.reels || []);
+  const [playlists, setPlaylists] = useState<Playlist[]>(initialCache?.playlists || []);
 
   useEffect(() => {
     let active = true;
     async function load() {
-      setLoading(true);
       const [
         bannerRes,
         intervalRes,
@@ -144,17 +167,42 @@ export function HomePage({
       setBanners(loadedBanners);
       setBannerIdx(0);
       const rawInterval = Number(intervalRes.data?.value);
-      if (Number.isFinite(rawInterval) && rawInterval >= 2 && rawInterval <= 60) {
-        setSlideIntervalSec(rawInterval);
-      }
-      setAnnouncements((annRes.data as Announcement[]) || []);
-      setCategories((catRes.data as Category[]) || []);
-      setScholars((scholarRes.data as Scholar[]) || []);
-      setAudios((audioRes.data as AudioItem[]) || []);
-      setVideos((videoRes.data as VideoItem[]) || []);
-      setReels((reelRes.data as ReelItem[]) || []);
-      setPlaylists((playlistRes.data as Playlist[]) || []);
+      const nextInterval =
+        Number.isFinite(rawInterval) && rawInterval >= 2 && rawInterval <= 60 ? rawInterval : 5;
+      setSlideIntervalSec(nextInterval);
+      const nextAnn = (annRes.data as Announcement[]) || [];
+      const nextCat = (catRes.data as Category[]) || [];
+      const nextScholars = (scholarRes.data as Scholar[]) || [];
+      const nextAudios = (audioRes.data as AudioItem[]) || [];
+      const nextVideos = (videoRes.data as VideoItem[]) || [];
+      const nextReels = (reelRes.data as ReelItem[]) || [];
+      const nextPlaylists = (playlistRes.data as Playlist[]) || [];
+
+      setAnnouncements(nextAnn);
+      setCategories(nextCat);
+      setScholars(nextScholars);
+      setAudios(nextAudios);
+      setVideos(nextVideos);
+      setReels(nextReels);
+      setPlaylists(nextPlaylists);
       setLoading(false);
+
+      try {
+        const snapshot: HomeFeedCache = {
+          banners: loadedBanners,
+          slideIntervalSec: nextInterval,
+          announcements: nextAnn,
+          categories: nextCat,
+          scholars: nextScholars,
+          audios: nextAudios,
+          videos: nextVideos,
+          reels: nextReels,
+          playlists: nextPlaylists,
+        };
+        sessionStorage.setItem(HOME_CACHE_KEY, JSON.stringify(snapshot));
+      } catch {
+        // Ignore sessionStorage quota issues
+      }
     }
     void load();
     return () => {
@@ -238,15 +286,16 @@ export function HomePage({
       {/* Global Search Bar */}
       <form
         onSubmit={handleSearchSubmit}
-        className="flex items-center gap-2 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-1.5 ps-3.5 focus-within:border-[#2563EB] dark:focus-within:border-[#FFA500] shadow-sm"
+        className="flex items-center gap-2 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-1.5 ps-3.5 focus-within:border-[#2563EB] dark:focus-within:border-[#FFA500] shadow-sm min-w-0"
       >
         <Search className="h-4 w-4 shrink-0 text-[#64748B] dark:text-[#BDBDBD]" />
         <input
           type="search"
+          size={1}
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           placeholder={t.home.searchPlaceholder}
-          className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] placeholder:text-[#64748B] dark:placeholder:text-[#BDBDBD] focus:outline-none"
+          className="w-0 min-w-0 flex-1 bg-transparent py-1.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] placeholder:text-[#64748B] dark:placeholder:text-[#BDBDBD] focus:outline-none"
         />
         <button
           type="submit"
@@ -255,6 +304,41 @@ export function HomePage({
           {t.nav.explore}
         </button>
       </form>
+
+      {/* Continue Listening Quick Bar */}
+      {currentAudio && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#171717] p-3 shadow-sm min-w-0">
+          <button
+            type="button"
+            onClick={() => setIsFullPlayerOpen(true)}
+            className="flex items-center gap-3 min-w-0 flex-1 text-start cursor-pointer"
+          >
+            <img
+              src={currentAudio.cover_image_url || currentAudio.scholar?.profile_image_url || LOGO_SRC}
+              alt={currentAudio.title}
+              loading="lazy"
+              decoding="async"
+              className="h-11 w-11 shrink-0 rounded-lg object-cover bg-[#FFFFFF] dark:bg-[#0B0B0B] border border-[#DBEAFE] dark:border-[#333333]"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                {t.home.continueListening}
+              </p>
+              <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                {currentAudio.title}
+              </p>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-label={isPlaying ? t.media.pause : t.media.play}
+            className="h-10 w-10 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+          >
+            {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ms-0.5" />}
+          </button>
+        </div>
+      )}
 
       {/* Hero Banner — Royal Blue Gradient in Light Mode, Obsidian Black in Dark Mode */}
       <section className="relative overflow-hidden rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#1D4ED8] dark:bg-[#171717] text-[#FFFFFF] shadow-md">
@@ -506,6 +590,8 @@ export function HomePage({
                   <img
                     src={sc.profile_image_url || LOGO_SRC}
                     alt={sc.full_name}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover"
                   />
                 </div>
@@ -543,13 +629,13 @@ export function HomePage({
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 min-w-0">
             {audios.map((audio) => {
               const active = currentAudio?.id === audio.id && isPlaying;
               return (
                 <div
                   key={audio.id}
-                  className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 shadow-sm"
+                  className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 shadow-sm min-w-0"
                 >
                   <button
                     type="button"
@@ -560,6 +646,8 @@ export function HomePage({
                     <img
                       src={audio.cover_image_url || audio.scholar?.profile_image_url || LOGO_SRC}
                       alt={audio.title}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover opacity-85"
                     />
                     <span className="absolute inset-0 flex items-center justify-center bg-[#0F172A]/45 dark:bg-black/40 text-[#FFFFFF] dark:text-[#FFA500]">
@@ -609,7 +697,7 @@ export function HomePage({
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 min-w-0">
             {videos.map((vid) => (
               <button
                 key={vid.id}
@@ -621,6 +709,8 @@ export function HomePage({
                   <img
                     src={vid.thumbnail_url || vid.scholar?.profile_image_url || LOGO_SRC}
                     alt={vid.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover group-hover:scale-[1.02] transition-transform"
                   />
                   <span className="absolute bottom-2 end-2 rounded bg-[#0F172A]/85 dark:bg-[#0B0B0B]/85 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-[#FFFFFF]">
@@ -670,6 +760,8 @@ export function HomePage({
                   <img
                     src={reel.thumbnail_url}
                     alt={reel.caption || 'Reel'}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform"
                   />
                 ) : (
@@ -697,7 +789,7 @@ export function HomePage({
 
       {/* Categories & Playlists */}
       {(categories.length > 0 || playlists.length > 0) && (
-        <section className="grid gap-6 lg:grid-cols-2">
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-2 min-w-0">
           {categories.length > 0 && (
             <div className="space-y-3">
               <h2 className="font-display text-lg font-bold text-[#0F172A] dark:text-[#FFFFFF]">

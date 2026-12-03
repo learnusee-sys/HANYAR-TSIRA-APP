@@ -239,15 +239,16 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
               </h2>
             </div>
             <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">{t.settings.pinDesc}</p>
-            <form onSubmit={handleSetPin} className="flex flex-wrap gap-2">
+            <form onSubmit={handleSetPin} className="flex flex-wrap gap-2 min-w-0">
               <input
                 type="password"
+                size={1}
                 inputMode="numeric"
                 maxLength={8}
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
                 placeholder={t.settings.enterNewPin}
-                className="w-full sm:w-auto sm:flex-1 min-w-0 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-sm font-mono text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+                className="w-full max-w-full sm:w-auto sm:flex-1 min-w-0 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-sm font-mono text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
               />
               <button
                 type="submit"

@@ -62,6 +62,7 @@ export interface Translations {
     searchPlaceholder: string;
     noContentTitle: string;
     noContentDesc: string;
+    continueListening: string;
   };
   scholars: {
     title: string;
@@ -80,6 +81,10 @@ export interface Translations {
     followers: string;
     noScholars: string;
     backToScholars: string;
+    shareScholar: string;
+    linkCopied: string;
+    readMore: string;
+    showLess: string;
   };
   media: {
     audiosTitle: string;
@@ -133,6 +138,12 @@ export interface Translations {
     evening: string;
     completed: string;
     countOnce: string;
+    tasbihMode: string;
+    asmaMode: string;
+    searchNamesPlaceholder: string;
+    streakDays: string;
+    practiceInTasbih: string;
+    memorized: string;
   };
   reels: {
     following: string;
@@ -288,6 +299,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       noContentTitle: 'Library Ready for Content',
       noContentDesc:
         'Your Supabase database is connected. Administrators can publish scholars, audios, videos, banners, and announcements from the Admin Panel.',
+      continueListening: 'Continue Listening',
     },
     scholars: {
       title: 'Islamic Scholars Library',
@@ -306,6 +318,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       followers: 'Followers',
       noScholars: 'No scholars published yet.',
       backToScholars: 'Back to Scholars',
+      shareScholar: 'Share',
+      linkCopied: 'Copied!',
+      readMore: 'Read full biography',
+      showLess: 'Show less',
     },
     media: {
       audiosTitle: 'Audio Library',
@@ -359,6 +375,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       evening: 'Evening',
       completed: 'Completed',
       countOnce: 'Count',
+      tasbihMode: 'Tasbih & Adhkar',
+      asmaMode: '99 Names of Allah',
+      searchNamesPlaceholder: 'Search 99 Names of Allah...',
+      streakDays: 'Day Streak',
+      practiceInTasbih: 'Recite in Tasbih',
+      memorized: 'Memorized',
     },
     reels: {
       following: 'Following',
@@ -512,6 +534,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       noContentTitle: 'Shafin yana Shirye',
       noContentDesc:
         'An haɗa database din Supabase. Admin na iya ƙara malamai, sauti, bidiyo, da sanarwa daga Admin Panel.',
+      continueListening: 'Ci gaba da Sauraro',
     },
     scholars: {
       title: 'Laburaren Malamai',
@@ -530,6 +553,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       followers: 'Mabiya',
       noScholars: 'Ba a saka malamai tukuna ba.',
       backToScholars: 'Koma Malamai',
+      shareScholar: 'Raba',
+      linkCopied: 'An kwafi!',
+      readMore: 'Karanta cikakken tarihi',
+      showLess: 'Rage gani',
     },
     media: {
       audiosTitle: 'Laburaren Sauti',
@@ -583,6 +610,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       evening: 'Yamma',
       completed: 'An Kammala',
       countOnce: 'Ƙidaya',
+      tasbihMode: 'Tasbihi da Azkar',
+      asmaMode: 'Sunayen Allah 99',
+      searchNamesPlaceholder: 'Nemo Sunayen Allah 99...',
+      streakDays: 'Kwanaki a Jere',
+      practiceInTasbih: 'Karanta a Carbi',
+      memorized: 'An Haddace',
     },
     reels: {
       following: 'Waɗanda Kake Bi',
@@ -736,6 +769,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       noContentTitle: 'المكتبة جاهزة للمحتوى',
       noContentDesc:
         'تم ربط قاعدة بيانات Supabase بنجاح. يمكن للمشرفين إضافة العلماء والصوتيات والمرئيات واللافتات من لوحة الإدارة.',
+      continueListening: 'متابعة الاستماع',
     },
     scholars: {
       title: 'مكتبة العلماء والدعاة',
@@ -754,6 +788,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       followers: 'المتابعون',
       noScholars: 'لا يوجد علماء منشورون حالياً.',
       backToScholars: 'العودة إلى العلماء',
+      shareScholar: 'مشاركة',
+      linkCopied: 'تم النسخ!',
+      readMore: 'اقرأ السيرة كاملة',
+      showLess: 'عرض أقل',
     },
     media: {
       audiosTitle: 'المكتبة الصوتية',
@@ -807,6 +845,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       evening: 'المساء',
       completed: 'تم بحمد الله',
       countOnce: 'تسبيح',
+      tasbihMode: 'التسبيح والأذكار',
+      asmaMode: 'أسماء الله الحسنى',
+      searchNamesPlaceholder: 'ابحث في أسماء الله الحسنى...',
+      streakDays: 'أيام متواصلة',
+      practiceInTasbih: 'سبّح بهذا الاسم',
+      memorized: 'تم الحفظ',
     },
     reels: {
       following: 'أتابعهم',

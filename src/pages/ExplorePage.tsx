@@ -136,14 +136,15 @@ export function ExplorePage({
         {t.nav.explore}
       </h1>
 
-      <div className="relative">
+      <div className="relative min-w-0">
         <Search className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] dark:text-[#BDBDBD]" />
         <input
           type="search"
+          size={1}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t.home.searchPlaceholder}
-          className="w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-3 ps-11 pe-4 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
+          className="w-full max-w-full min-w-0 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-3 ps-11 pe-4 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
         />
       </div>
 
@@ -254,27 +255,29 @@ export function ExplorePage({
               <h2 className="text-sm font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
                 {t.nav.scholars}
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 min-w-0">
                 {scholars.map((sc) => (
                   <button
                     key={sc.id}
                     type="button"
                     onClick={() => onSelectScholar(sc.id)}
-                    className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
+                    className="min-w-0 flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                   >
                     <img
                       src={sc.profile_image_url || LOGO_SRC}
                       alt={sc.full_name}
-                      className="h-12 w-12 rounded-xl object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B]"
+                      loading="lazy"
+                      decoding="async"
+                      className="h-12 w-12 shrink-0 rounded-xl object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B]"
                     />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1 text-sm font-bold truncate text-[#0F172A] dark:text-[#FFFFFF]">
                         <span className="truncate">{sc.full_name}</span>
                         {sc.is_verified && (
-                          <BadgeCheck className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                          <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
                         )}
                       </p>
-                      <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">{sc.country}</p>
+                      <p className="text-xs text-[#475569] dark:text-[#BDBDBD] truncate">{sc.country}</p>
                     </div>
                   </button>
                 ))}
@@ -370,20 +373,22 @@ export function ExplorePage({
               <h2 className="text-sm font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
                 Community Members
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 min-w-0">
                 {members.map((m) => (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => onSelectProfile(m.id)}
-                    className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
+                    className="min-w-0 flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
                   >
                     <img
                       src={m.avatar_url || LOGO_SRC}
                       alt={m.full_name || 'Member'}
-                      className="h-10 w-10 rounded-full object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B]"
+                      loading="lazy"
+                      decoding="async"
+                      className="h-10 w-10 shrink-0 rounded-full object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B]"
                     />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                         {m.full_name || 'Member'}
                       </p>

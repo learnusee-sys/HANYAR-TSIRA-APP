@@ -66,7 +66,7 @@ interface AdminLogRow {
 }
 
 const INPUT_CLS =
-  'w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none';
+  'w-full max-w-full min-w-0 box-border rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 
@@ -701,7 +701,7 @@ export function AdminPage() {
 
         {tab === 'dashboard' && (
           <div className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {[
                 { label: t.admin.totalUsers, value: stats?.total_users ?? 0, Icon: Users },
                 { label: t.admin.totalVideos, value: stats?.total_videos ?? 0, Icon: PlaySquare },
@@ -728,7 +728,7 @@ export function AdminPage() {
             </div>
 
             {/* Quick Admin Workspace Shortcuts */}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 { id: 'content' as AdminTab, label: t.admin.content, Icon: Film },
                 { id: 'admins' as AdminTab, label: t.admin.addAdmin, Icon: UserPlus },
@@ -757,6 +757,7 @@ export function AdminPage() {
           <div className="space-y-4">
             <input
               type="search"
+              size={1}
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
               placeholder="Search users by name or @username..."
@@ -851,16 +852,17 @@ export function AdminPage() {
                 )}
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 min-w-0">
                 {/* User Search Picker */}
-                <div className="space-y-2">
+                <div className="space-y-2 min-w-0">
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
                     1. Select Member (Search by name, @username, or User ID)
                   </label>
-                  <div className="relative">
+                  <div className="relative min-w-0">
                     <Search className="h-4 w-4 text-[#475569] dark:text-[#BDBDBD] absolute left-3.5 top-3" />
                     <input
                       type="search"
+                      size={1}
                       value={candidateSearch}
                       onChange={(e) => setCandidateSearch(e.target.value)}
                       placeholder="Search member..."
@@ -1165,11 +1167,11 @@ export function AdminPage() {
         )}
 
         {tab === 'settings' && (
-          <div className="grid gap-6 lg:grid-cols-2 items-start">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-start min-w-0">
             {/* Platform Identity & Links (displayed on About Page) */}
             <form
               onSubmit={savePlatformIdentity}
-              className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 space-y-4 shadow-sm"
+              className="w-full max-w-full min-w-0 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-sm"
             >
               <div className="flex items-center gap-2">
                 <Globe className="h-5 w-5 text-[#2563EB] dark:text-[#FFA500]" />
@@ -1189,6 +1191,7 @@ export function AdminPage() {
                 </span>
                 <input
                   type="text"
+                  size={1}
                   value={identity.app_name}
                   onChange={(e) => setIdentity((p) => ({ ...p, app_name: e.target.value }))}
                   placeholder="HANYAR TSIRA"
@@ -1202,6 +1205,7 @@ export function AdminPage() {
                 </span>
                 <input
                   type="text"
+                  size={1}
                   value={identity.tagline}
                   onChange={(e) => setIdentity((p) => ({ ...p, tagline: e.target.value }))}
                   placeholder="Guidance for a Better Life"
@@ -1222,7 +1226,7 @@ export function AdminPage() {
                 />
               </label>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 min-w-0">
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
                     Contact Email

@@ -130,18 +130,19 @@ export function AddToPlaylistModal({
           </button>
         </div>
 
-        <form onSubmit={handleCreate} className="flex gap-2">
+        <form onSubmit={handleCreate} className="flex items-center gap-2 min-w-0">
           <input
             type="text"
+            size={1}
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder={t.media.playlistTitlePlaceholder}
-            className="min-w-0 flex-1 rounded-lg border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+            className="w-0 min-w-0 flex-1 rounded-lg border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
           />
           <button
             type="submit"
             disabled={saving || !newTitle.trim()}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3 py-2 text-xs font-semibold disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3 py-2 text-xs font-semibold disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
             <span>{t.media.createPlaylist}</span>

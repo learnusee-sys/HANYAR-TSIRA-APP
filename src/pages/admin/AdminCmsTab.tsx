@@ -23,16 +23,16 @@ type CmsEntity =
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 
 const INPUT_CLS =
-  'w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] placeholder:text-[#64748B] dark:placeholder:text-[#737373] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none';
+  'w-full max-w-full min-w-0 box-border rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] placeholder:text-[#64748B] dark:placeholder:text-[#737373] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none';
 
 const CARD_CLS =
-  'rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-3 h-fit shadow-sm min-w-0';
+  'w-full max-w-full min-w-0 box-border rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-3 h-fit shadow-sm';
 
 const ROW_CLS =
-  'flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm min-w-0';
+  'w-full max-w-full min-w-0 box-border flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm';
 
 const PRIMARY_BTN_CLS =
-  'w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] py-2.5 text-xs font-bold disabled:opacity-50 cursor-pointer transition-colors';
+  'w-full max-w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-4 py-2.5 text-xs font-bold disabled:opacity-50 cursor-pointer transition-colors';
 
 export function AdminCmsTab({
   adminUserId,
@@ -59,6 +59,7 @@ export function AdminCmsTab({
   const [scPrefix, setScPrefix] = useState('Sheikh');
   const [scCountry, setScCountry] = useState('Nigeria');
   const [scBio, setScBio] = useState('');
+  const [scBioHa, setScBioHa] = useState('');
   const [scImgUrlInput, setScImgUrlInput] = useState('');
   const [scImgFile, setScImgFile] = useState<File | null>(null);
   const [scImgPreview, setScImgPreview] = useState<string | null>(null);
@@ -179,6 +180,7 @@ export function AdminCmsTab({
     setScName('');
     setScCountry('Nigeria');
     setScBio('');
+    setScBioHa('');
     setScImgUrlInput('');
     setScImgFile(null);
     setScImgPreview(null);
@@ -193,6 +195,7 @@ export function AdminCmsTab({
     setScName(sc.full_name);
     setScCountry(sc.country || '');
     setScBio(sc.biography || '');
+    setScBioHa(sc.biography_ha || '');
     setScImgUrlInput(sc.profile_image_url || '');
     setScImgFile(null);
     setScImgPreview(sc.profile_image_url || null);
@@ -238,6 +241,15 @@ export function AdminCmsTab({
       bannerUrl = upB.publicUrl;
     }
 
+    const trimmedBio = scBio.trim();
+    const trimmedBioHa = scBioHa.trim();
+    const primaryBio = trimmedBio || trimmedBioHa || null;
+    const summaryText = primaryBio
+      ? primaryBio.length > 180
+        ? `${primaryBio.slice(0, 177).trim()}...`
+        : primaryBio
+      : null;
+
     if (editingScholarId) {
       const { error } = await supabase
         .from('scholars')
@@ -245,7 +257,9 @@ export function AdminCmsTab({
           title_prefix: scPrefix.trim() || null,
           full_name: scName.trim(),
           country: scCountry.trim() || null,
-          biography: scBio.trim() || null,
+          short_description: summaryText,
+          biography: primaryBio,
+          biography_ha: trimmedBioHa || null,
           profile_image_url: imgUrl,
           banner_image_url: bannerUrl,
         })
@@ -269,7 +283,9 @@ export function AdminCmsTab({
         title_prefix: scPrefix.trim() || null,
         full_name: scName.trim(),
         country: scCountry.trim() || null,
-        biography: scBio.trim() || null,
+        short_description: summaryText,
+        biography: primaryBio,
+        biography_ha: trimmedBioHa || null,
         profile_image_url: imgUrl,
         banner_image_url: bannerUrl,
         is_verified: true,
@@ -644,9 +660,9 @@ export function AdminCmsTab({
       )}
 
       {entity === 'scholars' && (
-        <div className="grid gap-6 lg:grid-cols-[400px_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_1fr] min-w-0">
           <form onSubmit={handleSaveScholar} className={CARD_CLS}>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {editingScholarId ? 'Edit Scholar' : 'Add Scholar'}
               </h3>
@@ -663,23 +679,23 @@ export function AdminCmsTab({
             </div>
 
             {/* Scholar Profile Photo Upload Box */}
-            <div className="rounded-xl border border-dashed border-[#93C5FD] dark:border-[#444444] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-3.5 space-y-2.5 overflow-hidden">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="w-full max-w-full min-w-0 rounded-xl border border-dashed border-[#93C5FD] dark:border-[#444444] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-3 sm:p-3.5 space-y-2.5">
+              <div className="flex items-start gap-3 min-w-0">
                 <img
                   src={activePhotoPreview || LOGO_SRC}
                   alt="Scholar preview"
-                  className="h-16 w-16 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] object-cover shrink-0"
+                  className="h-14 w-14 sm:h-16 sm:w-16 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] object-cover shrink-0"
                 />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <p className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] break-words">
                     Scholar Profile Photo (JPG / PNG)
                   </p>
-                  <p className="truncate text-[11px] text-[#475569] dark:text-[#BDBDBD]">
-                    {scImgFile ? scImgFile.name : 'Upload square portrait photo or paste URL below'}
+                  <p className="text-[11px] leading-snug text-[#475569] dark:text-[#BDBDBD] break-words">
+                    {scImgFile ? scImgFile.name : 'Upload square photo or paste URL below'}
                   </p>
-                  <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3 py-1.5 text-[11px] font-bold cursor-pointer">
+                  <label className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3 py-1.5 text-[11px] font-bold cursor-pointer">
                     <ImagePlus className="h-3.5 w-3.5 shrink-0" />
-                    <span>{activePhotoPreview ? 'Change Photo' : 'Upload Scholar Photo'}</span>
+                    <span className="truncate">{activePhotoPreview ? 'Change Photo' : 'Upload Photo'}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -691,6 +707,7 @@ export function AdminCmsTab({
               </div>
               <input
                 type="url"
+                size={1}
                 value={scImgUrlInput}
                 onChange={(e) => setScImgUrlInput(e.target.value)}
                 placeholder="Or paste Scholar Photo URL (https://...)"
@@ -699,14 +716,14 @@ export function AdminCmsTab({
             </div>
 
             {/* Scholar Banner Upload Box */}
-            <div className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3 space-y-2 overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="w-full max-w-full min-w-0 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <span className="text-xs font-semibold text-[#0F172A] dark:text-[#FFFFFF]">
-                  Scholar Cover Banner (Optional)
+                  Cover Banner (Optional)
                 </span>
-                <label className="inline-flex max-w-full items-center gap-1 rounded-lg border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-2.5 py-1 text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500] cursor-pointer">
+                <label className="inline-flex max-w-full items-center gap-1 rounded-lg border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-2.5 py-1.5 text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500] cursor-pointer">
                   <Upload className="h-3 w-3 shrink-0" />
-                  <span className="truncate max-w-[160px]">{scBannerFile ? scBannerFile.name : 'Choose Banner'}</span>
+                  <span className="truncate max-w-[140px]">{scBannerFile ? scBannerFile.name : 'Choose Banner'}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -724,6 +741,7 @@ export function AdminCmsTab({
               )}
               <input
                 type="url"
+                size={1}
                 value={scBannerUrlInput}
                 onChange={(e) => setScBannerUrlInput(e.target.value)}
                 placeholder="Or paste Banner Image URL (Optional)"
@@ -733,6 +751,7 @@ export function AdminCmsTab({
 
             <input
               type="text"
+              size={1}
               value={scPrefix}
               onChange={(e) => setScPrefix(e.target.value)}
               placeholder="Title prefix (Sheikh / Dr. / Ustaz)"
@@ -740,6 +759,7 @@ export function AdminCmsTab({
             />
             <input
               type="text"
+              size={1}
               required
               value={scName}
               onChange={(e) => setScName(e.target.value)}
@@ -748,6 +768,7 @@ export function AdminCmsTab({
             />
             <input
               type="text"
+              size={1}
               value={scCountry}
               onChange={(e) => setScCountry(e.target.value)}
               placeholder="Country"
@@ -757,11 +778,18 @@ export function AdminCmsTab({
               rows={3}
               value={scBio}
               onChange={(e) => setScBio(e.target.value)}
-              placeholder="Biography"
+              placeholder="Scholar Biography (Tarihin Malami)..."
+              className={INPUT_CLS}
+            />
+            <textarea
+              rows={2}
+              value={scBioHa}
+              onChange={(e) => setScBioHa(e.target.value)}
+              placeholder="Hausa Biography (Optional - Tarihin Malami da Hausa)"
               className={INPUT_CLS}
             />
             <button type="submit" disabled={saving} className={PRIMARY_BTN_CLS}>
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 shrink-0" />
               <span>
                 {saving
                   ? 'Saving...'
@@ -772,7 +800,7 @@ export function AdminCmsTab({
             </button>
           </form>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 min-w-0">
             {scholars.map((s) => (
               <div key={s.id} className={ROW_CLS}>
                 <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -788,7 +816,8 @@ export function AdminCmsTab({
                     </p>
                     <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
                       {s.country || 'Scholar'} ·{' '}
-                      {s.profile_image_url ? 'Photo uploaded' : 'No photo yet'}
+                      {s.profile_image_url ? 'Photo ok' : 'No photo'} ·{' '}
+                      {s.biography || s.biography_ha ? 'Bio ok' : 'No bio'}
                     </p>
                   </div>
                 </div>
@@ -818,11 +847,12 @@ export function AdminCmsTab({
       )}
 
       {entity === 'audios' && (
-        <div className="grid gap-6 lg:grid-cols-[400px_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_1fr] min-w-0">
           <form onSubmit={handleCreateAudio} className={CARD_CLS}>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">Publish Audio</h3>
             <input
               type="text"
+              size={1}
               required
               value={auTitle}
               onChange={(e) => setAuTitle(e.target.value)}
@@ -853,9 +883,10 @@ export function AdminCmsTab({
                 </option>
               ))}
             </select>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2 min-w-0">
               <input
                 type="number"
+                size={1}
                 value={auDuration}
                 onChange={(e) => setAuDuration(e.target.value)}
                 placeholder="Duration (sec)"
@@ -873,6 +904,7 @@ export function AdminCmsTab({
             </div>
             <input
               type="url"
+              size={1}
               value={auUrl}
               onChange={(e) => setAuUrl(e.target.value)}
               placeholder="Or paste audio URL"
@@ -919,11 +951,12 @@ export function AdminCmsTab({
       )}
 
       {entity === 'videos' && (
-        <div className="grid gap-6 lg:grid-cols-[400px_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_1fr] min-w-0">
           <form onSubmit={handleCreateVideo} className={CARD_CLS}>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">Publish Video</h3>
             <input
               type="text"
+              size={1}
               required
               value={vidTitle}
               onChange={(e) => setVidTitle(e.target.value)}
@@ -956,6 +989,7 @@ export function AdminCmsTab({
             </select>
             <input
               type="number"
+              size={1}
               value={vidDuration}
               onChange={(e) => setVidDuration(e.target.value)}
               placeholder="Duration (seconds)"
@@ -963,6 +997,7 @@ export function AdminCmsTab({
             />
             <input
               type="url"
+              size={1}
               value={vidUrl}
               onChange={(e) => setVidUrl(e.target.value)}
               placeholder="Or paste MP4 video URL"
@@ -1020,11 +1055,12 @@ export function AdminCmsTab({
       )}
 
       {entity === 'categories' && (
-        <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_1fr] min-w-0">
           <form onSubmit={handleCreateCategory} className={CARD_CLS}>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">Add Category</h3>
             <input
               type="text"
+              size={1}
               required
               value={catNameEn}
               onChange={(e) => setCatNameEn(e.target.value)}
@@ -1033,6 +1069,7 @@ export function AdminCmsTab({
             />
             <input
               type="text"
+              size={1}
               value={catNameHa}
               onChange={(e) => setCatNameHa(e.target.value)}
               placeholder="Name (Hausa)"
@@ -1040,6 +1077,7 @@ export function AdminCmsTab({
             />
             <input
               type="text"
+              size={1}
               value={catNameAr}
               onChange={(e) => setCatNameAr(e.target.value)}
               placeholder="Name (Arabic)"
@@ -1050,16 +1088,16 @@ export function AdminCmsTab({
             </button>
           </form>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 min-w-0">
             {categories.map((c) => (
               <div key={c.id} className={ROW_CLS}>
-                <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] min-w-0 flex-1 truncate">
                   {c.name_en} {c.name_ha ? `· ${c.name_ha}` : ''}
                 </p>
                 <button
                   type="button"
                   onClick={() => void deleteRow('categories', c.id)}
-                  className="text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                  className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -1070,13 +1108,14 @@ export function AdminCmsTab({
       )}
 
       {entity === 'playlists' && (
-        <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_1fr] min-w-0">
           <form onSubmit={handleCreatePlaylist} className={CARD_CLS}>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               Create Official Playlist
             </h3>
             <input
               type="text"
+              size={1}
               required
               value={plTitle}
               onChange={(e) => setPlTitle(e.target.value)}
@@ -1169,7 +1208,7 @@ export function AdminCmsTab({
             </div>
           </form>
 
-          <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[380px_1fr] min-w-0">
             <form onSubmit={handleCreateBanner} className={CARD_CLS}>
               <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 Add Hero Slideshow Photos
@@ -1193,6 +1232,7 @@ export function AdminCmsTab({
               </label>
               <input
                 type="url"
+                size={1}
                 value={banUrlInput}
                 onChange={(e) => setBanUrlInput(e.target.value)}
                 placeholder="Or paste Image URL (https://...)"
@@ -1200,6 +1240,7 @@ export function AdminCmsTab({
               />
               <input
                 type="text"
+                size={1}
                 value={banTitleEn}
                 onChange={(e) => setBanTitleEn(e.target.value)}
                 placeholder="Photo Caption (Optional)"
@@ -1207,6 +1248,7 @@ export function AdminCmsTab({
               />
               <input
                 type="text"
+                size={1}
                 value={banSubEn}
                 onChange={(e) => setBanSubEn(e.target.value)}
                 placeholder="Subtitle (Optional)"
@@ -1218,7 +1260,7 @@ export function AdminCmsTab({
               </button>
             </form>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 min-w-0">
               {banners.length === 0 ? (
                 <div className={ROW_CLS}>
                   <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
@@ -1232,6 +1274,8 @@ export function AdminCmsTab({
                       <img
                         src={b.image_url}
                         alt={b.title_en}
+                        loading="lazy"
+                        decoding="async"
                         className="h-14 w-24 rounded-lg object-cover border border-[#DBEAFE] dark:border-[#333333] shrink-0 bg-[#0B0B0B]"
                       />
                       <div className="min-w-0 flex-1">
@@ -1262,13 +1306,14 @@ export function AdminCmsTab({
       )}
 
       {entity === 'announcements' && (
-        <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_1fr] min-w-0">
           <form onSubmit={handleCreateAnnouncement} className={CARD_CLS}>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               Publish Announcement
             </h3>
             <input
               type="text"
+              size={1}
               required
               value={annTitleEn}
               onChange={(e) => setAnnTitleEn(e.target.value)}
@@ -1300,11 +1345,11 @@ export function AdminCmsTab({
             </button>
           </form>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 min-w-0">
             {announcements.map((a) => (
               <div key={a.id} className={ROW_CLS}>
-                <div>
-                  <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                     {a.title_en}
                   </p>
                   <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">{a.priority}</p>
@@ -1312,7 +1357,7 @@ export function AdminCmsTab({
                 <button
                   type="button"
                   onClick={() => void deleteRow('announcements', a.id)}
-                  className="text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                  className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

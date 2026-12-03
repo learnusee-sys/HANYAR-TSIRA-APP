@@ -1,24 +1,62 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { type AppRoute, Layout } from './components/Layout';
 import { AuthProvider } from './context/AuthContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import { isNativeMobileApp } from './lib/native';
-import { AdminPage } from './pages/AdminPage';
-import { AdhkarPage } from './pages/AdhkarPage';
-import { ExplorePage } from './pages/ExplorePage';
 import { HomePage } from './pages/HomePage';
-import { MediaLibraryPage } from './pages/MediaLibraryPage';
-import { MessagesPage } from './pages/MessagesPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { ReelsPage, UploadReelModal } from './pages/ReelsPage';
-import { ScholarsPage } from './pages/ScholarsPage';
-import {
-  BookmarksAndDownloadsPage,
-  HelpAndAboutPages,
-  NotificationsPage,
-  SettingsPage,
-} from './pages/SettingsAndInfoPages';
+
+const ScholarsPage = lazy(() =>
+  import('./pages/ScholarsPage').then((m) => ({ default: m.ScholarsPage }))
+);
+const MediaLibraryPage = lazy(() =>
+  import('./pages/MediaLibraryPage').then((m) => ({ default: m.MediaLibraryPage }))
+);
+const ReelsPage = lazy(() =>
+  import('./pages/ReelsPage').then((m) => ({ default: m.ReelsPage }))
+);
+const UploadReelModal = lazy(() =>
+  import('./pages/ReelsPage').then((m) => ({ default: m.UploadReelModal }))
+);
+const ExplorePage = lazy(() =>
+  import('./pages/ExplorePage').then((m) => ({ default: m.ExplorePage }))
+);
+const AdhkarPage = lazy(() =>
+  import('./pages/AdhkarPage').then((m) => ({ default: m.AdhkarPage }))
+);
+const MessagesPage = lazy(() =>
+  import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage }))
+);
+const ProfilePage = lazy(() =>
+  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
+const BookmarksAndDownloadsPage = lazy(() =>
+  import('./pages/SettingsAndInfoPages').then((m) => ({ default: m.BookmarksAndDownloadsPage }))
+);
+const HelpAndAboutPages = lazy(() =>
+  import('./pages/SettingsAndInfoPages').then((m) => ({ default: m.HelpAndAboutPages }))
+);
+const NotificationsPage = lazy(() =>
+  import('./pages/SettingsAndInfoPages').then((m) => ({ default: m.NotificationsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsAndInfoPages').then((m) => ({ default: m.SettingsPage }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="space-y-4 py-6">
+      <div className="h-8 w-44 rounded-xl bg-[#E2E8F0] dark:bg-[#1F1F1F] animate-pulse" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="h-36 rounded-2xl bg-[#E2E8F0] dark:bg-[#1F1F1F] animate-pulse" />
+        <div className="h-36 rounded-2xl bg-[#E2E8F0] dark:bg-[#1F1F1F] animate-pulse" />
+      </div>
+    </div>
+  );
+}
 
 interface NavSnapshot {
   htRoute: AppRoute;
@@ -242,99 +280,101 @@ function HanyarTsiraApp() {
       onNavigate={navigate}
       onOpenUploadReel={() => setUploadReelOpen(true)}
     >
-      {route === 'home' && (
-        <HomePage
-          onNavigate={navigate}
-          onSelectScholar={openScholar}
-          onSelectVideo={openVideo}
-          onGlobalSearch={handleGlobalSearch}
-        />
-      )}
+      <Suspense fallback={<RouteLoadingFallback />}>
+        {route === 'home' && (
+          <HomePage
+            onNavigate={navigate}
+            onSelectScholar={openScholar}
+            onSelectVideo={openVideo}
+            onGlobalSearch={handleGlobalSearch}
+          />
+        )}
 
-      {route === 'scholars' && (
-        <ScholarsPage
-          selectedScholarId={selectedScholarId}
-          onSelectScholar={(id) => setSelectedScholarId(id)}
-          onSelectVideo={openVideo}
-        />
-      )}
+        {route === 'scholars' && (
+          <ScholarsPage
+            selectedScholarId={selectedScholarId}
+            onSelectScholar={(id) => setSelectedScholarId(id)}
+            onSelectVideo={openVideo}
+          />
+        )}
 
-      {route === 'audios' && (
-        <MediaLibraryPage
-          mode="audios"
-          selectedVideoId={null}
-          onSelectVideo={openVideo}
-          onSelectScholar={openScholar}
-        />
-      )}
+        {route === 'audios' && (
+          <MediaLibraryPage
+            mode="audios"
+            selectedVideoId={null}
+            onSelectVideo={openVideo}
+            onSelectScholar={openScholar}
+          />
+        )}
 
-      {route === 'videos' && (
-        <MediaLibraryPage
-          mode="videos"
-          selectedVideoId={selectedVideoId}
-          onSelectVideo={(id) => setSelectedVideoId(id)}
-          onSelectScholar={openScholar}
-        />
-      )}
+        {route === 'videos' && (
+          <MediaLibraryPage
+            mode="videos"
+            selectedVideoId={selectedVideoId}
+            onSelectVideo={(id) => setSelectedVideoId(id)}
+            onSelectScholar={openScholar}
+          />
+        )}
 
-      {route === 'reels' && (
-        <ReelsPage
-          key={reelsRefreshKey}
-          onSelectProfile={openProfile}
-          onOpenUploadReel={() => setUploadReelOpen(true)}
-        />
-      )}
+        {route === 'reels' && (
+          <ReelsPage
+            key={reelsRefreshKey}
+            onSelectProfile={openProfile}
+            onOpenUploadReel={() => setUploadReelOpen(true)}
+          />
+        )}
 
-      {route === 'explore' && (
-        <ExplorePage
-          initialQuery={searchQuery}
-          onNavigate={navigate}
-          onSelectScholar={openScholar}
-          onSelectVideo={openVideo}
-          onSelectProfile={openProfile}
-        />
-      )}
+        {route === 'explore' && (
+          <ExplorePage
+            initialQuery={searchQuery}
+            onNavigate={navigate}
+            onSelectScholar={openScholar}
+            onSelectVideo={openVideo}
+            onSelectProfile={openProfile}
+          />
+        )}
 
-      {route === 'adhkar' && <AdhkarPage />}
+        {route === 'adhkar' && <AdhkarPage />}
 
-      {route === 'messages' && (
-        <MessagesPage initialConversationId={selectedConversationId} />
-      )}
+        {route === 'messages' && (
+          <MessagesPage initialConversationId={selectedConversationId} />
+        )}
 
-      {route === 'notifications' && <NotificationsPage />}
+        {route === 'notifications' && <NotificationsPage />}
 
-      {route === 'profile' && (
-        <ProfilePage
-          viewedUserId={selectedProfileId}
-          onNavigate={navigate}
-          onOpenConversation={openConversation}
-        />
-      )}
+        {route === 'profile' && (
+          <ProfilePage
+            viewedUserId={selectedProfileId}
+            onNavigate={navigate}
+            onOpenConversation={openConversation}
+          />
+        )}
 
-      {route === 'bookmarks' && (
-        <BookmarksAndDownloadsPage mode="bookmarks" onSelectVideo={openVideo} />
-      )}
+        {route === 'bookmarks' && (
+          <BookmarksAndDownloadsPage mode="bookmarks" onSelectVideo={openVideo} />
+        )}
 
-      {route === 'downloads' && (
-        <BookmarksAndDownloadsPage mode="downloads" onSelectVideo={openVideo} />
-      )}
+        {route === 'downloads' && (
+          <BookmarksAndDownloadsPage mode="downloads" onSelectVideo={openVideo} />
+        )}
 
-      {route === 'settings' && <SettingsPage onNavigate={navigate} />}
-      {route === 'help' && <HelpAndAboutPages mode="help" />}
-      {route === 'about' && <HelpAndAboutPages mode="about" />}
-      {route === 'privacy' && <HelpAndAboutPages mode="privacy" />}
-      {route === 'terms' && <HelpAndAboutPages mode="terms" />}
-      {route === 'admin' && <AdminPage />}
+        {route === 'settings' && <SettingsPage onNavigate={navigate} />}
+        {route === 'help' && <HelpAndAboutPages mode="help" />}
+        {route === 'about' && <HelpAndAboutPages mode="about" />}
+        {route === 'privacy' && <HelpAndAboutPages mode="privacy" />}
+        {route === 'terms' && <HelpAndAboutPages mode="terms" />}
+        {route === 'admin' && <AdminPage />}
 
-      {uploadReelOpen && (
-        <UploadReelModal
-          onClose={() => setUploadReelOpen(false)}
-          onUploaded={() => {
-            setReelsRefreshKey((k) => k + 1);
-            setRoute('reels');
-          }}
-        />
-      )}
+        {uploadReelOpen && (
+          <UploadReelModal
+            onClose={() => setUploadReelOpen(false)}
+            onUploaded={() => {
+              setReelsRefreshKey((k) => k + 1);
+              setRoute('reels');
+            }}
+          />
+        )}
+      </Suspense>
     </Layout>
   );
 }
