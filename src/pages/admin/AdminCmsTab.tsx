@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Clock, ImagePlus, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, Clock, ImagePlus, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import { supabase, uploadStorageFile } from '../../lib/supabase';
 import type {
   Announcement,
@@ -67,14 +67,18 @@ export function AdminCmsTab({
   const [scBannerFile, setScBannerFile] = useState<File | null>(null);
   const [scBannerPreview, setScBannerPreview] = useState<string | null>(null);
 
-  // Audio form
+  // Audio + Book (Sunan Littafi) form
   const [auTitle, setAuTitle] = useState('');
   const [auScholarId, setAuScholarId] = useState('');
+  const [auBookId, setAuBookId] = useState('__new__');
+  const [auNewBookTitle, setAuNewBookTitle] = useState('');
   const [auCategoryId, setAuCategoryId] = useState('');
   const [auDuration, setAuDuration] = useState('600');
   const [auLang, setAuLang] = useState<'ha' | 'en' | 'ar'>('ha');
   const [auUrl, setAuUrl] = useState('');
-  const [auFile, setAuFile] = useState<File | null>(null);
+  const [auFiles, setAuFiles] = useState<File[]>([]);
+  const [audioBookMap, setAudioBookMap] = useState<Record<string, string>>({});
+  const [bookItemCounts, setBookItemCounts] = useState<Record<string, number>>({});
 
   // Video form
   const [vidTitle, setVidTitle] = useState('');
@@ -90,8 +94,9 @@ export function AdminCmsTab({
   const [catNameHa, setCatNameHa] = useState('');
   const [catNameAr, setCatNameAr] = useState('');
 
-  // Playlist form
+  // Playlist / Book form
   const [plTitle, setPlTitle] = useState('');
+  const [plScholarId, setPlScholarId] = useState('');
   const [plType, setPlType] = useState<'audio' | 'video' | 'mixed'>('audio');
 
   // Banner / Hero Slideshow form
@@ -113,20 +118,25 @@ export function AdminCmsTab({
   };
 
   const loadAll = useCallback(async () => {
-    const [scRes, catRes, auRes, vidRes, plRes, banRes, intervalRes, annRes] = await Promise.all([
+    const [scRes, catRes, auRes, vidRes, plRes, plItemsRes, banRes, intervalRes, annRes] = await Promise.all([
       supabase.from('scholars').select('*').order('created_at', { ascending: false }),
       supabase.from('categories').select('*').order('sort_order', { ascending: true }),
       supabase
         .from('audios')
         .select('*, scholar:scholars(*)')
         .order('created_at', { ascending: false })
-        .limit(40),
+        .limit(60),
       supabase
         .from('videos')
         .select('*, scholar:scholars(*)')
         .order('created_at', { ascending: false })
         .limit(40),
-      supabase.from('playlists').select('*').order('created_at', { ascending: false }).limit(40),
+      supabase
+        .from('playlists')
+        .select('*, scholar:scholars(*)')
+        .order('created_at', { ascending: false })
+        .limit(100),
+      supabase.from('playlist_items').select('playlist_id, audio_id'),
       supabase
         .from('homepage_banners')
         .select('*')
@@ -139,11 +149,27 @@ export function AdminCmsTab({
         .maybeSingle(),
       supabase.from('announcements').select('*').order('created_at', { ascending: false }),
     ]);
+    const loadedPlaylists = (plRes.data as Playlist[]) || [];
+    const plNameById: Record<string, string> = {};
+    loadedPlaylists.forEach((p) => {
+      plNameById[p.id] = p.title;
+    });
+    const nextAudioBookMap: Record<string, string> = {};
+    const nextCounts: Record<string, number> = {};
+    ((plItemsRes.data || []) as { playlist_id: string; audio_id: string | null }[]).forEach((row) => {
+      nextCounts[row.playlist_id] = (nextCounts[row.playlist_id] || 0) + 1;
+      if (row.audio_id && plNameById[row.playlist_id]) {
+        nextAudioBookMap[row.audio_id] = plNameById[row.playlist_id];
+      }
+    });
+
     setScholars((scRes.data as Scholar[]) || []);
     setCategories((catRes.data as Category[]) || []);
     setAudios((auRes.data as AudioItem[]) || []);
     setVideos((vidRes.data as VideoItem[]) || []);
-    setPlaylists((plRes.data as Playlist[]) || []);
+    setPlaylists(loadedPlaylists);
+    setAudioBookMap(nextAudioBookMap);
+    setBookItemCounts(nextCounts);
     setBanners((banRes.data as HomepageBanner[]) || []);
     const rawInterval = Number(intervalRes.data?.value);
     if (Number.isFinite(rawInterval) && rawInterval >= 2 && rawInterval <= 60) {
@@ -306,50 +332,182 @@ export function AdminCmsTab({
     }
   };
 
+  const cleanFileTitle = (filename: string) =>
+    filename
+      .replace(/\.[^.]+$/, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   const handleCreateAudio = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!auTitle.trim() || (!auUrl.trim() && !auFile)) return;
+    if (!auScholarId) {
+      showFeedback('Please select a Scholar first.', true);
+      return;
+    }
+    const isCreatingNewBook = auBookId === '__new__';
+    if (isCreatingNewBook && !auNewBookTitle.trim()) {
+      showFeedback('Please enter the Book Name (Sunan Littafi) for this scholar.', true);
+      return;
+    }
+    if (!isCreatingNewBook && !auBookId) {
+      showFeedback('Please select or create a Book (Sunan Littafi).', true);
+      return;
+    }
+    if (auFiles.length === 0 && !auUrl.trim()) {
+      showFeedback('Please select audio file(s) or paste an audio URL.', true);
+      return;
+    }
+    if (auFiles.length <= 1 && !auTitle.trim() && !auFiles[0]) {
+      showFeedback('Please enter an Audio Title.', true);
+      return;
+    }
+
     setSaving(true);
     setStatusMsg(null);
-    let finalUrl = auUrl.trim();
-    if (auFile) {
-      const up = await uploadStorageFile(
-        'audio-files',
-        `audios/${Date.now()}_${auFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-        auFile
-      );
-      if (up.error || !up.publicUrl) {
-        setSaving(false);
-        showFeedback(up.error || 'Audio upload failed', true);
-        return;
+
+    try {
+      // Step 1: Resolve or create the Book (playlists row linked to scholar_id)
+      let targetBookId = auBookId;
+      let startPos = bookItemCounts[targetBookId] || 0;
+
+      if (isCreatingNewBook) {
+        const cleanBookName = auNewBookTitle.trim();
+        const existingMatch = playlists.find(
+          (p) =>
+            p.scholar_id === auScholarId &&
+            p.title.trim().toLowerCase() === cleanBookName.toLowerCase()
+        );
+        if (existingMatch) {
+          targetBookId = existingMatch.id;
+          startPos = bookItemCounts[targetBookId] || 0;
+        } else {
+          const { data: createdBook, error: bookErr } = await supabase
+            .from('playlists')
+            .insert({
+              owner_id: adminUserId,
+              scholar_id: auScholarId,
+              title: cleanBookName,
+              media_type: 'audio',
+              is_official: true,
+              is_public: true,
+              is_featured: true,
+            })
+            .select('id')
+            .single();
+          if (bookErr || !createdBook) {
+            throw new Error(bookErr?.message || 'Failed to create Book (Littafi).');
+          }
+          targetBookId = createdBook.id;
+          startPos = 0;
+          await onLogAction('create_book', 'playlist', targetBookId);
+        }
       }
-      finalUrl = up.publicUrl;
-    }
-    const { data, error } = await supabase
-      .from('audios')
-      .insert({
-        title: auTitle.trim(),
-        scholar_id: auScholarId || null,
-        category_id: auCategoryId || null,
-        audio_url: finalUrl,
-        duration_seconds: Number(auDuration) || 0,
-        language: auLang,
-        is_featured: true,
-        is_downloadable: true,
-        is_published: true,
-        created_by: adminUserId,
-      })
-      .select('id')
-      .single();
-    setSaving(false);
-    if (error) showFeedback(error.message, true);
-    else {
-      await onLogAction('create_audio', 'audio', data?.id);
+
+      // Step 2: Upload single/multiple audio files or URL and attach under the Book
+      let publishedCount = 0;
+      if (auFiles.length > 0) {
+        for (let idx = 0; idx < auFiles.length; idx += 1) {
+          const file = auFiles[idx];
+          const up = await uploadStorageFile(
+            'audio-files',
+            `audios/${Date.now()}_${idx}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+            file
+          );
+          if (up.error || !up.publicUrl) {
+            throw new Error(up.error || `Audio upload failed (${file.name})`);
+          }
+
+          const derivedTitle =
+            auFiles.length === 1
+              ? auTitle.trim() || cleanFileTitle(file.name)
+              : auTitle.trim()
+                ? `${auTitle.trim()} - ${String(idx + 1).padStart(2, '0')}`
+                : cleanFileTitle(file.name);
+
+          const { data: createdAudio, error: auErr } = await supabase
+            .from('audios')
+            .insert({
+              title: derivedTitle,
+              scholar_id: auScholarId,
+              category_id: auCategoryId || null,
+              audio_url: up.publicUrl,
+              duration_seconds: Number(auDuration) || 0,
+              language: auLang,
+              is_featured: true,
+              is_downloadable: true,
+              is_published: true,
+              created_by: adminUserId,
+            })
+            .select('id')
+            .single();
+
+          if (auErr || !createdAudio) {
+            throw new Error(auErr?.message || `Failed to save audio (${derivedTitle})`);
+          }
+
+          const { error: itemErr } = await supabase.from('playlist_items').insert({
+            playlist_id: targetBookId,
+            audio_id: createdAudio.id,
+            position: startPos + idx + 1,
+            added_by: adminUserId,
+          });
+          if (itemErr) {
+            throw new Error(itemErr.message);
+          }
+
+          await onLogAction('create_audio', 'audio', createdAudio.id);
+          publishedCount += 1;
+        }
+      } else {
+        const { data: createdAudio, error: auErr } = await supabase
+          .from('audios')
+          .insert({
+            title: auTitle.trim(),
+            scholar_id: auScholarId,
+            category_id: auCategoryId || null,
+            audio_url: auUrl.trim(),
+            duration_seconds: Number(auDuration) || 0,
+            language: auLang,
+            is_featured: true,
+            is_downloadable: true,
+            is_published: true,
+            created_by: adminUserId,
+          })
+          .select('id')
+          .single();
+
+        if (auErr || !createdAudio) {
+          throw new Error(auErr?.message || 'Failed to save audio.');
+        }
+
+        const { error: itemErr } = await supabase.from('playlist_items').insert({
+          playlist_id: targetBookId,
+          audio_id: createdAudio.id,
+          position: startPos + 1,
+          added_by: adminUserId,
+        });
+        if (itemErr) throw new Error(itemErr.message);
+
+        await onLogAction('create_audio', 'audio', createdAudio.id);
+        publishedCount = 1;
+      }
+
       setAuTitle('');
       setAuUrl('');
-      setAuFile(null);
-      showFeedback('Audio published.');
+      setAuFiles([]);
+      setAuNewBookTitle('');
+      setAuBookId(targetBookId);
+      showFeedback(
+        publishedCount > 1
+          ? `${publishedCount} audios published under Book.`
+          : 'Audio published under Book.'
+      );
       await loadAll();
+    } catch (err) {
+      showFeedback(err instanceof Error ? err.message : 'Unable to publish audio.', true);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -451,6 +609,7 @@ export function AdminCmsTab({
       .from('playlists')
       .insert({
         owner_id: adminUserId,
+        scholar_id: plScholarId || null,
         title: plTitle.trim(),
         media_type: plType,
         is_official: true,
@@ -464,7 +623,7 @@ export function AdminCmsTab({
     else {
       await onLogAction('create_playlist', 'playlist', data?.id);
       setPlTitle('');
-      showFeedback('Official playlist created.');
+      showFeedback(plScholarId ? 'Scholar Book created.' : 'Official playlist created.');
       await loadAll();
     }
   };
@@ -846,109 +1005,194 @@ export function AdminCmsTab({
         </div>
       )}
 
-      {entity === 'audios' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_1fr] min-w-0">
-          <form onSubmit={handleCreateAudio} className={CARD_CLS}>
-            <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">Publish Audio</h3>
-            <input
-              type="text"
-              size={1}
-              required
-              value={auTitle}
-              onChange={(e) => setAuTitle(e.target.value)}
-              placeholder="Audio Title"
-              className={INPUT_CLS}
-            />
-            <select
-              value={auScholarId}
-              onChange={(e) => setAuScholarId(e.target.value)}
-              className={INPUT_CLS}
-            >
-              <option value="">Select Scholar (Optional)</option>
-              {scholars.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.full_name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={auCategoryId}
-              onChange={(e) => setAuCategoryId(e.target.value)}
-              className={INPUT_CLS}
-            >
-              <option value="">Select Category (Optional)</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name_en}
-                </option>
-              ))}
-            </select>
-            <div className="grid grid-cols-2 gap-2 min-w-0">
+      {entity === 'audios' && (() => {
+        const scholarBooks = playlists.filter(
+          (p) =>
+            p.scholar_id === auScholarId &&
+            (p.media_type === 'audio' || p.media_type === 'mixed')
+        );
+        return (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_1fr] min-w-0">
+            <form onSubmit={handleCreateAudio} className={CARD_CLS}>
+              <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                Publish Audio Under Scholar Book
+              </h3>
+
+              {/* Step 1: Select Scholar */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  1. Select Scholar (Zaɓi Malami)
+                </label>
+                <select
+                  required
+                  value={auScholarId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setAuScholarId(nextId);
+                    const matching = playlists.filter(
+                      (p) =>
+                        p.scholar_id === nextId &&
+                        (p.media_type === 'audio' || p.media_type === 'mixed')
+                    );
+                    setAuBookId(matching[0]?.id || '__new__');
+                  }}
+                  className={INPUT_CLS}
+                >
+                  <option value="">-- Select Scholar --</option>
+                  {scholars.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title_prefix ? `${s.title_prefix} ` : ''}
+                      {s.full_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Step 2: Select or Enter Book Name (Sunan Littafi) */}
+              <div className="space-y-2 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF]/60 dark:bg-[#0B0B0B] p-3">
+                <label className="flex items-center gap-1.5 text-xs font-bold text-[#1D4ED8] dark:text-[#FFA500]">
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                  <span>2. Book Name (Sunan Littafi)</span>
+                </label>
+                <select
+                  value={auBookId}
+                  onChange={(e) => setAuBookId(e.target.value)}
+                  disabled={!auScholarId}
+                  className={INPUT_CLS}
+                >
+                  {scholarBooks.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.title} ({bookItemCounts[b.id] || b.items_count || 0} audios)
+                    </option>
+                  ))}
+                  <option value="__new__">+ Add New Book (Sabon Littafi)</option>
+                </select>
+
+                {(auBookId === '__new__' || scholarBooks.length === 0) && (
+                  <input
+                    type="text"
+                    size={1}
+                    required
+                    value={auNewBookTitle}
+                    onChange={(e) => setAuNewBookTitle(e.target.value)}
+                    placeholder="Enter Book Name (e.g. Kitab At-Tauhid / Tafsir)"
+                    className={INPUT_CLS}
+                  />
+                )}
+              </div>
+
+              {/* Step 3: Audio Details & Files */}
               <input
-                type="number"
+                type="text"
                 size={1}
-                value={auDuration}
-                onChange={(e) => setAuDuration(e.target.value)}
-                placeholder="Duration (sec)"
+                required={auFiles.length <= 1 && !auFiles[0]}
+                value={auTitle}
+                onChange={(e) => setAuTitle(e.target.value)}
+                placeholder={
+                  auFiles.length > 1
+                    ? 'Series Title Prefix (Optional for batch)'
+                    : 'Audio / Lesson Title (e.g. Darasi na 1)'
+                }
                 className={INPUT_CLS}
               />
+
               <select
-                value={auLang}
-                onChange={(e) => setAuLang(e.target.value as 'ha' | 'en' | 'ar')}
+                value={auCategoryId}
+                onChange={(e) => setAuCategoryId(e.target.value)}
                 className={INPUT_CLS}
               >
-                <option value="ha">Hausa</option>
-                <option value="en">English</option>
-                <option value="ar">Arabic</option>
+                <option value="">Select Category (Optional)</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name_en}
+                  </option>
+                ))}
               </select>
-            </div>
-            <input
-              type="url"
-              size={1}
-              value={auUrl}
-              onChange={(e) => setAuUrl(e.target.value)}
-              placeholder="Or paste audio URL"
-              className={INPUT_CLS}
-            />
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                Audio File (MP3 / M4A)
-              </span>
-              <input
-                type="file"
-                accept="audio/*"
-                onChange={(e) => setAuFile(e.target.files?.[0] || null)}
-                className="block w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#BDBDBD]"
-              />
-            </label>
-            <button type="submit" disabled={saving} className={PRIMARY_BTN_CLS}>
-              {saving ? 'Uploading...' : 'Publish Audio'}
-            </button>
-          </form>
 
-          <div className="space-y-2.5">
-            {audios.map((a) => (
-              <div key={a.id} className={ROW_CLS}>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                    {a.title}
-                  </p>
-                  <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
-                    {a.scholar?.full_name || 'Unassigned'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void deleteRow('audios', a.id)}
-                  className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+              <div className="grid grid-cols-2 gap-2 min-w-0">
+                <input
+                  type="number"
+                  size={1}
+                  value={auDuration}
+                  onChange={(e) => setAuDuration(e.target.value)}
+                  placeholder="Duration (sec)"
+                  className={INPUT_CLS}
+                />
+                <select
+                  value={auLang}
+                  onChange={(e) => setAuLang(e.target.value as 'ha' | 'en' | 'ar')}
+                  className={INPUT_CLS}
                 >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                  <option value="ha">Hausa</option>
+                  <option value="en">English</option>
+                  <option value="ar">Arabic</option>
+                </select>
               </div>
-            ))}
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  3. Select 1 or Multiple Audio Files (MP3 / M4A)
+                </span>
+                <input
+                  type="file"
+                  multiple
+                  accept="audio/*"
+                  onChange={(e) => setAuFiles(Array.from(e.target.files || []))}
+                  className="block w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#BDBDBD]"
+                />
+                {auFiles.length > 0 && (
+                  <p className="text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500]">
+                    {auFiles.length} audio file(s) selected
+                  </p>
+                )}
+              </label>
+
+              <input
+                type="url"
+                size={1}
+                value={auUrl}
+                onChange={(e) => setAuUrl(e.target.value)}
+                placeholder="Or paste single audio URL (https://...)"
+                className={INPUT_CLS}
+              />
+
+              <button type="submit" disabled={saving} className={PRIMARY_BTN_CLS}>
+                <Upload className="h-4 w-4 shrink-0" />
+                <span>
+                  {saving
+                    ? 'Uploading...'
+                    : auFiles.length > 1
+                      ? `Publish ${auFiles.length} Audios Under Book`
+                      : 'Publish Audio Under Book'}
+                </span>
+              </button>
+            </form>
+
+            <div className="space-y-2.5 min-w-0">
+              {audios.map((a) => (
+                <div key={a.id} className={ROW_CLS}>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {a.title}
+                    </p>
+                    <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
+                      {a.scholar?.full_name || 'Unassigned'}
+                      {audioBookMap[a.id] ? ` · ${audioBookMap[a.id]}` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void deleteRow('audios', a.id)}
+                    className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {entity === 'videos' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_1fr] min-w-0">
@@ -1111,15 +1355,28 @@ export function AdminCmsTab({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_1fr] min-w-0">
           <form onSubmit={handleCreatePlaylist} className={CARD_CLS}>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-              Create Official Playlist
+              Create Book / Official Playlist
             </h3>
+            <select
+              value={plScholarId}
+              onChange={(e) => setPlScholarId(e.target.value)}
+              className={INPUT_CLS}
+            >
+              <option value="">General Playlist (No Specific Scholar)</option>
+              {scholars.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title_prefix ? `${s.title_prefix} ` : ''}
+                  {s.full_name}
+                </option>
+              ))}
+            </select>
             <input
               type="text"
               size={1}
               required
               value={plTitle}
               onChange={(e) => setPlTitle(e.target.value)}
-              placeholder="Playlist Title"
+              placeholder={plScholarId ? 'Book Title (Sunan Littafi)' : 'Playlist Title'}
               className={INPUT_CLS}
             />
             <select
@@ -1132,23 +1389,26 @@ export function AdminCmsTab({
               <option value="mixed">Mixed</option>
             </select>
             <button type="submit" disabled={saving} className={PRIMARY_BTN_CLS}>
-              Create Playlist
+              {plScholarId ? 'Create Scholar Book' : 'Create Playlist'}
             </button>
           </form>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 min-w-0">
             {playlists.map((pl) => (
               <div key={pl.id} className={ROW_CLS}>
-                <div>
-                  <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">{pl.title}</p>
-                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
-                    {pl.media_type} · {pl.items_count} items
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                    {pl.title}
+                  </p>
+                  <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
+                    {pl.scholar?.full_name ? `${pl.scholar.full_name} · ` : ''}
+                    {pl.media_type} · {bookItemCounts[pl.id] ?? pl.items_count} items
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => void deleteRow('playlists', pl.id)}
-                  className="text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                  className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

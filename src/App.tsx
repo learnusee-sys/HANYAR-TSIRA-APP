@@ -347,6 +347,8 @@ function HanyarTsiraApp() {
             viewedUserId={selectedProfileId}
             onNavigate={navigate}
             onOpenConversation={openConversation}
+            onSelectProfile={openProfile}
+            onSelectScholar={openScholar}
           />
         )}
 

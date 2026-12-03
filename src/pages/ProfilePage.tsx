@@ -1,36 +1,44 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   BadgeCheck,
   Ban,
   Edit3,
   MessageCircle,
+  Search,
   Settings,
   UserCheck,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import type { AppRoute } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { formatCompactCount, supabase, uploadStorageFile } from '../lib/supabase';
-import type { Playlist, Profile, ReelItem } from '../types/database';
+import type { Playlist, Profile, ReelItem, Scholar } from '../types/database';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
+
+type ProfileTab = 'reels' | 'following' | 'followers' | 'discover' | 'saved' | 'playlists';
 
 export function ProfilePage({
   viewedUserId,
   onNavigate,
   onOpenConversation,
+  onSelectProfile,
+  onSelectScholar,
 }: {
   viewedUserId: string | null;
   onNavigate: (route: AppRoute) => void;
   onOpenConversation: (conversationId: string) => void;
+  onSelectProfile?: (userId: string) => void;
+  onSelectScholar?: (scholarId: string) => void;
 }) {
   const { user, profile: myProfile, refreshProfile, t, requireAuth } = useAuth();
   const targetId = viewedUserId || user?.id || null;
   const isOwn = Boolean(user && targetId === user.id);
 
   const [viewedProfile, setViewedProfile] = useState<Profile | null>(null);
-  const [tab, setTab] = useState<'reels' | 'saved' | 'drafts' | 'playlists'>('reels');
+  const [tab, setTab] = useState<ProfileTab>('reels');
   const [reels, setReels] = useState<ReelItem[]>([]);
   const [savedReels, setSavedReels] = useState<ReelItem[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -38,6 +46,16 @@ export function ProfilePage({
   const [isFollowing, setIsFollowing] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+
+  // TikTok-style Followers / Following / Find People state
+  const [followersList, setFollowersList] = useState<Profile[]>([]);
+  const [followingList, setFollowingList] = useState<Profile[]>([]);
+  const [followedScholars, setFollowedScholars] = useState<Scholar[]>([]);
+  const [suggestedPeople, setSuggestedPeople] = useState<Profile[]>([]);
+  const [peopleSearch, setPeopleSearch] = useState('');
+  const [myFollowingIds, setMyFollowingIds] = useState<Set<string>>(new Set());
+  const [myFollowedScholarIds, setMyFollowedScholarIds] = useState<Set<string>>(new Set());
+  const [followBusyId, setFollowBusyId] = useState<string | null>(null);
 
   // Edit profile state
   const [fullName, setFullName] = useState('');
@@ -48,22 +66,97 @@ export function ProfilePage({
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
+  const loadSocialLists = useCallback(async (profileTargetId: string) => {
+    const [followersRes, followingRes, scholarsFolRes, myFolRes, myScholFolRes, discoverRes] =
+      await Promise.all([
+        supabase
+          .from('followers')
+          .select('follower_id')
+          .eq('user_id', profileTargetId)
+          .order('created_at', { ascending: false })
+          .limit(60),
+        supabase
+          .from('followers')
+          .select('user_id')
+          .eq('follower_id', profileTargetId)
+          .order('created_at', { ascending: false })
+          .limit(60),
+        supabase
+          .from('scholar_followers')
+          .select('scholar:scholars(*)')
+          .eq('user_id', profileTargetId)
+          .order('created_at', { ascending: false })
+          .limit(40),
+        user
+          ? supabase.from('followers').select('user_id').eq('follower_id', user.id)
+          : Promise.resolve({ data: [] }),
+        user
+          ? supabase.from('scholar_followers').select('scholar_id').eq('user_id', user.id)
+          : Promise.resolve({ data: [] }),
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('is_suspended', false)
+          .order('followers_count', { ascending: false })
+          .limit(30),
+      ]);
+
+    const followerIds = ((followersRes.data || []) as { follower_id: string }[]).map(
+      (r) => r.follower_id
+    );
+    const followingIds = ((followingRes.data || []) as { user_id: string }[]).map(
+      (r) => r.user_id
+    );
+
+    const [followerProfsRes, followingProfsRes] = await Promise.all([
+      followerIds.length > 0
+        ? supabase.from('profiles').select('*').in('id', followerIds)
+        : Promise.resolve({ data: [] }),
+      followingIds.length > 0
+        ? supabase.from('profiles').select('*').in('id', followingIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const myFolSet = new Set(
+      ((myFolRes.data || []) as { user_id: string }[]).map((r) => r.user_id)
+    );
+    const myScholSet = new Set(
+      ((myScholFolRes.data || []) as { scholar_id: string }[]).map((r) => r.scholar_id)
+    );
+
+    setFollowersList((followerProfsRes.data as Profile[]) || []);
+    setFollowingList((followingProfsRes.data as Profile[]) || []);
+    setFollowedScholars(
+      ((scholarsFolRes.data || []) as unknown as { scholar: Scholar | null }[])
+        .map((r) => r.scholar)
+        .filter(Boolean) as Scholar[]
+    );
+    setMyFollowingIds(myFolSet);
+    setMyFollowedScholarIds(myScholSet);
+    setSuggestedPeople(
+      ((discoverRes.data as Profile[]) || []).filter((p) => !user || p.id !== user.id)
+    );
+  }, [user]);
+
   useEffect(() => {
     if (!targetId) return;
     let active = true;
+    setTab('reels');
+
     async function load() {
+      const currentTarget = targetId as string;
       const [profRes, reelRes, plRes] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', targetId).maybeSingle(),
+        supabase.from('profiles').select('*').eq('id', currentTarget).maybeSingle(),
         supabase
           .from('reels')
           .select('*')
-          .eq('author_id', targetId)
+          .eq('author_id', currentTarget)
           .eq('status', 'published')
           .order('created_at', { ascending: false }),
         supabase
           .from('playlists')
           .select('*')
-          .eq('owner_id', targetId)
+          .eq('owner_id', currentTarget)
           .order('created_at', { ascending: false }),
       ]);
       if (!active) return;
@@ -89,7 +182,7 @@ export function ProfilePage({
           supabase
             .from('reel_drafts')
             .select('id', { count: 'exact', head: true })
-            .eq('author_id', user.id),
+            .eq('user_id', user.id),
         ]);
         if (active) {
           const list = ((bmRes.data || []) as unknown as { reel: ReelItem | null }[])
@@ -98,19 +191,19 @@ export function ProfilePage({
           setSavedReels(list);
           setDraftsCount(drRes.count || 0);
         }
-      } else if (user && targetId) {
+      } else if (user && currentTarget) {
         const [folRes, blkRes] = await Promise.all([
           supabase
             .from('followers')
             .select('id')
             .eq('follower_id', user.id)
-            .eq('following_id', targetId)
+            .eq('user_id', currentTarget)
             .maybeSingle(),
           supabase
             .from('blocked_users')
             .select('id')
             .eq('blocker_id', user.id)
-            .eq('blocked_id', targetId)
+            .eq('blocked_id', currentTarget)
             .maybeSingle(),
         ]);
         if (active) {
@@ -118,12 +211,45 @@ export function ProfilePage({
           setIsBlocked(Boolean(blkRes.data));
         }
       }
+
+      if (active) {
+        await loadSocialLists(currentTarget);
+      }
     }
     void load();
     return () => {
       active = false;
     };
-  }, [targetId, isOwn, myProfile, user]);
+  }, [targetId, isOwn, myProfile, user, loadSocialLists]);
+
+  useEffect(() => {
+    if (tab !== 'discover') return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      let query = supabase
+        .from('profiles')
+        .select('*')
+        .eq('is_suspended', false)
+        .order('followers_count', { ascending: false })
+        .limit(30);
+
+      if (peopleSearch.trim()) {
+        const term = `%${peopleSearch.trim()}%`;
+        query = query.or(`full_name.ilike.${term},username.ilike.${term}`);
+      }
+
+      const { data } = await query;
+      if (!active) return;
+      setSuggestedPeople(
+        ((data as Profile[]) || []).filter((p) => !user || p.id !== user.id)
+      );
+    }, 200);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [tab, peopleSearch, user]);
 
   if (!targetId) {
     return (
@@ -189,12 +315,98 @@ export function ProfilePage({
         .from('followers')
         .delete()
         .eq('follower_id', user.id)
-        .eq('following_id', viewedProfile.id);
+        .eq('user_id', viewedProfile.id);
       setIsFollowing(false);
+      setMyFollowingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(viewedProfile.id);
+        return next;
+      });
+      setViewedProfile((prev) =>
+        prev ? { ...prev, followers_count: Math.max(0, prev.followers_count - 1) } : prev
+      );
     } else {
-      await supabase.from('followers').insert({ follower_id: user.id, following_id: viewedProfile.id });
+      await supabase.from('followers').insert({
+        follower_id: user.id,
+        user_id: viewedProfile.id,
+      });
       setIsFollowing(true);
+      setMyFollowingIds((prev) => new Set(prev).add(viewedProfile.id));
+      setViewedProfile((prev) =>
+        prev ? { ...prev, followers_count: prev.followers_count + 1 } : prev
+      );
     }
+    void refreshProfile();
+    void loadSocialLists(viewedProfile.id);
+  };
+
+  const toggleFollowMember = async (member: Profile) => {
+    if (!requireAuth() || !user || member.id === user.id) return;
+    setFollowBusyId(member.id);
+    const currentlyFollowing = myFollowingIds.has(member.id);
+
+    if (currentlyFollowing) {
+      await supabase
+        .from('followers')
+        .delete()
+        .eq('follower_id', user.id)
+        .eq('user_id', member.id);
+      setMyFollowingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(member.id);
+        return next;
+      });
+      if (isOwn) {
+        setFollowingList((prev) => prev.filter((p) => p.id !== member.id));
+        setViewedProfile((prev) =>
+          prev ? { ...prev, following_count: Math.max(0, prev.following_count - 1) } : prev
+        );
+      }
+    } else {
+      await supabase.from('followers').insert({
+        follower_id: user.id,
+        user_id: member.id,
+      });
+      setMyFollowingIds((prev) => new Set(prev).add(member.id));
+      if (isOwn) {
+        setFollowingList((prev) =>
+          prev.some((p) => p.id === member.id) ? prev : [member, ...prev]
+        );
+        setViewedProfile((prev) =>
+          prev ? { ...prev, following_count: prev.following_count + 1 } : prev
+        );
+      }
+    }
+    setFollowBusyId(null);
+    void refreshProfile();
+  };
+
+  const toggleFollowScholarInList = async (scholar: Scholar) => {
+    if (!requireAuth() || !user) return;
+    setFollowBusyId(scholar.id);
+    const currentlyFollowing = myFollowedScholarIds.has(scholar.id);
+    if (currentlyFollowing) {
+      await supabase
+        .from('scholar_followers')
+        .delete()
+        .eq('scholar_id', scholar.id)
+        .eq('user_id', user.id);
+      setMyFollowedScholarIds((prev) => {
+        const next = new Set(prev);
+        next.delete(scholar.id);
+        return next;
+      });
+      if (isOwn) {
+        setFollowedScholars((prev) => prev.filter((s) => s.id !== scholar.id));
+      }
+    } else {
+      await supabase.from('scholar_followers').insert({
+        scholar_id: scholar.id,
+        user_id: user.id,
+      });
+      setMyFollowedScholarIds((prev) => new Set(prev).add(scholar.id));
+    }
+    setFollowBusyId(null);
   };
 
   const toggleBlock = async () => {
@@ -228,8 +440,59 @@ export function ProfilePage({
     }
   };
 
+  const renderMemberRow = (member: Profile) => {
+    const isSelf = Boolean(user && member.id === user.id);
+    const isMemberFollowed = myFollowingIds.has(member.id);
+    return (
+      <div
+        key={member.id}
+        className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 shadow-sm min-w-0"
+      >
+        <button
+          type="button"
+          onClick={() => onSelectProfile?.(member.id)}
+          className="flex items-center gap-3 min-w-0 flex-1 text-start cursor-pointer"
+        >
+          <img
+            src={member.avatar_url || LOGO_SRC}
+            alt={member.full_name || 'Member'}
+            className="h-11 w-11 rounded-full border border-[#DBEAFE] dark:border-[#333333] object-cover shrink-0 bg-[#EFF6FF] dark:bg-[#0B0B0B]"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+              <span className="truncate">{member.full_name || 'Hanyar Tsira Member'}</span>
+              {member.is_verified && (
+                <BadgeCheck className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
+              )}
+            </p>
+            <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+              {member.username ? `@${member.username} · ` : ''}
+              {formatCompactCount(member.followers_count || 0)} {t.social.followers}
+            </p>
+          </div>
+        </button>
+
+        {!isSelf && (
+          <button
+            type="button"
+            disabled={followBusyId === member.id}
+            onClick={() => void toggleFollowMember(member)}
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors ${
+              isMemberFollowed
+                ? 'border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#1D4ED8] dark:text-[#FFFFFF]'
+                : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B]'
+            }`}
+          >
+            {isMemberFollowed ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
+            <span>{isMemberFollowed ? t.scholars.following : t.scholars.follow}</span>
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]">
         <div className="h-32 sm:h-40 w-full bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] dark:from-[#0B0B0B] dark:to-[#171717] relative">
           {viewedProfile?.cover_url && (
@@ -249,16 +512,24 @@ export function ProfilePage({
                   <button
                     type="button"
                     onClick={() => setEditOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] whitespace-nowrap cursor-pointer"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] whitespace-nowrap cursor-pointer"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
                     <span>{t.social.editProfile}</span>
                   </button>
                   <button
                     type="button"
+                    onClick={() => setTab('discover')}
+                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-3.5 py-2 text-xs font-bold text-[#1D4ED8] dark:text-[#FFA500] hover:border-[#2563EB] dark:hover:border-[#FFA500] whitespace-nowrap cursor-pointer"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    <span>{t.social.discoverPeople}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => onNavigate('settings')}
                     aria-label={t.nav.settings}
-                    className="rounded-xl border border-[#BFDBFE] dark:border-[#333333] p-2 text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                    className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[#BFDBFE] dark:border-[#333333] p-2 text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
                   >
                     <Settings className="h-4 w-4" />
                   </button>
@@ -268,7 +539,7 @@ export function ProfilePage({
                   <button
                     type="button"
                     onClick={() => void toggleFollow()}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
                       isFollowing
                         ? 'border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#1D4ED8] dark:text-[#FFFFFF]'
                         : 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
@@ -280,7 +551,7 @@ export function ProfilePage({
                   <button
                     type="button"
                     onClick={() => void startDm()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-4 py-2 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] whitespace-nowrap cursor-pointer"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-4 py-2 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] whitespace-nowrap cursor-pointer"
                   >
                     <MessageCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
                     <span>{t.social.messageUser}</span>
@@ -288,7 +559,7 @@ export function ProfilePage({
                   <button
                     type="button"
                     onClick={() => void toggleBlock()}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-3 py-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] whitespace-nowrap cursor-pointer"
+                    className="min-h-[40px] inline-flex items-center gap-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-3 py-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] whitespace-nowrap cursor-pointer"
                   >
                     <Ban className="h-3.5 w-3.5" />
                     <span>{isBlocked ? t.social.unblockUser : t.social.blockUser}</span>
@@ -309,23 +580,37 @@ export function ProfilePage({
             {viewedProfile?.bio && (
               <p className="text-sm text-[#475569] dark:text-[#BDBDBD] max-w-2xl">{viewedProfile.bio}</p>
             )}
+
+            {/* TikTok-style Interactive Followers / Following / Likes counters */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs tabular-nums">
-              <span>
+              <button
+                type="button"
+                onClick={() => setTab('followers')}
+                className="inline-flex items-baseline gap-1 hover:underline cursor-pointer"
+              >
                 <strong className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                  {formatCompactCount(viewedProfile?.followers_count || 0)}
-                </strong>{' '}
+                  {formatCompactCount(
+                    Math.max(viewedProfile?.followers_count || 0, followersList.length)
+                  )}
+                </strong>
                 <span className="text-[#475569] dark:text-[#BDBDBD]">{t.social.followers}</span>
-              </span>
-              <span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('following')}
+                className="inline-flex items-baseline gap-1 hover:underline cursor-pointer"
+              >
                 <strong className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                  {formatCompactCount(viewedProfile?.following_count || 0)}
-                </strong>{' '}
+                  {formatCompactCount(
+                    Math.max(viewedProfile?.following_count || 0, followingList.length)
+                  )}
+                </strong>
                 <span className="text-[#475569] dark:text-[#BDBDBD]">{t.social.following}</span>
-              </span>
-              <span>
+              </button>
+              <span className="inline-flex items-baseline gap-1">
                 <strong className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                   {formatCompactCount(viewedProfile?.likes_count || 0)}
-                </strong>{' '}
+                </strong>
                 <span className="text-[#475569] dark:text-[#BDBDBD]">{t.social.likes}</span>
               </span>
             </div>
@@ -345,6 +630,40 @@ export function ProfilePage({
           }`}
         >
           {t.nav.reels} ({reels.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('following')}
+          className={`shrink-0 min-h-[40px] rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
+            tab === 'following'
+              ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
+              : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
+          }`}
+        >
+          {t.social.following} ({followingList.length + followedScholars.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('followers')}
+          className={`shrink-0 min-h-[40px] rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
+            tab === 'followers'
+              ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
+              : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
+          }`}
+        >
+          {t.social.followers} ({followersList.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('discover')}
+          className={`shrink-0 min-h-[40px] inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer ${
+            tab === 'discover'
+              ? 'bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B]'
+              : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
+          }`}
+        >
+          <Users className="h-3.5 w-3.5" />
+          <span>{t.social.discoverPeople}</span>
         </button>
         {isOwn && (
           <>
@@ -392,6 +711,124 @@ export function ProfilePage({
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {tab === 'following' && (
+        <div className="space-y-5">
+          {/* Community Members Followed */}
+          <div className="space-y-2.5">
+            {followingList.length === 0 && followedScholars.length === 0 ? (
+              <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 text-center space-y-3">
+                <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.social.noFollowingYet}</p>
+                <button
+                  type="button"
+                  onClick={() => setTab('discover')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] cursor-pointer"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>{t.social.discoverPeople}</span>
+                </button>
+              </div>
+            ) : (
+              followingList.map(renderMemberRow)
+            )}
+          </div>
+
+          {/* Followed Scholars */}
+          {followedScholars.length > 0 && (
+            <div className="space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                {t.social.scholarsFollowing} ({followedScholars.length})
+              </p>
+              {followedScholars.map((sc) => {
+                const isSchFollowed = myFollowedScholarIds.has(sc.id);
+                return (
+                  <div
+                    key={sc.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 shadow-sm min-w-0"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectScholar?.(sc.id)}
+                      className="flex items-center gap-3 min-w-0 flex-1 text-start cursor-pointer"
+                    >
+                      <img
+                        src={sc.profile_image_url || LOGO_SRC}
+                        alt={sc.full_name}
+                        className="h-11 w-11 rounded-xl border border-[#DBEAFE] dark:border-[#333333] object-cover shrink-0 bg-[#EFF6FF] dark:bg-[#0B0B0B]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-1 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                          <span className="truncate">
+                            {sc.title_prefix ? `${sc.title_prefix} ` : ''}
+                            {sc.full_name}
+                          </span>
+                          {sc.is_verified && (
+                            <BadgeCheck className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
+                          )}
+                        </p>
+                        <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                          {formatCompactCount(sc.followers_count)} {t.scholars.followers}
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={followBusyId === sc.id}
+                      onClick={() => void toggleFollowScholarInList(sc)}
+                      className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+                        isSchFollowed
+                          ? 'border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#1D4ED8] dark:text-[#FFFFFF]'
+                          : 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+                      }`}
+                    >
+                      {isSchFollowed ? <UserCheck className="h-3.5 w-3.5" /> : <UserPlus className="h-3.5 w-3.5" />}
+                      <span>{isSchFollowed ? t.scholars.following : t.scholars.follow}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'followers' && (
+        <div className="space-y-2.5">
+          {followersList.length === 0 ? (
+            <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 text-center">
+              <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.social.noFollowersYet}</p>
+            </div>
+          ) : (
+            followersList.map(renderMemberRow)
+          )}
+        </div>
+      )}
+
+      {tab === 'discover' && (
+        <div className="space-y-4">
+          <div className="relative min-w-0">
+            <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] dark:text-[#BDBDBD]" />
+            <input
+              type="search"
+              size={1}
+              value={peopleSearch}
+              onChange={(e) => setPeopleSearch(e.target.value)}
+              placeholder={t.social.searchUsersPlaceholder}
+              className="w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] py-2.5 ps-10 pe-4 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none shadow-sm"
+            />
+          </div>
+          <p className="text-xs font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+            {t.social.suggestedUsers}
+          </p>
+          <div className="space-y-2.5">
+            {suggestedPeople.length === 0 ? (
+              <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">No members found.</p>
+            ) : (
+              suggestedPeople.map(renderMemberRow)
+            )}
+          </div>
         </div>
       )}
 

@@ -28,7 +28,7 @@ const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881
 
 interface ReelDraftRow {
   id: string;
-  author_id: string;
+  user_id: string;
   caption: string | null;
   video_url: string | null;
   thumbnail_url: string | null;
@@ -128,11 +128,11 @@ export function UploadReelModal({
               visibility,
             })
             .eq('id', initialDraft.id)
-            .eq('author_id', user.id);
+            .eq('user_id', user.id);
           if (draftErr) throw draftErr;
         } else {
           const { error: draftErr } = await supabase.from('reel_drafts').insert({
-            author_id: user.id,
+            user_id: user.id,
             caption: caption.trim() || null,
             video_url: videoUrl,
             thumbnail_url: thumbUrl,
@@ -181,7 +181,7 @@ export function UploadReelModal({
       }
 
       if (initialDraft) {
-        await supabase.from('reel_drafts').delete().eq('id', initialDraft.id).eq('author_id', user.id);
+        await supabase.from('reel_drafts').delete().eq('id', initialDraft.id).eq('user_id', user.id);
       }
 
       onUploaded();
@@ -440,7 +440,7 @@ export function ReelsPage({
       const { data } = await supabase
         .from('reel_drafts')
         .select('*')
-        .eq('author_id', user.id)
+        .eq('user_id', user.id)
         .order('updated_at', { ascending: false });
       setDrafts((data as ReelDraftRow[]) || []);
       setLoading(false);
@@ -451,9 +451,9 @@ export function ReelsPage({
     if (user) {
       const { data: fRows } = await supabase
         .from('followers')
-        .select('following_id')
+        .select('user_id')
         .eq('follower_id', user.id);
-      followingIds = ((fRows || []) as { following_id: string }[]).map((r) => r.following_id);
+      followingIds = ((fRows || []) as { user_id: string }[]).map((r) => r.user_id);
       setFollowedAuthorIds(new Set(followingIds));
     }
 
@@ -697,14 +697,14 @@ export function ReelsPage({
         .from('followers')
         .delete()
         .eq('follower_id', user.id)
-        .eq('following_id', authorId);
+        .eq('user_id', authorId);
       setFollowedAuthorIds((prev) => {
         const next = new Set(prev);
         next.delete(authorId);
         return next;
       });
     } else {
-      await supabase.from('followers').insert({ follower_id: user.id, following_id: authorId });
+      await supabase.from('followers').insert({ follower_id: user.id, user_id: authorId });
       setFollowedAuthorIds((prev) => new Set(prev).add(authorId));
     }
   };

@@ -85,6 +85,14 @@ export interface Translations {
     linkCopied: string;
     readMore: string;
     showLess: string;
+    books: string;
+    allBooks: string;
+    backToBooks: string;
+    playAll: string;
+    otherAudios: string;
+    lessonsCount: string;
+    noBooks: string;
+    close: string;
   };
   media: {
     audiosTitle: string;
@@ -190,6 +198,11 @@ export interface Translations {
     blockUser: string;
     unblockUser: string;
     messageUser: string;
+    discoverPeople: string;
+    suggestedUsers: string;
+    noFollowersYet: string;
+    noFollowingYet: string;
+    scholarsFollowing: string;
   };
   settings: {
     title: string;
@@ -322,6 +335,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       linkCopied: 'Copied!',
       readMore: 'Read full biography',
       showLess: 'Show less',
+      books: 'Books',
+      allBooks: 'All Books',
+      backToBooks: 'Back to Books',
+      playAll: 'Play All',
+      otherAudios: 'Other Lectures',
+      lessonsCount: 'Lessons',
+      noBooks: 'No books or lectures yet.',
+      close: 'Close',
     },
     media: {
       audiosTitle: 'Audio Library',
@@ -427,6 +448,11 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       blockUser: 'Block User',
       unblockUser: 'Unblock User',
       messageUser: 'Message',
+      discoverPeople: 'Find People',
+      suggestedUsers: 'Suggested People',
+      noFollowersYet: 'No followers yet.',
+      noFollowingYet: 'Not following anyone yet.',
+      scholarsFollowing: 'Scholars Followed',
     },
     settings: {
       title: 'Settings & Preferences',
@@ -557,6 +583,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       linkCopied: 'An kwafi!',
       readMore: 'Karanta cikakken tarihi',
       showLess: 'Rage gani',
+      books: 'Littattafai',
+      allBooks: 'Dukkan Littattafai',
+      backToBooks: 'Koma Littattafai',
+      playAll: 'Kunna Duka',
+      otherAudios: 'Sauran Karatuttuka',
+      lessonsCount: 'Darasai',
+      noBooks: 'Babu littattafai tukuna.',
+      close: 'Rufe',
     },
     media: {
       audiosTitle: 'Laburaren Sauti',
@@ -662,6 +696,11 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       blockUser: 'Toshe Mutum',
       unblockUser: 'Cire Toshewa',
       messageUser: 'Saƙo',
+      discoverPeople: 'Nemo Mutane',
+      suggestedUsers: 'Mutanen da Za a Bi',
+      noFollowersYet: 'Babu mabiya tukuna.',
+      noFollowingYet: 'Ba ka bin kowa tukuna.',
+      scholarsFollowing: 'Malaman da Ake Bi',
     },
     settings: {
       title: 'Saituna da Tsaro',
@@ -792,6 +831,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       linkCopied: 'تم النسخ!',
       readMore: 'اقرأ السيرة كاملة',
       showLess: 'عرض أقل',
+      books: 'الكتب',
+      allBooks: 'كل الكتب',
+      backToBooks: 'العودة إلى الكتب',
+      playAll: 'تشغيل الكل',
+      otherAudios: 'دروس أخرى',
+      lessonsCount: 'دروس',
+      noBooks: 'لا توجد كتب بعد.',
+      close: 'إغلاق',
     },
     media: {
       audiosTitle: 'المكتبة الصوتية',
@@ -897,6 +944,11 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       blockUser: 'حظر المستخدم',
       unblockUser: 'إلغاء الحظر',
       messageUser: 'مراسلة',
+      discoverPeople: 'اكتشف أشخاصاً',
+      suggestedUsers: 'مقترحون للمتابعة',
+      noFollowersYet: 'لا يوجد متابعون بعد.',
+      noFollowingYet: 'لا تتابع أحداً بعد.',
+      scholarsFollowing: 'العلماء المتابَعون',
     },
     settings: {
       title: 'الإعدادات والتفضيلات',

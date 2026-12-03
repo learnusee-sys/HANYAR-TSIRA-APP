@@ -382,6 +382,7 @@ export function MediaLibraryPage({
     const { data } = await supabase
       .from('media_comments')
       .insert({
+        media_type: 'video',
         video_id: videoDetail.id,
         user_id: user.id,
         content: newComment.trim(),

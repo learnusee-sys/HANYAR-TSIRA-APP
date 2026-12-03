@@ -160,6 +160,7 @@ export interface Playlist {
   is_featured: boolean;
   items_count: number;
   created_at: string;
+  scholar?: Scholar | null;
 }
 
 export interface HomepageBanner {

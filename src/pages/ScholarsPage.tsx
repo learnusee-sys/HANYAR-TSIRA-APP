@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
+  BookOpen,
+  BookText,
   Check,
+  ChevronRight,
   ExternalLink,
   Headphones,
   Play,
@@ -11,15 +14,21 @@ import {
   Share2,
   UserCheck,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
 import { formatCompactCount, formatDuration, isSafeHttpUrl, supabase } from '../lib/supabase';
-import type { AudioItem, ReelItem, Scholar, ScholarProfile, VideoItem } from '../types/database';
+import type { AudioItem, Playlist, ReelItem, Scholar, ScholarProfile, VideoItem } from '../types/database';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 const PAGE_SIZE = 12;
+
+interface ScholarBookWithAudios {
+  book: Playlist;
+  audios: AudioItem[];
+}
 
 export function ScholarsPage({
   selectedScholarId,
@@ -45,12 +54,14 @@ export function ScholarsPage({
   const [detailScholar, setDetailScholar] = useState<Scholar | null>(null);
   const [detailProfile, setDetailProfile] = useState<ScholarProfile | null>(null);
   const [detailAudios, setDetailAudios] = useState<AudioItem[]>([]);
+  const [detailBooks, setDetailBooks] = useState<ScholarBookWithAudios[]>([]);
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [detailVideos, setDetailVideos] = useState<VideoItem[]>([]);
   const [detailReels, setDetailReels] = useState<ReelItem[]>([]);
   const [isFollowing, setIsFollowing] = useState(false);
-  const [detailTab, setDetailTab] = useState<'bio' | 'audios' | 'videos' | 'reels'>('audios');
+  const [detailTab, setDetailTab] = useState<'audios' | 'videos' | 'reels'>('audios');
   const [detailLoading, setDetailLoading] = useState(false);
-  const [bioExpanded, setBioExpanded] = useState(false);
+  const [showBioModal, setShowBioModal] = useState(false);
   const [copiedScholarShare, setCopiedScholarShare] = useState(false);
 
   useEffect(() => {
@@ -94,12 +105,18 @@ export function ScholarsPage({
   useEffect(() => {
     if (!selectedScholarId) {
       setDetailScholar(null);
+      setShowBioModal(false);
+      setSelectedBookId(null);
       return;
     }
     let active = true;
     async function loadDetail() {
       setDetailLoading(true);
-      const [scRes, spRes, auRes, vidRes, reelRes, followRes] = await Promise.all([
+      setShowBioModal(false);
+      setSelectedBookId(null);
+      setDetailTab('audios');
+
+      const [scRes, spRes, auRes, booksRes, vidRes, reelRes, followRes] = await Promise.all([
         supabase.from('scholars').select('*').eq('id', selectedScholarId).maybeSingle(),
         supabase.from('scholar_profiles').select('*').eq('scholar_id', selectedScholarId).maybeSingle(),
         supabase
@@ -108,6 +125,13 @@ export function ScholarsPage({
           .eq('scholar_id', selectedScholarId)
           .eq('is_published', true)
           .order('published_at', { ascending: false }),
+        supabase
+          .from('playlists')
+          .select('*')
+          .eq('scholar_id', selectedScholarId)
+          .eq('is_public', true)
+          .in('media_type', ['audio', 'mixed'])
+          .order('created_at', { ascending: false }),
         supabase
           .from('videos')
           .select('*, scholar:scholars(*)')
@@ -131,6 +155,31 @@ export function ScholarsPage({
           : Promise.resolve({ data: null }),
       ]);
 
+      const books = (booksRes.data as Playlist[]) || [];
+      let groupedBooks: ScholarBookWithAudios[] = [];
+
+      if (books.length > 0) {
+        const bookIds = books.map((b) => b.id);
+        const { data: itemsData } = await supabase
+          .from('playlist_items')
+          .select('playlist_id, position, audio:audios(*, scholar:scholars(*))')
+          .in('playlist_id', bookIds)
+          .order('position', { ascending: true });
+
+        const rows = (itemsData || []) as unknown as {
+          playlist_id: string;
+          position: number;
+          audio: AudioItem | null;
+        }[];
+
+        groupedBooks = books.map((book) => ({
+          book,
+          audios: rows
+            .filter((r) => r.playlist_id === book.id && r.audio && r.audio.is_published)
+            .map((r) => r.audio as AudioItem),
+        }));
+      }
+
       if (!active) return;
       const loadedScholar = (scRes.data as Scholar) || null;
       const loadedAudios = (auRes.data as AudioItem[]) || [];
@@ -139,15 +188,11 @@ export function ScholarsPage({
       setDetailScholar(loadedScholar);
       setDetailProfile((spRes.data as ScholarProfile) || null);
       setDetailAudios(loadedAudios);
+      setDetailBooks(groupedBooks);
       setDetailVideos(loadedVideos);
       setDetailReels(loadedReels);
       setIsFollowing(Boolean(followRes.data));
-      setBioExpanded(false);
-      if (loadedAudios.length === 0 && loadedVideos.length === 0 && loadedReels.length === 0) {
-        setDetailTab('bio');
-      } else {
-        setDetailTab('audios');
-      }
+      setDetailTab('audios');
       setDetailLoading(false);
     }
     void loadDetail();
@@ -155,6 +200,17 @@ export function ScholarsPage({
       active = false;
     };
   }, [selectedScholarId, user]);
+
+  const unassignedAudios = useMemo(() => {
+    const inBooks = new Set<string>();
+    detailBooks.forEach((b) => b.audios.forEach((a) => inBooks.add(a.id)));
+    return detailAudios.filter((a) => !inBooks.has(a.id));
+  }, [detailAudios, detailBooks]);
+
+  const activeBookEntry = useMemo(
+    () => detailBooks.find((b) => b.book.id === selectedBookId) || null,
+    [detailBooks, selectedBookId]
+  );
 
   const toggleFollowScholar = async () => {
     if (!detailScholar || !requireAuth() || !user) return;
@@ -183,9 +239,10 @@ export function ScholarsPage({
   if (selectedScholarId) {
     if (detailLoading) {
       return (
-        <p className="py-12 text-center text-sm text-[#475569] dark:text-[#BDBDBD]">
-          Loading scholar...
-        </p>
+        <div className="space-y-4">
+          <div className="h-64 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] animate-pulse" />
+          <div className="h-24 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] animate-pulse" />
+        </div>
       );
     }
     if (!detailScholar) {
@@ -221,13 +278,17 @@ export function ScholarsPage({
             : detailProfile.featured_quote) || detailProfile.featured_quote
       : null;
 
+    const getBookTitle = (book: Playlist) =>
+      (lang === 'ha' ? book.title_ha : lang === 'ar' ? book.title_ar : book.title) || book.title;
+
+    const fullScholarName = `${detailScholar.title_prefix ? `${detailScholar.title_prefix} ` : ''}${detailScholar.full_name}`;
+
     const handleShareScholar = async () => {
       void triggerHaptic('light');
       const baseUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}?scholar=${encodeURIComponent(detailScholar.id)}`;
-      const fullTitle = `${detailScholar.title_prefix ? `${detailScholar.title_prefix} ` : ''}${detailScholar.full_name}`;
       const res = await nativeShare({
-        title: fullTitle,
-        text: localizedBio ? `${fullTitle} — ${localizedBio.slice(0, 120)}` : fullTitle,
+        title: fullScholarName,
+        text: localizedBio ? `${fullScholarName} — ${localizedBio.slice(0, 120)}` : fullScholarName,
         url: baseUrl,
       });
       if (res === 'copied') {
@@ -236,137 +297,153 @@ export function ScholarsPage({
       }
     };
 
-    const isLongBio = Boolean(localizedBio && localizedBio.length > 260);
-    const previewBioText =
-      localizedBio && isLongBio && !bioExpanded
-        ? `${localizedBio.slice(0, 260).trim()}...`
-        : localizedBio;
+    const metaParts = [
+      detailScholar.country || 'Islamic Scholar',
+      detailScholar.languages?.length
+        ? detailScholar.languages.map((l) => l.toUpperCase()).join(' / ')
+        : null,
+    ].filter(Boolean);
 
     return (
       <div className="space-y-6 min-w-0">
         <button
           type="button"
           onClick={() => onSelectScholar(null)}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+          className="inline-flex min-h-[40px] items-center gap-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>{t.scholars.backToScholars}</span>
         </button>
 
-        {/* Scholar Header + Immediate Biography */}
+        {/* Redesigned Clean Scholar Header Card (No text overlap, Biography hidden behind button) */}
         <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] shadow-sm">
-          <div className="h-36 sm:h-48 w-full bg-gradient-to-r from-[#1E3A8A] via-[#1D4ED8] to-[#2563EB] dark:from-[#0B0B0B] dark:to-[#171717] relative">
+          <div className="relative h-32 sm:h-44 w-full bg-gradient-to-br from-[#1E3A8A] via-[#1D4ED8] to-[#2563EB] dark:from-[#0B0B0B] dark:via-[#141414] dark:to-[#1F1F1F]">
             {detailScholar.banner_image_url && (
               <img
                 src={detailScholar.banner_image_url}
                 alt={detailScholar.full_name}
                 decoding="async"
-                className="h-full w-full object-cover opacity-75"
+                className="h-full w-full object-cover opacity-80"
               />
             )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
           </div>
-          <div className="px-4 sm:px-6 pb-5 sm:pb-6 space-y-4">
-            <div className="-mt-10 sm:-mt-12 flex flex-wrap items-end justify-between gap-3 sm:gap-4">
-              <div className="flex items-end gap-3 sm:gap-4 min-w-0 flex-1">
-                <img
-                  src={detailScholar.profile_image_url || LOGO_SRC}
-                  alt={detailScholar.full_name}
-                  decoding="async"
-                  className="h-20 w-20 sm:h-24 sm:w-24 rounded-2xl border-4 border-[#FFFFFF] dark:border-[#171717] bg-[#EFF6FF] dark:bg-[#0B0B0B] object-cover relative z-10 shadow-md shrink-0"
-                />
-                <div className="pt-2 min-w-0 flex-1">
-                  <h1 className="flex flex-wrap items-center gap-1.5 font-display text-lg sm:text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF] break-words">
-                    <span>
-                      {detailScholar.title_prefix ? `${detailScholar.title_prefix} ` : ''}
-                      {detailScholar.full_name}
-                    </span>
-                    {detailScholar.is_verified && (
-                      <BadgeCheck className="h-5 w-5 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
-                    )}
-                  </h1>
-                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
-                    {detailScholar.country || 'Islamic Scholar'} ·{' '}
-                    {formatCompactCount(detailScholar.followers_count)} {t.scholars.followers} ·{' '}
-                    {detailAudios.length} {t.scholars.audios} · {detailVideos.length}{' '}
-                    {t.scholars.videos}
-                  </p>
-                </div>
+
+          <div className="px-4 sm:px-6 pb-5 sm:pb-6">
+            {/* Avatar anchored on its own row so it never squeezes the name */}
+            <div className="-mt-12 sm:-mt-14 flex justify-center sm:justify-start">
+              <img
+                src={detailScholar.profile_image_url || LOGO_SRC}
+                alt={detailScholar.full_name}
+                decoding="async"
+                className="relative z-10 h-24 w-24 sm:h-28 sm:w-28 rounded-2xl border-4 border-[#FFFFFF] dark:border-[#171717] bg-[#EFF6FF] dark:bg-[#0B0B0B] object-cover shadow-md"
+              />
+            </div>
+
+            {/* Full-width Name & Metadata */}
+            <div className="mt-3 text-center sm:text-start space-y-1.5 min-w-0">
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF] text-balance break-words leading-snug">
+                <span>{fullScholarName}</span>
+                {detailScholar.is_verified && (
+                  <BadgeCheck className="inline-block h-5 w-5 ms-1.5 -mt-0.5 text-[#2563EB] dark:text-[#FFA500] shrink-0" />
+                )}
+              </h1>
+              <p className="text-xs font-medium text-[#475569] dark:text-[#BDBDBD]">
+                {metaParts.join(' · ')}
+              </p>
+            </div>
+
+            {/* 3-Column Tabular Stats Strip */}
+            <div className="mt-4 grid grid-cols-3 divide-x rtl:divide-x-reverse divide-[#E2E8F0] dark:divide-[#2A2A2A] rounded-xl border border-[#DBEAFE] dark:border-[#2A2A2A] bg-[#F8FAFC] dark:bg-[#0B0B0B] py-2.5 text-center tabular-nums">
+              <div className="px-2">
+                <p className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                  {formatCompactCount(detailScholar.followers_count)}
+                </p>
+                <p className="text-[11px] font-medium text-[#475569] dark:text-[#BDBDBD]">
+                  {t.scholars.followers}
+                </p>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void handleShareScholar()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2.5 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
-                >
-                  {copiedScholarShare ? (
-                    <Check className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
-                  ) : (
-                    <Share2 className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
-                  )}
-                  <span>{copiedScholarShare ? t.scholars.linkCopied : t.scholars.shareScholar}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void toggleFollowScholar()}
-                  className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold cursor-pointer ${
-                    isFollowing
-                      ? 'border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#1D4ED8] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
-                      : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B]'
-                  }`}
-                >
-                  {isFollowing ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
-                  <span>{isFollowing ? t.scholars.following : t.scholars.follow}</span>
-                </button>
+              <div className="px-2">
+                <p className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                  {detailBooks.length}
+                </p>
+                <p className="text-[11px] font-medium text-[#475569] dark:text-[#BDBDBD]">
+                  {t.scholars.books}
+                </p>
+              </div>
+              <div className="px-2">
+                <p className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                  {detailAudios.length}
+                </p>
+                <p className="text-[11px] font-medium text-[#475569] dark:text-[#BDBDBD]">
+                  {t.scholars.audios}
+                </p>
               </div>
             </div>
 
-            {/* Always-Visible Biography Preview on Scholar Profile */}
-            {(previewBioText || localizedQuote) && (
-              <div className="border-t border-[#E2E8F0] dark:border-[#333333] pt-3.5 space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
-                  {t.scholars.biography}
-                </p>
-                {localizedQuote && (
-                  <p className="text-xs italic text-[#1D4ED8] dark:text-[#FFA500]">
-                    “{localizedQuote}”
-                  </p>
+            {/* Action Buttons: Follow, Biography (Button-Gated!), Share */}
+            <div className="mt-4 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => void toggleFollowScholar()}
+                className={`col-span-2 sm:col-span-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold cursor-pointer transition-colors ${
+                  isFollowing
+                    ? 'border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#1D4ED8] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
+                    : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B]'
+                }`}
+              >
+                {isFollowing ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
+                <span>{isFollowing ? t.scholars.following : t.scholars.follow}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowBioModal(true)}
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-4 py-2.5 text-xs font-bold text-[#1D4ED8] dark:text-[#FFA500] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer transition-colors"
+              >
+                <BookText className="h-4 w-4 shrink-0" />
+                <span>{t.scholars.biography}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleShareScholar()}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-4 py-2.5 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer transition-colors"
+              >
+                {copiedScholarShare ? (
+                  <Check className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+                ) : (
+                  <Share2 className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
                 )}
-                {previewBioText && (
-                  <p className="whitespace-pre-line text-sm leading-relaxed text-[#0F172A] dark:text-[#BDBDBD]">
-                    {previewBioText}
-                  </p>
-                )}
-                {isLongBio && (
-                  <button
-                    type="button"
-                    onClick={() => setBioExpanded((prev) => !prev)}
-                    className="text-xs font-bold text-[#2563EB] dark:text-[#FFA500] hover:underline cursor-pointer"
-                  >
-                    {bioExpanded ? t.scholars.showLess : t.scholars.readMore}
-                  </button>
-                )}
-              </div>
-            )}
+                <span>{copiedScholarShare ? t.scholars.linkCopied : t.scholars.shareScholar}</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Scholar Tabs */}
+        {/* Scholar Media Tabs (Biography intentionally lives behind the Biography button) */}
         <div className="flex overflow-x-auto no-scrollbar gap-2 border-b border-[#E2E8F0] dark:border-[#333333] pb-3">
           {(
             [
-              { id: 'audios', label: `${t.scholars.audios} (${detailAudios.length})` },
+              {
+                id: 'audios',
+                label:
+                  detailBooks.length > 0
+                    ? `${t.scholars.books} & ${t.scholars.audios} (${detailAudios.length})`
+                    : `${t.scholars.audios} (${detailAudios.length})`,
+              },
               { id: 'videos', label: `${t.scholars.videos} (${detailVideos.length})` },
               { id: 'reels', label: `${t.scholars.reels} (${detailReels.length})` },
-              { id: 'bio', label: t.scholars.biography },
             ] as const
           ).map((tab) => (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setDetailTab(tab.id)}
-              className={`whitespace-nowrap shrink-0 min-h-[40px] rounded-lg px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+              onClick={() => {
+                setDetailTab(tab.id);
+                if (tab.id !== 'audios') setSelectedBookId(null);
+              }}
+              className={`whitespace-nowrap shrink-0 min-h-[42px] rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
                 detailTab === tab.id
                   ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
                   : 'bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD] border border-[#DBEAFE] dark:border-[#333333] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
@@ -377,79 +454,201 @@ export function ScholarsPage({
           ))}
         </div>
 
-        {detailTab === 'bio' && (
-          <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 space-y-4 shadow-sm">
-            {localizedQuote && (
-              <blockquote className="rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-4 text-sm italic text-[#1D4ED8] dark:text-[#FFA500]">
-                “{localizedQuote}”
-              </blockquote>
-            )}
-            <p className="whitespace-pre-line text-sm leading-relaxed text-[#0F172A] dark:text-[#BDBDBD]">
-              {localizedBio || 'No biography available yet.'}
-            </p>
-            {detailProfile && (
-              <div className="grid gap-3 pt-4 border-t border-[#E2E8F0] dark:border-[#333333] sm:grid-cols-2 text-xs text-[#475569] dark:text-[#BDBDBD]">
-                {detailProfile.institution && (
-                  <p>
-                    <strong className="text-[#0F172A] dark:text-[#FFFFFF]">Institution:</strong>{' '}
-                    {detailProfile.institution}
-                  </p>
-                )}
-                {detailProfile.specializations?.length > 0 && (
-                  <p>
-                    <strong className="text-[#0F172A] dark:text-[#FFFFFF]">
-                      Specializations:
-                    </strong>{' '}
-                    {detailProfile.specializations.join(' · ')}
-                  </p>
-                )}
-                {detailProfile.website_url && isSafeHttpUrl(detailProfile.website_url) && (
-                  <a
-                    href={detailProfile.website_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#2563EB] dark:text-[#FFA500] hover:underline"
-                  >
-                    <span>Official Website</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
+        {/* Audios Organized Under Books (Littattafai) */}
         {detailTab === 'audios' && (
-          <div className="space-y-2.5">
-            {detailAudios.length === 0 ? (
-              <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.media.noAudios}</p>
-            ) : (
-              detailAudios.map((audio) => (
-                <div
-                  key={audio.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div className="space-y-5">
+            {activeBookEntry ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 shadow-sm">
+                  <div className="space-y-1 min-w-0 flex-1">
                     <button
                       type="button"
-                      onClick={() => playAudio(audio, detailAudios)}
-                      className="h-10 w-10 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                      onClick={() => setSelectedBookId(null)}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2563EB] dark:text-[#FFA500] hover:underline cursor-pointer"
                     >
-                      <Play className="h-4 w-4 fill-current ms-0.5" />
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      <span>{t.scholars.backToBooks}</span>
                     </button>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                        {audio.title}
-                      </p>
-                      <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
-                        {formatDuration(audio.duration_seconds)} ·{' '}
-                        {formatCompactCount(audio.plays_count)} plays
-                      </p>
-                    </div>
+                    <h2 className="font-display text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#FFFFFF] break-words">
+                      {getBookTitle(activeBookEntry.book)}
+                    </h2>
+                    <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                      {activeBookEntry.audios.length} {t.scholars.lessonsCount}
+                    </p>
                   </div>
-                  <Headphones className="h-4 w-4 text-[#2563EB] dark:text-[#BDBDBD] shrink-0" />
+                  {activeBookEntry.audios.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => playAudio(activeBookEntry.audios[0], activeBookEntry.audios)}
+                      className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-4 py-2.5 text-xs font-bold cursor-pointer shrink-0"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                      <span>{t.scholars.playAll}</span>
+                    </button>
+                  )}
                 </div>
-              ))
+
+                {activeBookEntry.audios.length === 0 ? (
+                  <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.media.noAudios}</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {activeBookEntry.audios.map((audio, index) => (
+                      <div
+                        key={audio.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <span className="w-6 text-center text-xs font-mono font-bold text-[#64748B] dark:text-[#9E9E9E] tabular-nums shrink-0">
+                            {String(index + 1).padStart(2, '0')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => playAudio(audio, activeBookEntry.audios)}
+                            aria-label={audio.title}
+                            className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                          >
+                            <Play className="h-4 w-4 fill-current ms-0.5" />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                              {audio.title}
+                            </p>
+                            <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                              {formatDuration(audio.duration_seconds)} ·{' '}
+                              {formatCompactCount(audio.plays_count)} plays
+                            </p>
+                          </div>
+                        </div>
+                        <Headphones className="h-4 w-4 text-[#2563EB] dark:text-[#BDBDBD] shrink-0" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : detailBooks.length > 0 ? (
+              <>
+                <div className="space-y-3">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                    {t.scholars.allBooks}
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {detailBooks.map(({ book, audios }) => (
+                      <div
+                        key={book.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSelectedBookId(book.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedBookId(book.id);
+                          }
+                        }}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer shadow-sm"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                          <div className="h-12 w-12 rounded-xl bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333] flex items-center justify-center shrink-0">
+                            <BookOpen className="h-5 w-5 text-[#2563EB] dark:text-[#FFA500]" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-display text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] line-clamp-2 break-words">
+                              {getBookTitle(book)}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                              {audios.length} {t.scholars.lessonsCount}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {audios.length > 0 && (
+                            <button
+                              type="button"
+                              aria-label={t.scholars.playAll}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                playAudio(audios[0], audios);
+                              }}
+                              className="h-10 w-10 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                            >
+                              <Play className="h-4 w-4 fill-current ms-0.5" />
+                            </button>
+                          )}
+                          <ChevronRight className="h-4 w-4 text-[#64748B] dark:text-[#BDBDBD]" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {unassignedAudios.length > 0 && (
+                  <div className="space-y-2.5 pt-2">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-[#475569] dark:text-[#BDBDBD]">
+                      {t.scholars.otherAudios} ({unassignedAudios.length})
+                    </h2>
+                    {unassignedAudios.map((audio) => (
+                      <div
+                        key={audio.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={() => playAudio(audio, unassignedAudios)}
+                            aria-label={audio.title}
+                            className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                          >
+                            <Play className="h-4 w-4 fill-current ms-0.5" />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                              {audio.title}
+                            </p>
+                            <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                              {formatDuration(audio.duration_seconds)} ·{' '}
+                              {formatCompactCount(audio.plays_count)} plays
+                            </p>
+                          </div>
+                        </div>
+                        <Headphones className="h-4 w-4 text-[#2563EB] dark:text-[#BDBDBD] shrink-0" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : detailAudios.length === 0 ? (
+              <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-8 text-center">
+                <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.scholars.noBooks}</p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {detailAudios.map((audio) => (
+                  <div
+                    key={audio.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => playAudio(audio, detailAudios)}
+                        aria-label={audio.title}
+                        className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                      >
+                        <Play className="h-4 w-4 fill-current ms-0.5" />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                          {audio.title}
+                        </p>
+                        <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                          {formatDuration(audio.duration_seconds)} ·{' '}
+                          {formatCompactCount(audio.plays_count)} plays
+                        </p>
+                      </div>
+                    </div>
+                    <Headphones className="h-4 w-4 text-[#2563EB] dark:text-[#BDBDBD] shrink-0" />
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         )}
@@ -513,6 +712,93 @@ export function ScholarsPage({
                 </div>
               ))
             )}
+          </div>
+        )}
+
+        {/* Biography Modal — ONLY opened when user clicks the Biography button */}
+        {showBioModal && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+            onClick={() => setShowBioModal(false)}
+          >
+            <div
+              className="w-full max-w-lg max-h-[85dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 space-y-4 shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#333333] pb-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={detailScholar.profile_image_url || LOGO_SRC}
+                    alt={detailScholar.full_name}
+                    className="h-11 w-11 rounded-xl object-cover border border-[#DBEAFE] dark:border-[#333333] shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                      {t.scholars.biography}
+                    </p>
+                    <h2 className="font-display text-base font-bold text-[#0F172A] dark:text-[#FFFFFF] truncate">
+                      {fullScholarName}
+                    </h2>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowBioModal(false)}
+                  aria-label={t.scholars.close}
+                  className="h-10 w-10 rounded-xl border border-[#DBEAFE] dark:border-[#333333] flex items-center justify-center text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] shrink-0 cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {localizedQuote && (
+                <blockquote className="rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-4 text-sm italic text-[#1D4ED8] dark:text-[#FFA500]">
+                  “{localizedQuote}”
+                </blockquote>
+              )}
+
+              <p className="whitespace-pre-line text-sm leading-relaxed text-[#0F172A] dark:text-[#E5E5E5]">
+                {localizedBio || 'No biography available yet.'}
+              </p>
+
+              {detailProfile && (
+                <div className="grid gap-3 pt-4 border-t border-[#E2E8F0] dark:border-[#333333] sm:grid-cols-2 text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  {detailProfile.institution && (
+                    <p>
+                      <strong className="text-[#0F172A] dark:text-[#FFFFFF]">Institution:</strong>{' '}
+                      {detailProfile.institution}
+                    </p>
+                  )}
+                  {detailProfile.specializations?.length > 0 && (
+                    <p>
+                      <strong className="text-[#0F172A] dark:text-[#FFFFFF]">
+                        Specializations:
+                      </strong>{' '}
+                      {detailProfile.specializations.join(' · ')}
+                    </p>
+                  )}
+                  {detailProfile.website_url && isSafeHttpUrl(detailProfile.website_url) && (
+                    <a
+                      href={detailProfile.website_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[#2563EB] dark:text-[#FFA500] hover:underline"
+                    >
+                      <span>Official Website</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowBioModal(false)}
+                className="w-full min-h-[44px] rounded-xl bg-[#2563EB] dark:bg-[#FFA500] py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] cursor-pointer"
+              >
+                {t.scholars.close}
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -580,63 +866,51 @@ export function ScholarsPage({
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {scholars.map((sc) => {
-              const cardBio =
-                sc.short_description ||
-                (lang === 'ha' ? sc.biography_ha : lang === 'ar' ? sc.biography_ar : sc.biography) ||
-                sc.biography ||
-                sc.biography_ha;
-              return (
-                <button
-                  key={sc.id}
-                  type="button"
-                  onClick={() => onSelectScholar(sc.id)}
-                  className="flex flex-col rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer shadow-sm min-w-0"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <img
-                      src={sc.profile_image_url || LOGO_SRC}
-                      alt={sc.full_name}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-16 w-16 rounded-xl object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333] shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <h2 className="flex items-center gap-1 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                        <span className="truncate">
-                          {sc.title_prefix ? `${sc.title_prefix} ` : ''}
-                          {sc.full_name}
-                        </span>
-                        {sc.is_verified && (
-                          <BadgeCheck className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
-                        )}
-                      </h2>
-                      <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
-                        {sc.country || 'Scholar'}
-                      </p>
-                    </div>
-                  </div>
-                  {cardBio && (
-                    <p className="mt-3 text-xs text-[#475569] dark:text-[#BDBDBD] line-clamp-2 break-words">
-                      {cardBio}
+            {scholars.map((sc) => (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => onSelectScholar(sc.id)}
+                className="flex flex-col rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer shadow-sm min-w-0"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <img
+                    src={sc.profile_image_url || LOGO_SRC}
+                    alt={sc.full_name}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-16 w-16 rounded-xl object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333] shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="flex items-center gap-1 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      <span className="truncate">
+                        {sc.title_prefix ? `${sc.title_prefix} ` : ''}
+                        {sc.full_name}
+                      </span>
+                      {sc.is_verified && (
+                        <BadgeCheck className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
+                      )}
+                    </h2>
+                    <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                      {sc.country || 'Scholar'}
                     </p>
-                  )}
-                  <div className="mt-auto pt-3 flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
-                    <span className="inline-flex items-center gap-1">
-                      <Headphones className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
-                      {sc.audios_count}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <PlaySquare className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
-                      {sc.videos_count}
-                    </span>
-                    <span className="ms-auto">
-                      {formatCompactCount(sc.followers_count)} {t.scholars.followers}
-                    </span>
                   </div>
-                </button>
-              );
-            })}
+                </div>
+                <div className="mt-auto pt-4 flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
+                  <span className="inline-flex items-center gap-1">
+                    <Headphones className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                    {sc.audios_count}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <PlaySquare className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                    {sc.videos_count}
+                  </span>
+                  <span className="ms-auto">
+                    {formatCompactCount(sc.followers_count)} {t.scholars.followers}
+                  </span>
+                </div>
+              </button>
+            ))}
           </div>
 
           {hasMore && (
