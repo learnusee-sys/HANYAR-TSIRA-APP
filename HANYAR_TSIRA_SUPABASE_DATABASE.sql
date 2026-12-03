@@ -2099,14 +2099,14 @@ CREATE POLICY "message_read_status_self_write" ON public.message_read_status
 
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES
-  ('avatars', 'avatars', true, 5242880, ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
-  ('scholar-images', 'scholar-images', true, 10485760, ARRAY['image/jpeg', 'image/png', 'image/webp']),
-  ('audio-files', 'audio-files', true, 524288000, ARRAY['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/wav', 'audio/webm']),
-  ('video-files', 'video-files', true, 2147483648, ARRAY['video/mp4', 'video/webm', 'video/quicktime']),
-  ('reel-videos', 'reel-videos', true, 262144000, ARRAY['video/mp4', 'video/webm', 'video/quicktime']),
-  ('reel-thumbnails', 'reel-thumbnails', true, 10485760, ARRAY['image/jpeg', 'image/png', 'image/webp']),
-  ('chat-attachments', 'chat-attachments', false, 52428800, ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'audio/mpeg', 'audio/mp4', 'audio/webm', 'video/mp4', 'application/pdf']),
-  ('homepage-banners', 'homepage-banners', true, 10485760, ARRAY['image/jpeg', 'image/png', 'image/webp'])
+  ('avatars', 'avatars', true, NULL, NULL),
+  ('scholar-images', 'scholar-images', true, NULL, NULL),
+  ('audio-files', 'audio-files', true, NULL, NULL),
+  ('video-files', 'video-files', true, NULL, NULL),
+  ('reel-videos', 'reel-videos', true, NULL, NULL),
+  ('reel-thumbnails', 'reel-thumbnails', true, NULL, NULL),
+  ('chat-attachments', 'chat-attachments', false, NULL, NULL),
+  ('homepage-banners', 'homepage-banners', true, NULL, NULL)
 ON CONFLICT (id) DO UPDATE SET
   public = EXCLUDED.public,
   file_size_limit = EXCLUDED.file_size_limit,

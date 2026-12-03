@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Clock, ImagePlus, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
-import { supabase, uploadStorageFile } from '../../lib/supabase';
+import { formatFileSize, supabase, uploadStorageFile } from '../../lib/supabase';
 import type {
   Announcement,
   AudioItem,
@@ -52,6 +52,8 @@ export function AdminCmsTab({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [statusIsError, setStatusIsError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [uploadLabel, setUploadLabel] = useState<string | null>(null);
 
   // Scholar form (Create + Edit)
   const [editingScholarId, setEditingScholarId] = useState<string | null>(null);
@@ -409,10 +411,15 @@ export function AdminCmsTab({
       if (auFiles.length > 0) {
         for (let idx = 0; idx < auFiles.length; idx += 1) {
           const file = auFiles[idx];
+          setUploadProgress(0);
+          setUploadLabel(
+            `${file.name} (${formatFileSize(file.size)}) · ${idx + 1}/${auFiles.length}`
+          );
           const up = await uploadStorageFile(
             'audio-files',
             `audios/${Date.now()}_${idx}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-            file
+            file,
+            { onProgress: (pct) => setUploadProgress(pct) }
           );
           if (up.error || !up.publicUrl) {
             throw new Error(up.error || `Audio upload failed (${file.name})`);
@@ -508,6 +515,8 @@ export function AdminCmsTab({
       showFeedback(err instanceof Error ? err.message : 'Unable to publish audio.', true);
     } finally {
       setSaving(false);
+      setUploadProgress(null);
+      setUploadLabel(null);
     }
   };
 
@@ -518,11 +527,16 @@ export function AdminCmsTab({
     setStatusMsg(null);
     let finalUrl = vidUrl.trim();
     if (vidFile) {
+      setUploadProgress(0);
+      setUploadLabel(`${vidFile.name} (${formatFileSize(vidFile.size)})`);
       const up = await uploadStorageFile(
         'video-files',
         `videos/${Date.now()}_${vidFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-        vidFile
+        vidFile,
+        { onProgress: (pct) => setUploadProgress(pct) }
       );
+      setUploadProgress(null);
+      setUploadLabel(null);
       if (up.error || !up.publicUrl) {
         setSaving(false);
         showFeedback(up.error || 'Video upload failed', true);
@@ -808,13 +822,32 @@ export function AdminCmsTab({
 
       {statusMsg && (
         <div
-          className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+          className={`rounded-xl border px-4 py-2.5 text-xs font-semibold leading-relaxed ${
             statusIsError
               ? 'border-red-500 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
               : 'border-[#2563EB] dark:border-[#FFA500] bg-[#EFF6FF] dark:bg-[#171717] text-[#1D4ED8] dark:text-[#FFA500]'
           }`}
         >
           {statusMsg}
+        </div>
+      )}
+
+      {uploadProgress !== null && (
+        <div className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 space-y-2 shadow-sm">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+            <span className="truncate text-[#0F172A] dark:text-[#FFFFFF]">
+              {uploadLabel || 'Uploading...'}
+            </span>
+            <span className="font-mono tabular-nums text-[#2563EB] dark:text-[#FFA500] shrink-0">
+              {uploadProgress}%
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFF6FF] dark:bg-[#0B0B0B]">
+            <div
+              className="h-full bg-[#2563EB] dark:bg-[#FFA500] transition-all duration-200"
+              style={{ width: `${uploadProgress}%` }}
+            />
+          </div>
         </div>
       )}
 
@@ -1141,9 +1174,17 @@ export function AdminCmsTab({
                   className="block w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#BDBDBD]"
                 />
                 {auFiles.length > 0 && (
-                  <p className="text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500]">
-                    {auFiles.length} audio file(s) selected
-                  </p>
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500] tabular-nums">
+                      {auFiles.length} audio file(s) ·{' '}
+                      {formatFileSize(auFiles.reduce((sum, f) => sum + f.size, 0))}
+                    </p>
+                    {auFiles.some((f) => f.size > 50 * 1024 * 1024) && (
+                      <p className="text-[11px] text-[#475569] dark:text-[#BDBDBD] leading-snug">
+                        Chunked resumable upload enabled. Note: Supabase Free Plan caps direct uploads at 50 MB per file — for larger files, use Pro Storage settings or paste an external MP3 URL below.
+                      </p>
+                    )}
+                  </div>
                 )}
               </label>
 
@@ -1257,6 +1298,11 @@ export function AdminCmsTab({
                 onChange={(e) => setVidFile(e.target.files?.[0] || null)}
                 className="block w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#BDBDBD]"
               />
+              {vidFile && (
+                <p className="text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500] tabular-nums">
+                  {vidFile.name} · {formatFileSize(vidFile.size)}
+                </p>
+              )}
             </label>
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
