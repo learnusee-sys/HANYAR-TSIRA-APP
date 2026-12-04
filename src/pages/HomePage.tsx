@@ -3,24 +3,38 @@ import {
   ArrowRight,
   BadgeCheck,
   Bell,
+  BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Compass,
+  Copy,
   Film,
   Headphones,
+  HelpCircle,
   ListMusic,
   Pause,
   Play,
   PlaySquare,
   Search,
+  Share2,
   Shield,
   Sparkles,
-  Volume2,
 } from 'lucide-react';
 import type { AppRoute } from '../components/Layout';
+import { AudioEqualizer } from '../components/MediaPlayers';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
+import { DAILY_REMINDERS, getDailyReminderIndex } from '../data/dailyReminders';
+import { nativeShare, triggerHaptic } from '../lib/native';
+import {
+  calculatePrayerSchedule,
+  formatCountdownHMS,
+  getHijriDateFormatted,
+  getSavedPrayerLocation,
+} from '../lib/prayerTimes';
 import { formatCompactCount, formatDuration, isSafeHttpUrl, supabase } from '../lib/supabase';
 import { resolveSocialVideoUrl } from '../lib/socialMedia';
 import type {
@@ -51,7 +65,7 @@ interface HomeFeedCache {
 
 function readHomeCache(): HomeFeedCache | null {
   try {
-    const raw = sessionStorage.getItem(HOME_CACHE_KEY);
+    const raw = localStorage.getItem(HOME_CACHE_KEY) || sessionStorage.getItem(HOME_CACHE_KEY);
     return raw ? (JSON.parse(raw) as HomeFeedCache) : null;
   } catch {
     return null;
@@ -60,11 +74,13 @@ function readHomeCache(): HomeFeedCache | null {
 
 export function HomePage({
   onNavigate,
+  onOpenAdhkarTab,
   onSelectScholar,
   onSelectVideo,
   onGlobalSearch,
 }: {
   onNavigate: (route: AppRoute) => void;
+  onOpenAdhkarTab?: (tab: 'tasbih' | 'asma' | 'prayer' | 'quiz') => void;
   onSelectScholar: (scholarId: string) => void;
   onSelectVideo: (videoId: string) => void;
   onGlobalSearch: (query: string) => void;
@@ -85,6 +101,14 @@ export function HomePage({
   const [videos, setVideos] = useState<VideoItem[]>(initialCache?.videos || []);
   const [reels, setReels] = useState<ReelItem[]>(initialCache?.reels || []);
   const [playlists, setPlaylists] = useState<Playlist[]>(initialCache?.playlists || []);
+  const [reminderIdx, setReminderIdx] = useState<number>(() => getDailyReminderIndex());
+  const [copiedReminder, setCopiedReminder] = useState(false);
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -200,9 +224,9 @@ export function HomePage({
           reels: nextReels,
           playlists: nextPlaylists,
         };
-        sessionStorage.setItem(HOME_CACHE_KEY, JSON.stringify(snapshot));
+        localStorage.setItem(HOME_CACHE_KEY, JSON.stringify(snapshot));
       } catch {
-        // Ignore sessionStorage quota issues
+        // Ignore storage quota issues
       }
     }
     void load();
@@ -308,7 +332,7 @@ export function HomePage({
 
       {/* Continue Listening Quick Bar */}
       {currentAudio && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#171717] p-3 shadow-sm min-w-0">
+        <div className="ht-sheet-up flex items-center justify-between gap-3 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#171717] p-3 shadow-sm min-w-0">
           <button
             type="button"
             onClick={() => setIsFullPlayerOpen(true)}
@@ -322,9 +346,12 @@ export function HomePage({
               className="h-11 w-11 shrink-0 rounded-lg object-cover bg-[#FFFFFF] dark:bg-[#0B0B0B] border border-[#DBEAFE] dark:border-[#333333]"
             />
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
-                {t.home.continueListening}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                  {t.home.continueListening}
+                </p>
+                {isPlaying && <AudioEqualizer active bars={3} />}
+              </div>
               <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {currentAudio.title}
               </p>
@@ -334,7 +361,7 @@ export function HomePage({
             type="button"
             onClick={togglePlay}
             aria-label={isPlaying ? t.media.pause : t.media.play}
-            className="h-10 w-10 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+            className="h-10 w-10 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] active:scale-95 transition-transform flex items-center justify-center cursor-pointer"
           >
             {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ms-0.5" />}
           </button>
@@ -475,7 +502,7 @@ export function HomePage({
             key={id}
             type="button"
             onClick={() => onNavigate(id)}
-            className={`flex items-center gap-2.5 sm:gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer shadow-sm ${
+            className={`ht-card-interactive flex items-center gap-2.5 sm:gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm ${
               idx === 4 ? 'col-span-2 sm:col-span-1' : ''
             }`}
           >
@@ -492,8 +519,201 @@ export function HomePage({
         ))}
       </section>
 
+      {/* Hijri Date, Next Prayer Countdown & Quiz Strip */}
+      {(() => {
+        const prayerLoc = getSavedPrayerLocation();
+        const schedule = calculatePrayerSchedule(prayerLoc, nowTick);
+        const hijriText = getHijriDateFormatted(lang, nowTick);
+        const prayerNames: Record<string, string> =
+          lang === 'ha'
+            ? {
+                fajr: 'Asubahi',
+                sunrise: 'Fitowar Rana',
+                dhuhr: 'Azahar',
+                asr: "La'asar",
+                maghrib: 'Magriba',
+                isha: "Isha'i",
+              }
+            : lang === 'ar'
+              ? {
+                  fajr: 'الفجر',
+                  sunrise: 'الشروق',
+                  dhuhr: 'الظهر',
+                  asr: 'العصر',
+                  maghrib: 'المغرب',
+                  isha: 'العشاء',
+                }
+              : {
+                  fajr: 'Fajr',
+                  sunrise: 'Sunrise',
+                  dhuhr: 'Dhuhr',
+                  asr: 'Asr',
+                  maghrib: 'Maghrib',
+                  isha: 'Isha',
+                };
+        const nextLabel = prayerNames[schedule.nextPrayer.key] || schedule.nextPrayer.key;
+        const prayerBtnLabel =
+          lang === 'ha' ? 'Lokutan Sallah & Alƙibla' : lang === 'ar' ? 'المواقيت والقبلة' : 'Prayer & Qibla';
+        const quizBtnLabel =
+          lang === 'ha' ? 'Tambayoyin Ilimi' : lang === 'ar' ? 'اختبار إسلامي' : 'Islamic Quiz';
+
+        return (
+          <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#2563EB] dark:text-[#FFA500] border border-[#BFDBFE] dark:border-[#333333]">
+                  <Clock className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#64748B] dark:text-[#BDBDBD] truncate">
+                    {hijriText} · {prayerLoc.name}
+                  </p>
+                  <p className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FFFFFF] tabular-nums">
+                    {nextLabel} · {schedule.nextPrayer.timeStr}{' '}
+                    <span className="text-xs font-mono font-semibold text-[#2563EB] dark:text-[#FFA500]">
+                      (-{formatCountdownHMS(schedule.remainingSeconds)})
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    if (onOpenAdhkarTab) onOpenAdhkarTab('prayer');
+                    else onNavigate('adhkar');
+                  }}
+                  className="ht-card-interactive min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 py-2 text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                  <span>{prayerBtnLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    if (onOpenAdhkarTab) onOpenAdhkarTab('quiz');
+                    else onNavigate('adhkar');
+                  }}
+                  className="ht-card-interactive min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer whitespace-nowrap"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                  <span>{quizBtnLabel}</span>
+                </button>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
       {/* PWA Install Card */}
       <PWAInstallButton variant="card" />
+
+      {/* Daily Islamic Reminder ("Fa'idar Yau") */}
+      {(() => {
+        const reminder = DAILY_REMINDERS[reminderIdx % DAILY_REMINDERS.length];
+        const reminderText = lang === 'ha' ? reminder.ha : lang === 'ar' ? '' : reminder.en;
+        const reminderSource =
+          lang === 'ha' ? reminder.source_ha : lang === 'ar' ? reminder.source_ar : reminder.source_en;
+        const reminderHeading =
+          lang === 'ha' ? "Fa'idar Yau" : lang === 'ar' ? 'فائدة اليوم' : 'Daily Reminder';
+        const copyLabel = lang === 'ha' ? 'Kwafi' : lang === 'ar' ? 'نسخ' : 'Copy';
+        const copiedLabel = lang === 'ha' ? 'An Kwafi' : lang === 'ar' ? 'تم النسخ' : 'Copied';
+        const shareLabel = lang === 'ha' ? 'Raba' : lang === 'ar' ? 'مشاركة' : 'Share';
+        const sharePayload = `${reminder.arabic}\n\n${reminderText ? `${reminderText}\n` : ''}— ${reminderSource}\n\nHanyar Tsira`;
+
+        return (
+          <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 text-xs font-bold text-[#2563EB] dark:text-[#FFA500]">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333]">
+                  <BookOpen className="h-3.5 w-3.5" />
+                </span>
+                <span>{reminderHeading}</span>
+                <span className="text-[11px] font-medium text-[#64748B] dark:text-[#BDBDBD]">
+                  · {reminderSource}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setReminderIdx(
+                      (prev) => (prev - 1 + DAILY_REMINDERS.length) % DAILY_REMINDERS.length
+                    );
+                  }}
+                  aria-label="Previous reminder"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setReminderIdx((prev) => (prev + 1) % DAILY_REMINDERS.length);
+                  }}
+                  aria-label="Next reminder"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    triggerHaptic('light');
+                    try {
+                      await navigator.clipboard.writeText(sharePayload);
+                      setCopiedReminder(true);
+                      window.setTimeout(() => setCopiedReminder(false), 1800);
+                    } catch {
+                      // Ignore clipboard restrictions
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#DBEAFE] dark:border-[#333333] px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                >
+                  {copiedReminder ? (
+                    <Check className="h-3.5 w-3.5 text-[#16A34A] dark:text-[#4ADE80]" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                  )}
+                  <span>{copiedReminder ? copiedLabel : copyLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    triggerHaptic('medium');
+                    await nativeShare({
+                      title: reminderHeading,
+                      text: sharePayload,
+                      url: window.location.origin,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-2.5 py-1 text-[11px] font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] cursor-pointer"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span>{shareLabel}</span>
+                </button>
+              </div>
+            </div>
+
+            <p
+              dir="rtl"
+              className="text-right font-semibold text-base sm:text-lg leading-relaxed text-[#0F172A] dark:text-[#FFFFFF]"
+            >
+              {reminder.arabic}
+            </p>
+            {reminderText && (
+              <p className="text-xs sm:text-sm leading-relaxed text-[#475569] dark:text-[#D4D4D4]">
+                {reminderText}
+              </p>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Announcements */}
       {announcements.length > 0 && (
@@ -585,7 +805,7 @@ export function HomePage({
                 key={sc.id}
                 type="button"
                 onClick={() => onSelectScholar(sc.id)}
-                className="group rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-center hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer shadow-sm"
+                className="ht-card-interactive group rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-center hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
               >
                 <div className="relative mx-auto h-20 w-20 overflow-hidden rounded-xl bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333]">
                   <img
@@ -636,13 +856,17 @@ export function HomePage({
               return (
                 <div
                   key={audio.id}
-                  className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 shadow-sm min-w-0"
+                  className={`ht-card-interactive flex items-center gap-3 rounded-xl border bg-[#FFFFFF] dark:bg-[#171717] p-3 shadow-sm min-w-0 ${
+                    active
+                      ? 'border-[#2563EB] dark:border-[#FFA500]'
+                      : 'border-[#DBEAFE] dark:border-[#333333]'
+                  }`}
                 >
                   <button
                     type="button"
                     onClick={() => playAudio(audio, audios)}
                     aria-label={t.media.play}
-                    className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333] cursor-pointer group"
+                    className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333] active:scale-95 transition-transform cursor-pointer group"
                   >
                     <img
                       src={audio.cover_image_url || audio.scholar?.profile_image_url || LOGO_SRC}
@@ -653,7 +877,7 @@ export function HomePage({
                     />
                     <span className="absolute inset-0 flex items-center justify-center bg-[#0F172A]/45 dark:bg-black/40 text-[#FFFFFF] dark:text-[#FFA500]">
                       {active ? (
-                        <Volume2 className="h-5 w-5" />
+                        <AudioEqualizer active bars={4} />
                       ) : (
                         <Play className="h-5 w-5 fill-current" />
                       )}
@@ -704,7 +928,7 @@ export function HomePage({
                 key={vid.id}
                 type="button"
                 onClick={() => onSelectVideo(vid.id)}
-                className="group overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer shadow-sm"
+                className="ht-card-interactive group overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
               >
                 <div className="relative aspect-video w-full bg-[#0F172A] dark:bg-[#0B0B0B] overflow-hidden">
                   <img

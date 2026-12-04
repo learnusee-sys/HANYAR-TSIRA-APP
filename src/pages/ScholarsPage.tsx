@@ -27,6 +27,18 @@ import type { AudioItem, Playlist, ReelItem, Scholar, ScholarProfile, VideoItem 
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 const PAGE_SIZE = 12;
+const SCHOLARS_CACHE_KEY = 'ht_scholars_cache_v1';
+
+function readScholarsCache(): Scholar[] {
+  try {
+    const raw = localStorage.getItem(SCHOLARS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as Scholar[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 interface ScholarBookWithAudios {
   book: Playlist;
@@ -46,8 +58,9 @@ export function ScholarsPage({
   const { playAudio, offlineSavedIds, savingOfflineId, saveAudioForOffline, removeAudioFromOffline } =
     usePlayer();
 
-  const [scholars, setScholars] = useState<Scholar[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCachedScholars = useMemo(() => readScholarsCache(), []);
+  const [scholars, setScholars] = useState<Scholar[]>(initialCachedScholars);
+  const [loading, setLoading] = useState(initialCachedScholars.length === 0);
   const [search, setSearch] = useState('');
   const [languageFilter, setLanguageFilter] = useState('all');
   const [sortBy, setSortBy] = useState<'featured' | 'followers' | 'name'>('featured');
@@ -71,8 +84,11 @@ export function ScholarsPage({
   useEffect(() => {
     if (selectedScholarId) return;
     let active = true;
+    const isDefaultQuery = !search.trim() && languageFilter === 'all' && sortBy === 'featured' && limit === PAGE_SIZE;
     async function loadList() {
-      setLoading(true);
+      if (!isDefaultQuery || scholars.length === 0) {
+        setLoading(true);
+      }
       let query = supabase.from('scholars').select('*').eq('is_published', true);
 
       if (search.trim()) {
@@ -97,8 +113,17 @@ export function ScholarsPage({
       if (!active) return;
       const rows = (data as Scholar[]) || [];
       setHasMore(rows.length > limit);
-      setScholars(rows.slice(0, limit));
+      const sliced = rows.slice(0, limit);
+      setScholars(sliced);
       setLoading(false);
+
+      if (isDefaultQuery) {
+        try {
+          localStorage.setItem(SCHOLARS_CACHE_KEY, JSON.stringify(sliced));
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
     }
     void loadList();
     return () => {
@@ -862,11 +887,11 @@ export function ScholarsPage({
         {/* Biography Modal — ONLY opened when user clicks the Biography button */}
         {showBioModal && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 ht-fade-in"
             onClick={() => setShowBioModal(false)}
           >
             <div
-              className="w-full max-w-lg max-h-[85dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 space-y-4 shadow-xl"
+              className="ht-modal-in w-full max-w-lg max-h-[85dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 space-y-4 shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#333333] pb-3">
@@ -1015,7 +1040,7 @@ export function ScholarsPage({
                 key={sc.id}
                 type="button"
                 onClick={() => onSelectScholar(sc.id)}
-                className="flex flex-col rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer shadow-sm min-w-0"
+                className="ht-card-interactive flex flex-col rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm min-w-0"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <img

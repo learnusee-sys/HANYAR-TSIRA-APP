@@ -1,8 +1,35 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Flame, Moon, RotateCcw, Search, Sparkles, Sun } from 'lucide-react';
+import {
+  Award,
+  Check,
+  Clock,
+  Compass,
+  Flame,
+  HelpCircle,
+  MapPin,
+  Moon,
+  Navigation,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ASMA_UL_HUSNA, type AsmaName } from '../data/asmaUlHusna';
+import { ISLAMIC_QUIZ_QUESTIONS } from '../data/islamicQuiz';
 import { triggerHaptic } from '../lib/native';
+import {
+  calculatePrayerSchedule,
+  calculateQiblaBearing,
+  formatCountdownHMS,
+  getCardinalDirection,
+  getHijriDateFormatted,
+  getSavedPrayerLocation,
+  PRAYER_CITY_PRESETS,
+  type PrayerLocationPreset,
+  savePrayerLocation,
+} from '../lib/prayerTimes';
 
 interface DhikrPreset {
   id: string;
@@ -174,14 +201,33 @@ function getDateOffsetKey(daysAgo: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function AdhkarPage() {
+export type AdhkarMode = 'tasbih' | 'prayer' | 'quiz' | 'asma';
+
+export function AdhkarPage({
+  activeMode,
+  onModeChange,
+}: {
+  activeMode?: AdhkarMode;
+  onModeChange?: (mode: AdhkarMode) => void;
+}) {
   const { lang, t } = useAuth();
   const todayKey = new Date().toISOString().slice(0, 10);
   const yesterdayKey = getDateOffsetKey(1);
 
-  const [mode, setMode] = useState<'tasbih' | 'asma'>('tasbih');
+  const [internalMode, setInternalMode] = useState<AdhkarMode>(activeMode || 'tasbih');
+  const mode = activeMode ?? internalMode;
+  const setMode = (next: AdhkarMode) => {
+    setInternalMode(next);
+    if (onModeChange) onModeChange(next);
+  };
+
+  useEffect(() => {
+    if (activeMode) setInternalMode(activeMode);
+  }, [activeMode]);
+
   const [selectedId, setSelectedId] = useState<string>('subhanallah');
   const [customDhikr, setCustomDhikr] = useState<DhikrPreset | null>(null);
+  const [tapRippleKey, setTapRippleKey] = useState(0);
   const [count, setCount] = useState<number>(() => {
     const raw = localStorage.getItem('ht_tasbih_count');
     return raw ? Number(raw) || 0 : 0;
@@ -239,8 +285,58 @@ export function AdhkarPage() {
     }
   });
 
+  // 7-Day Dhikr Activity History
+  const [tasbihHistory, setTasbihHistory] = useState<Record<string, number>>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('ht_tasbih_history_v1') || '{}') as Record<
+        string,
+        number
+      >;
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Prayer Times & Qibla state
+  const [prayerLoc, setPrayerLoc] = useState<PrayerLocationPreset>(() => getSavedPrayerLocation());
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [compassHeading, setCompassHeading] = useState<number | null>(null);
+  const [compassEnabled, setCompassEnabled] = useState(false);
+
+  // Islamic Quiz state
+  const [quizOrder, setQuizOrder] = useState<number[]>(() =>
+    ISLAMIC_QUIZ_QUESTIONS.map((_, i) => i)
+  );
+  const [quizIdx, setQuizIdx] = useState(0);
+  const [quizSelected, setQuizSelected] = useState<number | null>(null);
+  const [quizScore, setQuizScore] = useState(0);
+  const [quizDone, setQuizDone] = useState(false);
+
   const activePreset =
     customDhikr || DHIKR_PRESETS.find((d) => d.id === selectedId) || DHIKR_PRESETS[0];
+
+  useEffect(() => {
+    if (mode !== 'prayer') return;
+    const timer = window.setInterval(() => setNowTick(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, [mode]);
+
+  useEffect(() => {
+    if (!compassEnabled) return;
+    const handleOrientation = (e: DeviceOrientationEvent) => {
+      const webkitEvt = e as DeviceOrientationEvent & { webkitCompassHeading?: number };
+      if (typeof webkitEvt.webkitCompassHeading === 'number') {
+        setCompassHeading(Math.round(webkitEvt.webkitCompassHeading));
+      } else if (typeof e.alpha === 'number') {
+        setCompassHeading(Math.round((360 - e.alpha) % 360));
+      }
+    };
+    window.addEventListener('deviceorientation', handleOrientation, true);
+    return () => window.removeEventListener('deviceorientation', handleOrientation, true);
+  }, [compassEnabled]);
 
   useEffect(() => {
     localStorage.setItem('ht_tasbih_count', String(count));
@@ -252,6 +348,15 @@ export function AdhkarPage() {
 
   useEffect(() => {
     localStorage.setItem('ht_tasbih_daily', JSON.stringify({ date: todayKey, total: dailyTotal }));
+    setTasbihHistory((prev) => {
+      const next = { ...prev, [todayKey]: dailyTotal };
+      try {
+        localStorage.setItem('ht_tasbih_history_v1', JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
   }, [dailyTotal, todayKey]);
 
   useEffect(() => {
@@ -283,8 +388,61 @@ export function AdhkarPage() {
     const next = count + 1;
     setCount(next);
     setDailyTotal((prev) => prev + 1);
+    setTapRippleKey((k) => k + 1);
     bumpStreakForToday();
     void triggerHaptic(next % target === 0 ? 'heavy' : 'light');
+  };
+
+  const handleDetectGps = () => {
+    if (!navigator.geolocation) {
+      setGpsError('Geolocation is not supported on this browser.');
+      return;
+    }
+    setGpsLoading(true);
+    setGpsError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const tzOffsetHours = -new Date().getTimezoneOffset() / 60;
+        const custom: PrayerLocationPreset = {
+          id: 'gps',
+          name: lang === 'ha' ? 'Wurina (GPS)' : lang === 'ar' ? 'موقعي الحالي' : 'My Location (GPS)',
+          country: `${pos.coords.latitude.toFixed(2)}°, ${pos.coords.longitude.toFixed(2)}°`,
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          tzOffsetHours,
+        };
+        setPrayerLoc(custom);
+        savePrayerLocation(custom);
+        setGpsLoading(false);
+      },
+      (err) => {
+        setGpsLoading(false);
+        setGpsError(err.message || 'Unable to detect GPS location.');
+      },
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  };
+
+  const toggleLiveCompass = async () => {
+    if (compassEnabled) {
+      setCompassEnabled(false);
+      return;
+    }
+    const devOri = window.DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<'granted' | 'denied'>;
+    };
+    if (devOri && typeof devOri.requestPermission === 'function') {
+      try {
+        const res = await devOri.requestPermission();
+        if (res === 'granted') {
+          setCompassEnabled(true);
+        }
+      } catch {
+        setCompassEnabled(false);
+      }
+    } else {
+      setCompassEnabled(true);
+    }
   };
 
   const handleSelectPreset = (preset: DhikrPreset) => {
@@ -376,19 +534,59 @@ export function AdhkarPage() {
         </div>
       </div>
 
-      {/* Mode Switcher: Tasbih & Adhkar vs 99 Names of Allah */}
+      {/* Mode Switcher: Tasbih & Adhkar, Prayer & Qibla, Islamic Quiz, 99 Names */}
       <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1">
         <button
           type="button"
           onClick={() => setMode('tasbih')}
-          className={`whitespace-nowrap shrink-0 min-h-[42px] rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+          className={`whitespace-nowrap shrink-0 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
             mode === 'tasbih'
               ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
               : 'border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD]'
           }`}
         >
-          {t.adhkar.tasbihMode}
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>{t.adhkar.tasbihMode}</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setMode('prayer')}
+          className={`whitespace-nowrap shrink-0 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+            mode === 'prayer'
+              ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+              : 'border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD]'
+          }`}
+        >
+          <Compass className="h-3.5 w-3.5" />
+          <span>
+            {lang === 'ha'
+              ? 'Lokutan Sallah & Alƙibla'
+              : lang === 'ar'
+                ? 'المواقيت والقبلة'
+                : 'Prayer & Qibla'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMode('quiz')}
+          className={`whitespace-nowrap shrink-0 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+            mode === 'quiz'
+              ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+              : 'border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD]'
+          }`}
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
+          <span>
+            {lang === 'ha'
+              ? 'Tambayoyin Ilimi'
+              : lang === 'ar'
+                ? 'اختبار إسلامي'
+                : 'Islamic Quiz'}
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={() => setMode('asma')}
@@ -402,7 +600,370 @@ export function AdhkarPage() {
         </button>
       </div>
 
-      {mode === 'asma' ? (
+      {mode === 'prayer' ? (
+        (() => {
+          const schedule = calculatePrayerSchedule(prayerLoc, nowTick);
+          const qiblaDeg = calculateQiblaBearing(prayerLoc.lat, prayerLoc.lng);
+          const cardinal = getCardinalDirection(qiblaDeg);
+          const hijri = getHijriDateFormatted(lang, nowTick);
+          const needleRotation =
+            compassHeading !== null ? (qiblaDeg - compassHeading + 360) % 360 : qiblaDeg;
+
+          const prayerNames: Record<string, string> =
+            lang === 'ha'
+              ? {
+                  fajr: 'Asubahi',
+                  sunrise: 'Fitowar Rana',
+                  dhuhr: 'Azahar',
+                  asr: "La'asar",
+                  maghrib: 'Magriba',
+                  isha: "Isha'i",
+                }
+              : lang === 'ar'
+                ? {
+                    fajr: 'الفجر',
+                    sunrise: 'الشروق',
+                    dhuhr: 'الظهر',
+                    asr: 'العصر',
+                    maghrib: 'المغرب',
+                    isha: 'العشاء',
+                  }
+                : {
+                    fajr: 'Fajr',
+                    sunrise: 'Sunrise',
+                    dhuhr: 'Dhuhr',
+                    asr: 'Asr',
+                    maghrib: 'Maghrib',
+                    isha: 'Isha',
+                  };
+
+          return (
+            <section className="ht-page-enter space-y-5 min-w-0">
+              {/* City Selector & GPS Row */}
+              <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 shadow-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[#2563EB] dark:text-[#FFA500]">
+                      {hijri}
+                    </p>
+                    <h2 className="font-display text-lg font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {prayerLoc.name}
+                      {prayerLoc.country ? ` · ${prayerLoc.country}` : ''}
+                    </h2>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={prayerLoc.id === 'gps' ? '' : prayerLoc.id}
+                      onChange={(e) => {
+                        const found = PRAYER_CITY_PRESETS.find((c) => c.id === e.target.value);
+                        if (found) {
+                          setPrayerLoc(found);
+                          savePrayerLocation(found);
+                        }
+                      }}
+                      className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs font-semibold text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+                    >
+                      {prayerLoc.id === 'gps' && (
+                        <option value="">
+                          {prayerLoc.name}
+                        </option>
+                      )}
+                      {PRAYER_CITY_PRESETS.map((city) => (
+                        <option key={city.id} value={city.id}>
+                          {city.name} ({city.country})
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      disabled={gpsLoading}
+                      onClick={handleDetectGps}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 py-2 text-xs font-bold disabled:opacity-60 cursor-pointer"
+                    >
+                      <MapPin className="h-3.5 w-3.5" />
+                      <span>
+                        {gpsLoading
+                          ? '...'
+                          : lang === 'ha'
+                            ? 'Gano Wurina (GPS)'
+                            : lang === 'ar'
+                              ? 'تحديد موقعي'
+                              : 'Use GPS'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+                {gpsError && (
+                  <p className="text-xs font-medium text-[#2563EB] dark:text-[#FFA500]">{gpsError}</p>
+                )}
+              </div>
+
+              <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
+                {/* Prayer Schedule */}
+                <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 shadow-sm space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-4">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                        {lang === 'ha'
+                          ? 'Sallah Ta Gaba'
+                          : lang === 'ar'
+                            ? 'الصلاة القادمة'
+                            : 'Next Prayer'}
+                      </p>
+                      <p className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                        {prayerNames[schedule.nextPrayer.key]} ·{' '}
+                        <span className="font-mono tabular-nums">{schedule.nextPrayer.timeStr}</span>
+                      </p>
+                    </div>
+                    <div className="text-end">
+                      <p className="inline-flex items-center gap-1 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                        <Clock className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                        <span>
+                          {lang === 'ha' ? 'Saura' : lang === 'ar' ? 'المتبقي' : 'Remaining'}
+                        </span>
+                      </p>
+                      <p className="font-mono text-xl font-bold tabular-nums text-[#2563EB] dark:text-[#FFA500]">
+                        {formatCountdownHMS(schedule.remainingSeconds)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    {schedule.items.map((item) => {
+                      const isNext = item.key === schedule.nextPrayer.key;
+                      return (
+                        <div
+                          key={item.key}
+                          className={`flex items-center justify-between rounded-xl border px-4 py-3 transition-colors ${
+                            isNext
+                              ? 'border-[#2563EB] bg-[#EFF6FF] dark:border-[#FFA500] dark:bg-[#FFA500]/10'
+                              : 'border-[#E2E8F0] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B]'
+                          }`}
+                        >
+                          <span className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                            {prayerNames[item.key]}
+                          </span>
+                          <span className="font-mono text-sm font-bold tabular-nums text-[#2563EB] dark:text-[#FFA500]">
+                            {item.timeStr}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Qibla Compass */}
+                <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 shadow-sm flex flex-col items-center justify-between gap-4 text-center">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {lang === 'ha'
+                        ? 'Alƙiblar Makkah'
+                        : lang === 'ar'
+                          ? 'اتجاه القبلة'
+                          : 'Qibla Direction'}
+                    </h3>
+                    <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-0.5 tabular-nums">
+                      {qiblaDeg}° {cardinal}
+                    </p>
+                  </div>
+
+                  <div className="relative flex h-48 w-48 items-center justify-center rounded-full border-2 border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B]">
+                    <span className="absolute top-2 text-[11px] font-bold text-[#64748B] dark:text-[#BDBDBD]">
+                      N
+                    </span>
+                    <span className="absolute bottom-2 text-[11px] font-bold text-[#64748B] dark:text-[#BDBDBD]">
+                      S
+                    </span>
+                    <span className="absolute right-2.5 text-[11px] font-bold text-[#64748B] dark:text-[#BDBDBD]">
+                      E
+                    </span>
+                    <span className="absolute left-2.5 text-[11px] font-bold text-[#64748B] dark:text-[#BDBDBD]">
+                      W
+                    </span>
+
+                    <div
+                      className="flex h-36 w-36 items-center justify-center transition-transform duration-300 ease-out"
+                      style={{ transform: `rotate(${needleRotation}deg)` }}
+                    >
+                      <Navigation className="h-14 w-14 text-[#2563EB] dark:text-[#FFA500] fill-current -rotate-45" />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void toggleLiveCompass()}
+                    className={`w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                      compassEnabled
+                        ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+                        : 'border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF]'
+                    }`}
+                  >
+                    <Compass className="h-4 w-4" />
+                    <span>
+                      {compassEnabled
+                        ? lang === 'ha'
+                          ? 'Kamfas Yana Aiki (Kashe)'
+                          : 'Live Compass Active'
+                        : lang === 'ha'
+                          ? 'Kunna Kamfas na Waya'
+                          : lang === 'ar'
+                            ? 'تفعيل البوصلة الحية'
+                            : 'Enable Live Compass'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          );
+        })()
+      ) : mode === 'quiz' ? (
+        (() => {
+          const total = quizOrder.length;
+          const qItem = ISLAMIC_QUIZ_QUESTIONS[quizOrder[quizIdx] ?? 0];
+          const qText = lang === 'ha' ? qItem.q_ha : lang === 'ar' ? qItem.q_ar : qItem.q_en;
+          const opts =
+            lang === 'ha' ? qItem.options_ha : lang === 'ar' ? qItem.options_ar : qItem.options_en;
+          const note =
+            lang === 'ha' ? qItem.note_ha : lang === 'ar' ? qItem.note_ar : qItem.note_en;
+
+          const restartQuiz = () => {
+            const shuffled = [...ISLAMIC_QUIZ_QUESTIONS.map((_, i) => i)].sort(
+              () => Math.random() - 0.5
+            );
+            setQuizOrder(shuffled);
+            setQuizIdx(0);
+            setQuizSelected(null);
+            setQuizScore(0);
+            setQuizDone(false);
+          };
+
+          if (quizDone) {
+            return (
+              <section className="ht-modal-in mx-auto max-w-xl rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 sm:p-8 text-center space-y-4 shadow-sm">
+                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#2563EB] dark:text-[#FFA500] border border-[#BFDBFE] dark:border-[#333333]">
+                  <Award className="h-8 w-8" />
+                </span>
+                <h2 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                  {lang === 'ha'
+                    ? 'Ma sha Allah! An Kammala'
+                    : lang === 'ar'
+                      ? 'ما شاء الله! انتهى الاختبار'
+                      : 'Ma sha Allah! Quiz Complete'}
+                </h2>
+                <p className="text-lg font-mono font-bold tabular-nums text-[#2563EB] dark:text-[#FFA500]">
+                  {quizScore} / {total}
+                </p>
+                <button
+                  type="button"
+                  onClick={restartQuiz}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-5 py-2.5 text-xs font-bold cursor-pointer"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  <span>
+                    {lang === 'ha'
+                      ? 'Sake Gwadawa'
+                      : lang === 'ar'
+                        ? 'إعادة الاختبار'
+                        : 'Play Again'}
+                  </span>
+                </button>
+              </section>
+            );
+          }
+
+          return (
+            <section className="ht-page-enter mx-auto max-w-2xl rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 space-y-5 shadow-sm">
+              <div className="flex items-center justify-between text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                <span className="tabular-nums">
+                  {quizIdx + 1} / {total}
+                </span>
+                <span className="font-mono font-bold tabular-nums text-[#2563EB] dark:text-[#FFA500]">
+                  Score: {quizScore}
+                </span>
+              </div>
+
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[#DBEAFE] dark:bg-[#262626]">
+                <div
+                  className="h-full bg-[#2563EB] dark:bg-[#FFA500] transition-all duration-300"
+                  style={{ width: `${Math.round(((quizIdx + 1) / total) * 100)}%` }}
+                />
+              </div>
+
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#0F172A] dark:text-[#FFFFFF] leading-snug">
+                {qText}
+              </h2>
+
+              <div className="space-y-2.5">
+                {opts.map((opt, idx) => {
+                  const answered = quizSelected !== null;
+                  const isCorrect = idx === qItem.correctIndex;
+                  const isPicked = idx === quizSelected;
+                  let cls =
+                    'border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500]';
+                  if (answered) {
+                    if (isCorrect) {
+                      cls =
+                        'border-[#16A34A] bg-[#DCFCE7] text-[#14532D] dark:border-[#4ADE80] dark:bg-[#14532D]/40 dark:text-[#86EFAC]';
+                    } else if (isPicked) {
+                      cls =
+                        'border-[#DC2626] bg-[#FEE2E2] text-[#7F1D1D] dark:border-[#F87171] dark:bg-[#7F1D1D]/40 dark:text-[#FCA5A5]';
+                    }
+                  }
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={answered}
+                      onClick={() => {
+                        void triggerHaptic(isCorrect ? 'medium' : 'light');
+                        setQuizSelected(idx);
+                        if (isCorrect) setQuizScore((s) => s + 1);
+                      }}
+                      className={`ht-card-interactive w-full rounded-xl border px-4 py-3 text-start text-sm font-semibold transition-colors cursor-pointer disabled:cursor-default ${cls}`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {quizSelected !== null && (
+                <div className="ht-pop space-y-3 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-4">
+                  <p className="text-xs sm:text-sm text-[#0F172A] dark:text-[#E5E5E5] leading-relaxed">
+                    {note}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (quizIdx + 1 >= total) {
+                        setQuizDone(true);
+                      } else {
+                        setQuizIdx((i) => i + 1);
+                        setQuizSelected(null);
+                      }
+                    }}
+                    className="rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-5 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    {quizIdx + 1 >= total
+                      ? lang === 'ha'
+                        ? 'Kalli Sakamako'
+                        : lang === 'ar'
+                          ? 'عرض النتيجة'
+                          : 'View Score'
+                      : lang === 'ha'
+                        ? 'Tambaya Ta Gaba'
+                        : lang === 'ar'
+                          ? 'السؤال التالي'
+                          : 'Next Question'}
+                  </button>
+                </div>
+              )}
+            </section>
+          );
+        })()
+      ) : mode === 'asma' ? (
         <section className="space-y-4 min-w-0">
           <div className="relative min-w-0">
             <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] dark:text-[#BDBDBD]" />
@@ -422,7 +983,7 @@ export function AdhkarPage() {
               return (
                 <div
                   key={item.num}
-                  className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 shadow-sm transition-colors ${
+                  className={`ht-card-interactive rounded-2xl border p-4 flex flex-col justify-between gap-3 shadow-sm ${
                     memorized
                       ? 'border-[#2563EB] bg-[#EFF6FF] dark:border-[#FFA500] dark:bg-[#FFA500]/10'
                       : 'border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]'
@@ -522,48 +1083,67 @@ export function AdhkarPage() {
                 </p>
               </div>
 
-              {/* Interactive Circular Tasbih Button */}
-              <button
-                type="button"
-                onClick={handleTapTasbih}
-                aria-label={t.adhkar.tapToCount}
-                className="relative flex h-40 w-40 sm:h-44 sm:w-44 items-center justify-center rounded-full bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333] shadow-inner active:scale-95 transition-transform cursor-pointer select-none"
-              >
-                <svg className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 176 176">
-                  <circle
-                    cx="88"
-                    cy="88"
-                    r={circleRadius}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="8"
-                    className="text-[#DBEAFE] dark:text-[#262626]"
-                  />
-                  <circle
-                    cx="88"
-                    cy="88"
-                    r={circleRadius}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="8"
-                    strokeLinecap="round"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={strokeDashoffset}
-                    className="text-[#2563EB] dark:text-[#FFA500] transition-all duration-200"
-                  />
-                </svg>
-                <div className="relative z-10 text-center">
-                  <p className="font-display text-4xl font-bold tabular-nums text-[#0F172A] dark:text-[#FFFFFF]">
-                    {count}
+              {/* Interactive Circular Tasbih Button with Tap Ripple & Milestone Pop */}
+              <div className="relative flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleTapTasbih}
+                  aria-label={t.adhkar.tapToCount}
+                  className="relative flex h-40 w-40 sm:h-44 sm:w-44 items-center justify-center rounded-full bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333] shadow-inner active:scale-95 transition-transform cursor-pointer select-none"
+                >
+                  {tapRippleKey > 0 && (
+                    <span
+                      key={tapRippleKey}
+                      aria-hidden="true"
+                      className="ht-ripple-out pointer-events-none absolute inset-0 rounded-full border-2 border-[#2563EB] dark:border-[#FFA500]"
+                    />
+                  )}
+                  <svg className="absolute inset-0 h-full w-full -rotate-90" viewBox="0 0 176 176">
+                    <circle
+                      cx="88"
+                      cy="88"
+                      r={circleRadius}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="8"
+                      className="text-[#DBEAFE] dark:text-[#262626]"
+                    />
+                    <circle
+                      cx="88"
+                      cy="88"
+                      r={circleRadius}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="8"
+                      strokeLinecap="round"
+                      strokeDasharray={circumference}
+                      strokeDashoffset={strokeDashoffset}
+                      className="text-[#2563EB] dark:text-[#FFA500] transition-all duration-200"
+                    />
+                  </svg>
+                  <div className="relative z-10 text-center">
+                    <p className="font-display text-4xl font-bold tabular-nums text-[#0F172A] dark:text-[#FFFFFF]">
+                      {count}
+                    </p>
+                    <p className="text-xs font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
+                      / {target}
+                    </p>
+                    <p className="mt-1 text-[11px] font-bold text-[#2563EB] dark:text-[#FFA500]">
+                      {t.adhkar.tapToCount}
+                    </p>
+                  </div>
+                </button>
+
+                {count > 0 && count % target === 0 && (
+                  <p className="ht-pop text-xs font-bold text-[#16A34A] dark:text-[#4ADE80]">
+                    {lang === 'ha'
+                      ? 'Ma sha Allah! An cika zagaye!'
+                      : lang === 'ar'
+                        ? 'ما شاء الله! اكتملت الدورة'
+                        : 'Ma sha Allah! Round complete'}
                   </p>
-                  <p className="text-xs font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
-                    / {target}
-                  </p>
-                  <p className="mt-1 text-[11px] font-bold text-[#2563EB] dark:text-[#FFA500]">
-                    {t.adhkar.tapToCount}
-                  </p>
-                </div>
-              </button>
+                )}
+              </div>
 
               <div className="w-full flex items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#333333]">
                 <span className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
@@ -593,7 +1173,7 @@ export function AdhkarPage() {
                       key={preset.id}
                       type="button"
                       onClick={() => handleSelectPreset(preset)}
-                      className={`w-full rounded-xl border p-3.5 text-start transition-colors cursor-pointer ${
+                      className={`ht-card-interactive w-full rounded-xl border p-3.5 text-start cursor-pointer ${
                         active
                           ? 'border-[#2563EB] bg-[#EFF6FF] dark:border-[#FFA500] dark:bg-[#FFA500]/10'
                           : 'border-[#E2E8F0] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
@@ -620,6 +1200,67 @@ export function AdhkarPage() {
               </div>
             </div>
           </section>
+
+          {/* 7-Day Dhikr Activity Strip */}
+          {(() => {
+            const days = Array.from({ length: 7 }, (_, i) => {
+              const key = getDateOffsetKey(6 - i);
+              const dt = new Date(key);
+              const label = dt.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2);
+              const val = tasbihHistory[key] || 0;
+              return { key, label, val };
+            });
+            const maxVal = Math.max(33, ...days.map((d) => d.val));
+
+            return (
+              <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                    {lang === 'ha'
+                      ? 'Zikirin Kwanaki 7'
+                      : lang === 'ar'
+                        ? 'نشاط الذكر (٧ أيام)'
+                        : '7-Day Dhikr Activity'}
+                  </h2>
+                  <span className="text-xs font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
+                    {days.reduce((sum, d) => sum + d.val, 0)} total
+                  </span>
+                </div>
+                <div className="grid grid-cols-7 gap-2 items-end h-24 pt-2">
+                  {days.map((d) => {
+                    const pct = d.val > 0 ? Math.max(12, Math.round((d.val / maxVal) * 100)) : 6;
+                    const isToday = d.key === todayKey;
+                    return (
+                      <div key={d.key} className="flex flex-col items-center gap-1 h-full justify-end">
+                        <span className="text-[10px] font-mono tabular-nums text-[#64748B] dark:text-[#BDBDBD]">
+                          {d.val > 0 ? d.val : ''}
+                        </span>
+                        <div className="w-full max-w-[28px] flex-1 flex items-end rounded-lg bg-[#EFF6FF] dark:bg-[#0B0B0B] overflow-hidden p-0.5">
+                          <div
+                            className={`w-full rounded-md transition-all duration-300 ${
+                              isToday
+                                ? 'bg-[#2563EB] dark:bg-[#FFA500]'
+                                : 'bg-[#93C5FD] dark:bg-[#FFA500]/50'
+                            }`}
+                            style={{ height: `${pct}%` }}
+                          />
+                        </div>
+                        <span
+                          className={`text-[10px] font-semibold ${
+                            isToday
+                              ? 'text-[#2563EB] dark:text-[#FFA500]'
+                              : 'text-[#64748B] dark:text-[#BDBDBD]'
+                          }`}
+                        >
+                          {d.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Morning & Evening Adhkar */}
           <section className="space-y-4">

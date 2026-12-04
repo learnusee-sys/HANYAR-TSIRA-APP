@@ -3,6 +3,7 @@ import type { AudioItem } from '../types/database';
 const OFFLINE_AUDIO_CACHE_NAME = 'hanyar-tsira-offline-audio-v1';
 const OFFLINE_AUDIO_META_KEY = 'ht_offline_audios_v1';
 const AUTO_SAVE_OFFLINE_KEY = 'ht_auto_save_offline_audio';
+const AUDIO_RESUME_KEY = 'ht_audio_resume_v1';
 
 export interface OfflineAudioEntry {
   audio: AudioItem;
@@ -10,26 +11,124 @@ export interface OfflineAudioEntry {
   byteSize: number;
 }
 
-export function normalizeMediaUrl(raw: string | null | undefined): string {
+function extractCleanUrlString(raw: string | null | undefined): string {
   if (!raw) return '';
   const trimmed = raw.trim();
   if (!trimmed) return '';
+  // Handle share-sheet text copied from mobile apps (e.g. "Check out file.mp3 https://www.dropbox.com/...")
+  const match = trimmed.match(/https?:\/\/[^\s<>"']+/i);
+  if (match?.[0]) {
+    return match[0].replace(/[),.;]+$/, '');
+  }
+  return trimmed;
+}
+
+function parseUrlSafe(raw: string | null | undefined): URL | null {
+  const clean = extractCleanUrlString(raw);
+  if (!clean) return null;
   try {
-    const parsed = new URL(trimmed, window.location.origin);
-    if (
-      parsed.hostname === 'dropbox.com' ||
-      parsed.hostname.endsWith('.dropbox.com')
-    ) {
-      parsed.searchParams.delete('dl');
-      parsed.searchParams.set('raw', '1');
-    }
-    return parsed.href;
+    return new URL(clean);
   } catch {
-    try {
-      return encodeURI(trimmed);
-    } catch {
-      return trimmed;
+    if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) && !clean.startsWith('/')) {
+      try {
+        return new URL(`https://${clean}`);
+      } catch {
+        return null;
+      }
     }
+    try {
+      return new URL(clean, window.location.origin);
+    } catch {
+      return null;
+    }
+  }
+}
+
+export function detectUnplayableShareLink(raw: string | null | undefined): string | null {
+  const parsed = parseUrlSafe(raw);
+  if (!parsed) return null;
+  const host = parsed.hostname.toLowerCase();
+  const path = parsed.pathname.toLowerCase();
+
+  if (host === 'dropbox.com' || host.endsWith('.dropbox.com')) {
+    if (path.startsWith('/scl/fo/') || path.startsWith('/sh/')) {
+      return 'This is a Dropbox folder link. Open the folder, select the individual audio/video file, and paste that file link.';
+    }
+    if (path === '/home' || path.startsWith('/home/')) {
+      return 'Please use Dropbox Share -> Copy Link on the file instead of copying the browser address bar.';
+    }
+  }
+  return null;
+}
+
+export function getMediaUrlCandidates(raw: string | null | undefined): string[] {
+  const clean = extractCleanUrlString(raw);
+  if (!clean) return [];
+  const parsed = parseUrlSafe(clean);
+  if (!parsed) return [clean];
+
+  const host = parsed.hostname.toLowerCase();
+  const candidates: string[] = [];
+  const add = (u: string) => {
+    if (u && !candidates.includes(u)) candidates.push(u);
+  };
+
+  if (
+    host === 'dropbox.com' ||
+    host.endsWith('.dropbox.com') ||
+    host.endsWith('dropboxusercontent.com')
+  ) {
+    // 1. Direct Dropbox CDN host (skips www.dropbox.com HTML interstitials and 302 hops)
+    const cdnUrl = new URL(parsed.href);
+    cdnUrl.hostname = 'dl.dropboxusercontent.com';
+    cdnUrl.searchParams.delete('dl');
+    cdnUrl.searchParams.delete('raw');
+    add(cdnUrl.href);
+
+    // 2. Direct CDN with raw=1
+    const cdnRaw = new URL(cdnUrl.href);
+    cdnRaw.searchParams.set('raw', '1');
+    add(cdnRaw.href);
+
+    // 3. www.dropbox.com with raw=1 (preserves rlkey and st tokens)
+    const wwwRaw = new URL(parsed.href);
+    wwwRaw.hostname = 'www.dropbox.com';
+    wwwRaw.searchParams.delete('dl');
+    wwwRaw.searchParams.set('raw', '1');
+    add(wwwRaw.href);
+
+    // 4. www.dropbox.com with dl=1 (forces direct binary stream when raw=1 serves preview HTML)
+    const wwwDl = new URL(parsed.href);
+    wwwDl.hostname = 'www.dropbox.com';
+    wwwDl.searchParams.delete('raw');
+    wwwDl.searchParams.set('dl', '1');
+    add(wwwDl.href);
+
+    return candidates;
+  }
+
+  if (host === 'drive.google.com') {
+    const fileMatch = parsed.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/);
+    const id = fileMatch?.[1] || parsed.searchParams.get('id');
+    if (id) {
+      add(`https://drive.google.com/uc?export=download&id=${id}`);
+      add(`https://drive.google.com/uc?export=open&id=${id}`);
+    }
+  }
+
+  add(parsed.href);
+  return candidates;
+}
+
+export function normalizeMediaUrl(raw: string | null | undefined): string {
+  const candidates = getMediaUrlCandidates(raw);
+  if (candidates.length > 0) return candidates[0];
+  const clean = extractCleanUrlString(raw);
+  if (!clean) return '';
+  try {
+    return encodeURI(clean);
+  } catch {
+    return clean;
   }
 }
 
@@ -46,6 +145,66 @@ export function setAutoOfflineEnabled(enabled: boolean): void {
     localStorage.setItem(AUTO_SAVE_OFFLINE_KEY, enabled ? '1' : '0');
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+interface AudioResumeMap {
+  [audioId: string]: { pos: number; ts: number };
+}
+
+function readResumeMap(): AudioResumeMap {
+  try {
+    const raw = localStorage.getItem(AUDIO_RESUME_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as AudioResumeMap;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getAudioPlaybackPosition(audioId: string): number {
+  const entry = readResumeMap()[audioId];
+  if (!entry || typeof entry.pos !== 'number' || !Number.isFinite(entry.pos)) return 0;
+  return entry.pos >= 4 ? entry.pos : 0;
+}
+
+export function saveAudioPlaybackPosition(
+  audioId: string,
+  seconds: number,
+  durationSeconds: number
+): void {
+  if (!audioId || !Number.isFinite(seconds)) return;
+  try {
+    const map = readResumeMap();
+    const nearEnd = durationSeconds > 15 && seconds >= durationSeconds - 8;
+    if (seconds < 4 || nearEnd) {
+      delete map[audioId];
+    } else {
+      map[audioId] = { pos: Math.floor(seconds), ts: Date.now() };
+      const keys = Object.keys(map);
+      if (keys.length > 80) {
+        keys
+          .sort((a, b) => (map[a]?.ts || 0) - (map[b]?.ts || 0))
+          .slice(0, keys.length - 80)
+          .forEach((k) => delete map[k]);
+      }
+    }
+    localStorage.setItem(AUDIO_RESUME_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearAudioPlaybackPosition(audioId: string): void {
+  try {
+    const map = readResumeMap();
+    if (audioId in map) {
+      delete map[audioId];
+      localStorage.setItem(AUDIO_RESUME_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage error
   }
 }
 
@@ -96,14 +255,21 @@ export async function cacheAudioOffline(
     return { ok: false, reason: 'Offline storage is not supported on this browser.' };
   }
 
-  const normalizedUrl = normalizeMediaUrl(audio.audio_url);
+  const invalidReason = detectUnplayableShareLink(audio.audio_url);
+  if (invalidReason) {
+    return { ok: false, reason: invalidReason };
+  }
+
+  const candidates = getMediaUrlCandidates(audio.audio_url);
+  const normalizedUrl = candidates[0] || normalizeMediaUrl(audio.audio_url);
   if (!normalizedUrl) {
     return { ok: false, reason: 'Invalid audio URL.' };
   }
 
   try {
     const cache = await caches.open(OFFLINE_AUDIO_CACHE_NAME);
-    const existing = await cache.match(normalizedUrl);
+    const existing =
+      (await cache.match(normalizedUrl)) || (await cache.match(audio.audio_url));
     if (existing) {
       const existingBlob = await existing.clone().blob();
       const entry: OfflineAudioEntry = {
@@ -117,33 +283,44 @@ export async function cacheAudioOffline(
       return { ok: true, entry };
     }
 
-    const response = await fetch(normalizedUrl, {
-      mode: 'cors',
-      credentials: 'omit',
-      cache: 'default',
-    });
+    let lastStatus = 0;
+    for (const candidate of candidates) {
+      try {
+        const response = await fetch(candidate, {
+          mode: 'cors',
+          credentials: 'omit',
+          cache: 'default',
+        });
+        lastStatus = response.status;
+        if (!response.ok) continue;
 
-    if (!response.ok) {
-      return { ok: false, reason: `Download failed (${response.status}).` };
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (contentType.includes('text/html')) continue;
+
+        const blob = await response.clone().blob();
+        if (!blob.size) continue;
+
+        await cache.put(normalizedUrl, response);
+
+        const entry: OfflineAudioEntry = {
+          audio,
+          savedAt: new Date().toISOString(),
+          byteSize: blob.size || audio.file_size_bytes || 0,
+        };
+        const map = readOfflineMetaMap();
+        map[audio.id] = entry;
+        writeOfflineMetaMap(map);
+
+        return { ok: true, entry };
+      } catch {
+        // Try next candidate
+      }
     }
 
-    const blob = await response.clone().blob();
-    if (!blob.size) {
-      return { ok: false, reason: 'Audio file is empty.' };
-    }
-
-    await cache.put(normalizedUrl, response);
-
-    const entry: OfflineAudioEntry = {
-      audio,
-      savedAt: new Date().toISOString(),
-      byteSize: blob.size || audio.file_size_bytes || 0,
+    return {
+      ok: false,
+      reason: lastStatus ? `Download failed (${lastStatus}).` : 'Could not cache audio offline.',
     };
-    const map = readOfflineMetaMap();
-    map[audio.id] = entry;
-    writeOfflineMetaMap(map);
-
-    return { ok: true, entry };
   } catch (err) {
     return {
       ok: false,
@@ -157,12 +334,17 @@ export async function cacheAudioOffline(
 
 export async function getOfflineAudioObjectUrl(audioUrl: string): Promise<string | null> {
   if (typeof window === 'undefined' || !('caches' in window)) return null;
-  const normalizedUrl = normalizeMediaUrl(audioUrl);
-  if (!normalizedUrl) return null;
+  const candidates = getMediaUrlCandidates(audioUrl);
+  if (candidates.length === 0 && !audioUrl) return null;
 
   try {
     const cache = await caches.open(OFFLINE_AUDIO_CACHE_NAME);
-    const match = (await cache.match(normalizedUrl)) || (await cache.match(audioUrl));
+    let match: Response | undefined;
+    for (const url of [...candidates, audioUrl]) {
+      if (!url) continue;
+      match = await cache.match(url);
+      if (match) break;
+    }
     if (!match) return null;
     const blob = await match.blob();
     if (!blob || blob.size === 0) return null;
@@ -178,9 +360,13 @@ export async function removeOfflineAudio(audioId: string): Promise<void> {
   if (entry && typeof window !== 'undefined' && 'caches' in window) {
     try {
       const cache = await caches.open(OFFLINE_AUDIO_CACHE_NAME);
-      const normalizedUrl = normalizeMediaUrl(entry.audio.audio_url);
-      if (normalizedUrl) await cache.delete(normalizedUrl);
-      if (entry.audio.audio_url) await cache.delete(entry.audio.audio_url);
+      const urls = new Set([
+        ...getMediaUrlCandidates(entry.audio.audio_url),
+        entry.audio.audio_url,
+      ]);
+      for (const u of urls) {
+        if (u) await cache.delete(u);
+      }
     } catch {
       // Ignore cache delete failure
     }

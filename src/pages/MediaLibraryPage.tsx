@@ -18,10 +18,9 @@ import {
   Search,
   Send,
   Share2,
-  Volume2,
 } from 'lucide-react';
 import { AutoGrowTextarea } from '../components/AutoGrowTextarea';
-import { AddToPlaylistModal, CustomVideoPlayer } from '../components/MediaPlayers';
+import { AddToPlaylistModal, AudioEqualizer, CustomVideoPlayer } from '../components/MediaPlayers';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
@@ -30,6 +29,9 @@ import { formatCompactCount, formatDuration, supabase } from '../lib/supabase';
 import type { AudioItem, Category, Playlist, VideoItem } from '../types/database';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
+const CATEGORIES_CACHE_KEY = 'ht_categories_cache_v1';
+const AUDIOS_BOOKS_CACHE_KEY = 'ht_audios_books_cache_v1';
+const VIDEOS_CACHE_KEY = 'ht_videos_cache_v1';
 
 interface MediaCommentRow {
   id: string;
@@ -42,6 +44,15 @@ interface MediaCommentRow {
 interface AudioBookGroup {
   book: Playlist;
   audios: AudioItem[];
+}
+
+function readJsonCache<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export function MediaLibraryPage({
@@ -66,19 +77,28 @@ export function MediaLibraryPage({
     removeAudioFromOffline,
   } = usePlayer();
 
+  const cachedAudioBooks = useMemo(
+    () => readJsonCache<{ books: AudioBookGroup[]; audios: AudioItem[] }>(AUDIOS_BOOKS_CACHE_KEY, { books: [], audios: [] }),
+    []
+  );
+  const cachedVideos = useMemo(() => readJsonCache<VideoItem[]>(VIDEOS_CACHE_KEY, []), []);
+  const cachedCategories = useMemo(() => readJsonCache<Category[]>(CATEGORIES_CACHE_KEY, []), []);
+
   const [tab, setTab] = useState<'all' | 'featured' | 'playlists' | 'recent' | 'favorites'>('all');
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('all');
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [audios, setAudios] = useState<AudioItem[]>([]);
-  const [books, setBooks] = useState<AudioBookGroup[]>([]);
+  const [categories, setCategories] = useState<Category[]>(cachedCategories);
+  const [audios, setAudios] = useState<AudioItem[]>(cachedAudioBooks.audios);
+  const [books, setBooks] = useState<AudioBookGroup[]>(cachedAudioBooks.books);
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
-  const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [videos, setVideos] = useState<VideoItem[]>(cachedVideos);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [selectedPlaylist, setSelectedPlaylist] = useState<Playlist | null>(null);
   const [playlistAudios, setPlaylistAudios] = useState<AudioItem[]>([]);
   const [playlistVideos, setPlaylistVideos] = useState<VideoItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    mode === 'audios' ? cachedAudioBooks.books.length === 0 && cachedAudioBooks.audios.length === 0 : cachedVideos.length === 0
+  );
   const [playlistTarget, setPlaylistTarget] = useState<{ type: 'audio' | 'video'; id: string } | null>(
     null
   );
@@ -101,7 +121,13 @@ export function MediaLibraryPage({
       .eq('is_active', true)
       .order('sort_order', { ascending: true })
       .then(({ data }) => {
-        setCategories((data as Category[]) || []);
+        const list = (data as Category[]) || [];
+        setCategories(list);
+        try {
+          localStorage.setItem(CATEGORIES_CACHE_KEY, JSON.stringify(list));
+        } catch {
+          // Ignore storage quota errors
+        }
       });
   }, []);
 
@@ -112,8 +138,16 @@ export function MediaLibraryPage({
   useEffect(() => {
     if (selectedVideoId) return;
     let active = true;
+    const isDefaultAudioAll = mode === 'audios' && tab === 'all' && categoryId === 'all' && !search.trim();
+    const isDefaultVideoAll = mode === 'videos' && tab === 'all' && categoryId === 'all' && !search.trim();
     async function load() {
-      setLoading(true);
+      const hasWarmAudios = isDefaultAudioAll && (cachedAudioBooks.books.length > 0 || cachedAudioBooks.audios.length > 0);
+      const hasWarmVideos = isDefaultVideoAll && cachedVideos.length > 0;
+      if (!hasWarmAudios && !hasWarmVideos) {
+        setLoading(true);
+      } else {
+        setLoading(false);
+      }
       setSelectedPlaylist(null);
 
       if (tab === 'playlists') {
@@ -240,6 +274,13 @@ export function MediaLibraryPage({
           setBooks(grouped);
           setAudios(rawAudios);
           setLoading(false);
+          if (isDefaultAudioAll) {
+            try {
+              localStorage.setItem(AUDIOS_BOOKS_CACHE_KEY, JSON.stringify({ books: grouped, audios: rawAudios }));
+            } catch {
+              // Ignore storage quota errors
+            }
+          }
         }
       } else {
         if (tab === 'recent' && user) {
@@ -284,8 +325,16 @@ export function MediaLibraryPage({
         if (search.trim()) q = q.ilike('title', `%${search.trim()}%`);
         const { data } = await q.order('published_at', { ascending: false }).limit(60);
         if (active) {
-          setVideos((data as VideoItem[]) || []);
+          const nextVideos = (data as VideoItem[]) || [];
+          setVideos(nextVideos);
           setLoading(false);
+          if (isDefaultVideoAll) {
+            try {
+              localStorage.setItem(VIDEOS_CACHE_KEY, JSON.stringify(nextVideos));
+            } catch {
+              // Ignore storage quota errors
+            }
+          }
         }
       }
     }
@@ -293,7 +342,7 @@ export function MediaLibraryPage({
     return () => {
       active = false;
     };
-  }, [mode, tab, search, categoryId, user, selectedVideoId]);
+  }, [mode, tab, search, categoryId, user, selectedVideoId, cachedAudioBooks, cachedVideos]);
 
   useEffect(() => {
     if (!selectedVideoId) {
@@ -543,7 +592,11 @@ export function MediaLibraryPage({
     return (
       <div
         key={audio.id}
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm"
+        className={`ht-card-interactive flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm ${
+          active
+            ? 'border-[#2563EB] dark:border-[#FFA500]'
+            : 'border-[#DBEAFE] dark:border-[#333333]'
+        }`}
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">
           {typeof trackNumber === 'number' && (
@@ -555,20 +608,20 @@ export function MediaLibraryPage({
             type="button"
             onClick={() => playAudio(audio, listQueue)}
             aria-label={t.media.play}
-            className="relative h-11 w-11 shrink-0 rounded-full overflow-hidden border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] cursor-pointer"
+            className="relative h-11 w-11 shrink-0 rounded-full overflow-hidden border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] active:scale-95 transition-transform cursor-pointer"
           >
             <img src={thumb} alt={audio.scholar?.full_name || audio.title} className="h-full w-full object-cover opacity-85" />
             <span className="absolute inset-0 flex items-center justify-center bg-[#0F172A]/45 dark:bg-black/45 text-[#FFFFFF] dark:text-[#FFA500]">
-              {active ? <Volume2 className="h-5 w-5" /> : <Play className="h-5 w-5 fill-current ms-0.5" />}
+              {active ? <AudioEqualizer active bars={3} /> : <Play className="h-5 w-5 fill-current ms-0.5" />}
             </span>
           </button>
           <div className="min-w-0 flex-1">
             <button
               type="button"
               onClick={() => playAudio(audio, listQueue)}
-              className="block w-full truncate text-start text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+              className="flex items-center gap-2 w-full text-start text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
             >
-              {audio.title}
+              <span className="truncate">{audio.title}</span>
             </button>
             <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
               {audio.scholar?.full_name || t.brandName} ·{' '}
@@ -987,7 +1040,7 @@ export function MediaLibraryPage({
                 key={pl.id}
                 type="button"
                 onClick={() => void openPlaylist(pl)}
-                className="flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
+                className="ht-card-interactive flex items-center gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
               >
                 <ListMusic className="h-6 w-6 text-[#2563EB] dark:text-[#FFA500] shrink-0" />
                 <div className="min-w-0">
@@ -1109,7 +1162,7 @@ export function MediaLibraryPage({
                         void triggerHaptic('light');
                         setSelectedBookId(book.id);
                       }}
-                      className="group flex items-center gap-3.5 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer shadow-sm min-w-0"
+                      className="ht-card-interactive group flex items-center gap-3.5 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm min-w-0"
                     >
                       <div className="relative h-16 w-16 shrink-0 rounded-xl overflow-hidden border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B]">
                         <img
@@ -1168,7 +1221,7 @@ export function MediaLibraryPage({
               key={vid.id}
               type="button"
               onClick={() => onSelectVideo(vid.id)}
-              className="group overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
+              className="ht-card-interactive group overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
             >
               <div className="relative aspect-video bg-[#0F172A] dark:bg-[#0B0B0B] overflow-hidden">
                 <img

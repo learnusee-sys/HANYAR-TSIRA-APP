@@ -407,12 +407,22 @@ export function ReelsPage({
 }) {
   const { user, isAdmin, t, requireAuth } = useAuth();
   const [feedTab, setFeedTab] = useState<'for_you' | 'following' | 'drafts'>('for_you');
-  const [reels, setReels] = useState<ReelItem[]>([]);
+  const initialCachedReels = (() => {
+    try {
+      const raw = localStorage.getItem('ht_reels_for_you_cache_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? (parsed as ReelItem[]) : [];
+    } catch {
+      return [];
+    }
+  })();
+  const [reels, setReels] = useState<ReelItem[]>(initialCachedReels);
   const [drafts, setDrafts] = useState<ReelDraftRow[]>([]);
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
   const [followedAuthorIds, setFollowedAuthorIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialCachedReels.length === 0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [altEmbedReelIds, setAltEmbedReelIds] = useState<Set<string>>(new Set());
   const [loadedIframeIds, setLoadedIframeIds] = useState<Set<string>>(new Set());
@@ -443,7 +453,7 @@ export function ReelsPage({
   const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
   const reelCardRefs = useRef<Map<string, HTMLElement>>(new Map());
   const viewedIdsRef = useRef<Set<string>>(new Set());
-  const [activeReelId, setActiveReelId] = useState<string | null>(null);
+  const [activeReelId, setActiveReelId] = useState<string | null>(initialCachedReels[0]?.id ?? null);
   const [isPausedByUser, setIsPausedByUser] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [activeProgress, setActiveProgress] = useState(0);
@@ -509,8 +519,28 @@ export function ReelsPage({
   }, []);
 
   const loadFeed = useCallback(async () => {
-    setLoading(true);
-    pauseAllVideos();
+    let warmForYou = false;
+    if (feedTab === 'for_you') {
+      try {
+        const raw = localStorage.getItem('ht_reels_for_you_cache_v1');
+        if (raw) {
+          const cached = JSON.parse(raw) as unknown;
+          if (Array.isArray(cached) && cached.length > 0) {
+            warmForYou = true;
+            const list = cached as ReelItem[];
+            setReels(list);
+            setActiveReelId((prev) => (prev && list.some((r) => r.id === prev) ? prev : list[0]?.id ?? null));
+            setLoading(false);
+          }
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+    }
+    if (!warmForYou) {
+      setLoading(true);
+      pauseAllVideos();
+    }
     if (feedTab === 'drafts') {
       if (!user) {
         setDrafts([]);
@@ -560,6 +590,14 @@ export function ReelsPage({
     setActiveReelId((prev) => (prev && list.some((r) => r.id === prev) ? prev : list[0]?.id ?? null));
     setIsPausedByUser(false);
     setActiveProgress(0);
+
+    if (feedTab === 'for_you') {
+      try {
+        localStorage.setItem('ht_reels_for_you_cache_v1', JSON.stringify(list));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
 
     if (user && list.length > 0) {
       const ids = list.map((r) => r.id);

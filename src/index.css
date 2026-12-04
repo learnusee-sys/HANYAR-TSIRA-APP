@@ -108,12 +108,145 @@
   }
 }
 
+@keyframes htPageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes htSheetUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes htDrawerIn {
+  from {
+    opacity: 0.4;
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes htDrawerInRtl {
+  from {
+    opacity: 0.4;
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes htModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes htFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes htRippleOut {
+  from {
+    opacity: 0.65;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.26);
+  }
+}
+
+@keyframes htPop {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 .ht-spin-slow {
   animation: htSpinSlow 24s linear infinite;
 }
 
 .ht-pulse-aura {
   animation: htPulseAura 2.8s ease-in-out infinite;
+}
+
+.ht-page-enter {
+  animation: htPageEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ht-sheet-up {
+  animation: htSheetUp 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ht-drawer-in {
+  animation: htDrawerIn 230ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[dir="rtl"] .ht-drawer-in {
+  animation: htDrawerInRtl 230ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ht-modal-in {
+  animation: htModalIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ht-fade-in {
+  animation: htFadeIn 180ms ease-out both;
+}
+
+.ht-ripple-out {
+  animation: htRippleOut 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ht-pop {
+  animation: htPop 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ht-card-interactive {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease;
+}
+
+@media (hover: hover) {
+  .ht-card-interactive:hover {
+    transform: translate3d(0, -2px, 0);
+  }
+}
+
+.ht-card-interactive:active {
+  transform: scale(0.985);
 }
 
 .ht-eq-bar-1 {
@@ -139,12 +272,21 @@
 @media (prefers-reduced-motion: reduce) {
   .ht-spin-slow,
   .ht-pulse-aura,
+  .ht-page-enter,
+  .ht-sheet-up,
+  .ht-drawer-in,
+  .ht-modal-in,
+  .ht-fade-in,
+  .ht-ripple-out,
+  .ht-pop,
   .ht-eq-bar-1,
   .ht-eq-bar-2,
   .ht-eq-bar-3,
   .ht-eq-bar-4 {
     animation: none !important;
   }
+
+  .ht-card-interactive {
+    transition: none !important;
+  }
 }
-
-

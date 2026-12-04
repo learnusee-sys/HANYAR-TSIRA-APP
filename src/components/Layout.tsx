@@ -413,7 +413,9 @@ export function Layout({
           route === 'reels' ? 'px-0 pt-2 pb-1 sm:px-6 sm:py-4' : 'px-3.5 sm:px-6 py-4 sm:py-6'
         }`}
       >
-        {children}
+        <div key={route} className="ht-page-enter">
+          {children}
+        </div>
       </main>
 
       {/* Footer */}
@@ -584,10 +586,10 @@ export function Layout({
         <div className="fixed inset-0 z-50 flex">
           <div
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs ht-fade-in"
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#FFFFFF] dark:bg-[#0B0B0B] border-e border-[#DBEAFE] dark:border-[#333333] p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-y-auto">
+          <aside className="ht-drawer-in relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#FFFFFF] dark:bg-[#0B0B0B] border-e border-[#DBEAFE] dark:border-[#333333] p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-[#DBEAFE] dark:border-[#333333]">
               <div className="flex items-center gap-2.5">
                 <img src={LOGO_SRC} alt={t.brandName} className="h-9 w-auto object-contain" />
@@ -678,8 +680,8 @@ export function Layout({
 
       {/* Google Sign-In Modal */}
       {showAuthModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-8 text-center space-y-5 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 ht-fade-in">
+          <div className="ht-modal-in w-full max-w-md rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-8 text-center space-y-5 shadow-2xl">
             <img src={LOGO_SRC} alt={t.brandName} className="h-20 w-auto object-contain mx-auto" />
             <div className="space-y-2">
               <h2 className="font-display text-xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">

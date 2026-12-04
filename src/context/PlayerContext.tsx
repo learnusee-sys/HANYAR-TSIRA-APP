@@ -1,11 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   cacheAudioOffline,
+  clearAudioPlaybackPosition,
+  detectUnplayableShareLink,
+  getAudioPlaybackPosition,
+  getMediaUrlCandidates,
   getOfflineAudioObjectUrl,
   getSavedOfflineAudioIds,
   isAutoOfflineEnabled,
-  normalizeMediaUrl,
   removeOfflineAudio,
+  saveAudioPlaybackPosition,
   setAutoOfflineEnabled,
 } from '../lib/offlineAudio';
 import { supabase } from '../lib/supabase';
@@ -48,6 +52,8 @@ interface PlayerContextValue {
   saveAudioForOffline: (audio: AudioItem) => Promise<boolean>;
   removeAudioFromOffline: (audioId: string) => Promise<void>;
   refreshOfflineState: () => void;
+  resumedFromSec: number | null;
+  restartFromBeginning: () => void;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -76,11 +82,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [autoSaveOffline, setAutoSaveOfflineState] = useState<boolean>(() => isAutoOfflineEnabled());
   const [offlineSavedIds, setOfflineSavedIds] = useState<Set<string>>(() => getSavedOfflineAudioIds());
   const [savingOfflineId, setSavingOfflineId] = useState<string | null>(null);
+  const [resumedFromSec, setResumedFromSec] = useState<number | null>(null);
 
   currentAudioRef.current = currentAudio;
   speedRef.current = speed;
 
   const playNextRef = useRef<() => void>(() => {});
+  const lastSavedResumeRef = useRef<number>(0);
 
   const revokeActiveBlobUrl = useCallback(() => {
     if (activeObjectUrlRef.current) {
@@ -154,8 +162,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       const el = audioRef.current;
       if (!el) return;
 
-      const remoteUrl = normalizeMediaUrl(audio.audio_url);
-      if (!remoteUrl) {
+      const unplayableMsg = detectUnplayableShareLink(audio.audio_url);
+      if (unplayableMsg) {
+        setPlaybackError(unplayableMsg);
+        setIsBuffering(false);
+        setIsPlaying(false);
+        return;
+      }
+
+      const candidates = getMediaUrlCandidates(audio.audio_url);
+      if (candidates.length === 0) {
         setPlaybackError('Audio file link is missing or invalid.');
         setIsBuffering(false);
         setIsPlaying(false);
@@ -164,6 +180,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
       setIsBuffering(true);
       setPlaybackError(null);
+      setResumedFromSec(null);
 
       // Try local offline cache first so offline & repeat plays start instantaneously
       const cachedBlobUrl = await getOfflineAudioObjectUrl(audio.audio_url);
@@ -177,57 +194,91 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         activeObjectUrlRef.current = cachedBlobUrl;
       }
 
-      const sourceToPlay = cachedBlobUrl || remoteUrl;
-      try {
-        el.pause();
-        el.src = sourceToPlay;
-        el.playbackRate = speedRef.current;
-        el.load();
-
-        const playPromise = el.play();
-        if (playPromise) {
-          await playPromise;
+      const savedResume = getAudioPlaybackPosition(audio.id);
+      const applySavedResume = () => {
+        if (savedResume < 4) return;
+        const maxDur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : audio.duration_seconds || 0;
+        if (maxDur > 0 && savedResume >= maxDur - 5) return;
+        try {
+          el.currentTime = savedResume;
+          setCurrentTime(savedResume);
+          setResumedFromSec(savedResume);
+        } catch {
+          // Ignore seek errors before metadata is ready
         }
-        if (playRequestIdRef.current !== reqId) return;
+      };
 
-        setIsBuffering(false);
-        setIsPlaying(true);
+      const tryPlaySource = async (srcUrl: string): Promise<'ok' | 'aborted' | 'not_allowed' | 'failed'> => {
+        try {
+          el.pause();
+          el.src = srcUrl;
+          el.playbackRate = speedRef.current;
+          el.load();
 
-        // Background auto-save to device when setting is enabled
-        if (autoSaveOffline && !cachedBlobUrl && navigator.onLine) {
-          void saveAudioForOffline(audio);
-        }
-      } catch (err) {
-        if (playRequestIdRef.current !== reqId) return;
-        const name = err instanceof Error ? err.name : '';
-        if (name === 'AbortError') return;
-
-        // If cached blob failed for any reason, fall back cleanly to remote stream
-        if (cachedBlobUrl && navigator.onLine) {
-          revokeActiveBlobUrl();
-          try {
-            el.src = remoteUrl;
-            el.playbackRate = speedRef.current;
-            el.load();
-            await el.play();
-            setIsBuffering(false);
-            setIsPlaying(true);
-            return;
-          } catch {
-            // Continue to error display below
+          const playPromise = el.play();
+          if (playPromise) {
+            await playPromise;
           }
+          if (playRequestIdRef.current !== reqId) return 'aborted';
+          applySavedResume();
+          return 'ok';
+        } catch (err) {
+          if (playRequestIdRef.current !== reqId) return 'aborted';
+          const name = err instanceof Error ? err.name : '';
+          if (name === 'AbortError') return 'aborted';
+          if (name === 'NotAllowedError') return 'not_allowed';
+          return 'failed';
         }
+      };
 
+      // 1. Try cached blob URL if available
+      if (cachedBlobUrl) {
+        const res = await tryPlaySource(cachedBlobUrl);
+        if (res === 'ok') {
+          setIsBuffering(false);
+          setIsPlaying(true);
+          return;
+        }
+        if (res === 'aborted') return;
+        if (res === 'not_allowed') {
+          setIsBuffering(false);
+          setIsPlaying(false);
+          setPlaybackError('Tap Play to start audio playback.');
+          return;
+        }
+        revokeActiveBlobUrl();
+      }
+
+      // 2. Try all normalized remote stream candidates (e.g. Dropbox CDN -> raw=1 -> dl=1)
+      if (!navigator.onLine) {
         setIsBuffering(false);
         setIsPlaying(false);
-        if (name === 'NotAllowedError') {
+        setPlaybackError('You are offline and this audio is not saved on your device yet.');
+        return;
+      }
+
+      for (const candidate of candidates) {
+        const res = await tryPlaySource(candidate);
+        if (res === 'aborted') return;
+        if (res === 'not_allowed') {
+          setIsBuffering(false);
+          setIsPlaying(false);
           setPlaybackError('Tap Play to start audio playback.');
-        } else if (!navigator.onLine) {
-          setPlaybackError('You are offline and this audio is not saved on your device yet.');
-        } else {
-          setPlaybackError('Unable to play this audio right now. Check connection or tap Retry.');
+          return;
+        }
+        if (res === 'ok') {
+          setIsBuffering(false);
+          setIsPlaying(true);
+          if (autoSaveOffline && !cachedBlobUrl && navigator.onLine) {
+            void saveAudioForOffline(audio);
+          }
+          return;
         }
       }
+
+      setIsBuffering(false);
+      setIsPlaying(false);
+      setPlaybackError('Unable to play this audio right now. Check connection or tap Retry.');
     },
     [autoSaveOffline, revokeActiveBlobUrl, saveAudioForOffline]
   );
@@ -245,6 +296,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setCurrentTime(0);
       setDuration(audio.duration_seconds || 0);
       setPlaybackError(null);
+      setResumedFromSec(null);
+      lastSavedResumeRef.current = 0;
 
       const reqId = ++playRequestIdRef.current;
       void loadAndStartAudio(audio, reqId);
@@ -300,7 +353,24 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const clamped = Math.max(0, Math.min(seconds, maxVal));
     el.currentTime = clamped;
     setCurrentTime(clamped);
+    if (currentAudioRef.current) {
+      saveAudioPlaybackPosition(
+        currentAudioRef.current.id,
+        clamped,
+        Number.isFinite(el.duration) && el.duration > 0
+          ? el.duration
+          : currentAudioRef.current.duration_seconds || 0
+      );
+    }
   }, []);
+
+  const restartFromBeginning = useCallback(() => {
+    setResumedFromSec(null);
+    if (currentAudioRef.current) {
+      clearAudioPlaybackPosition(currentAudioRef.current.id);
+    }
+    seekTo(0);
+  }, [seekTo]);
 
   const skipBy = useCallback(
     (deltaSeconds: number) => {
@@ -495,9 +565,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const el = new Audio();
     el.preload = 'auto';
+    el.setAttribute('referrerpolicy', 'no-referrer');
     audioRef.current = el;
 
-    const onTime = () => setCurrentTime(el.currentTime || 0);
+    const onTime = () => {
+      const now = el.currentTime || 0;
+      setCurrentTime(now);
+      const au = currentAudioRef.current;
+      if (au && Math.abs(now - lastSavedResumeRef.current) >= 4) {
+        lastSavedResumeRef.current = now;
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : au.duration_seconds || 0;
+        saveAudioPlaybackPosition(au.id, now, dur);
+      }
+    };
     const onMeta = () => {
       if (Number.isFinite(el.duration) && el.duration > 0) {
         setDuration(el.duration);
@@ -517,8 +597,21 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setIsPlaying(true);
       setPlaybackError(null);
     };
-    const onPause = () => setIsPlaying(false);
-    const onEnded = () => playNextRef.current();
+    const onPause = () => {
+      setIsPlaying(false);
+      const au = currentAudioRef.current;
+      if (au) {
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : au.duration_seconds || 0;
+        saveAudioPlaybackPosition(au.id, el.currentTime || 0, dur);
+      }
+    };
+    const onEnded = () => {
+      if (currentAudioRef.current) {
+        clearAudioPlaybackPosition(currentAudioRef.current.id);
+      }
+      setResumedFromSec(null);
+      playNextRef.current();
+    };
     const onError = () => {
       if (!currentAudioRef.current || !el.src) return;
       setIsBuffering(false);
@@ -590,6 +683,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         saveAudioForOffline,
         removeAudioFromOffline,
         refreshOfflineState,
+        resumedFromSec,
+        restartFromBeginning,
       }}
     >
       {children}

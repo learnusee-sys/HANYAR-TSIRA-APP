@@ -37,7 +37,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { type PlaybackSpeed, usePlayer } from '../context/PlayerContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
-import { normalizeMediaUrl } from '../lib/offlineAudio';
+import { getMediaUrlCandidates, normalizeMediaUrl } from '../lib/offlineAudio';
 import { resolveSocialVideoUrl } from '../lib/socialMedia';
 import { formatDuration, supabase } from '../lib/supabase';
 import type { Playlist } from '../types/database';
@@ -125,8 +125,8 @@ export function AddToPlaylistModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 ht-fade-in">
+      <div className="ht-modal-in w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
             {t.media.addToPlaylist}
@@ -198,7 +198,7 @@ export function AddToPlaylistModal({
   );
 }
 
-function AudioEqualizer({ active, bars = 4 }: { active: boolean; bars?: 3 | 4 | 5 }) {
+export function AudioEqualizer({ active, bars = 4 }: { active: boolean; bars?: 3 | 4 | 5 }) {
   const heights =
     bars === 3 ? ['h-2.5', 'h-3.5', 'h-2'] : bars === 5 ? ['h-3', 'h-5', 'h-4', 'h-6', 'h-3.5'] : ['h-3', 'h-4', 'h-2.5', 'h-4'];
   const anims = ['ht-eq-bar-1', 'ht-eq-bar-2', 'ht-eq-bar-3', 'ht-eq-bar-4', 'ht-eq-bar-2'];
@@ -253,6 +253,8 @@ export function PersistentAudioPlayer({
     savingOfflineId,
     saveAudioForOffline,
     removeAudioFromOffline,
+    resumedFromSec,
+    restartFromBeginning,
   } = usePlayer();
 
   const [isFavorite, setIsFavorite] = useState(false);
@@ -378,7 +380,7 @@ export function PersistentAudioPlayer({
     <>
       {/* Persistent Floating Mini Audio Player */}
       {!isFullPlayerOpen && (
-        <div className="fixed bottom-[calc(3.95rem+env(safe-area-inset-bottom))] lg:bottom-4 left-2.5 right-2.5 sm:left-3 sm:right-3 lg:left-auto lg:right-6 lg:w-[430px] z-30 rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#171717]/95 backdrop-blur-md text-[#0F172A] dark:text-[#FFFFFF] shadow-xl overflow-hidden">
+        <div className="ht-sheet-up fixed bottom-[calc(3.95rem+env(safe-area-inset-bottom))] lg:bottom-4 left-2.5 right-2.5 sm:left-3 sm:right-3 lg:left-auto lg:right-6 lg:w-[430px] z-30 rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#171717]/95 backdrop-blur-md text-[#0F172A] dark:text-[#FFFFFF] shadow-xl overflow-hidden">
           <div className="h-1 w-full bg-[#DBEAFE] dark:bg-[#2A2A2A] overflow-hidden">
             <div
               className="h-full bg-[#2563EB] dark:bg-[#FFA500] transition-[width] duration-200"
@@ -486,7 +488,7 @@ export function PersistentAudioPlayer({
 
       {/* Full-Screen Animated Audio Player */}
       {isFullPlayerOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-[#FFFFFF] dark:from-[#15120B] dark:via-[#0B0B0B] dark:to-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+        <div className="ht-sheet-up fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-[#FFFFFF] dark:from-[#15120B] dark:via-[#0B0B0B] dark:to-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
           <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-4 sm:px-6 py-4 sm:py-6 gap-4 sm:gap-5">
             {/* Top Bar */}
             <div className="flex items-center justify-between gap-2">
@@ -700,6 +702,21 @@ export function PersistentAudioPlayer({
             {/* Seek Bar & Playback Controls */}
             <div className="space-y-4">
               <div className="space-y-1.5">
+                {resumedFromSec !== null && resumedFromSec >= 4 && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF]/90 dark:bg-[#171717] px-3 py-1.5 text-[11px]">
+                    <span className="font-medium text-[#1E40AF] dark:text-[#FFA500] tabular-nums">
+                      Resumed from {formatDuration(resumedFromSec)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={restartFromBeginning}
+                      className="font-bold text-[#2563EB] dark:text-[#FFFFFF] hover:underline cursor-pointer"
+                    >
+                      Start 00:00
+                    </button>
+                  </div>
+                )}
+
                 <input
                   type="range"
                   min={0}
@@ -1008,9 +1025,12 @@ export function CustomVideoPlayer({
   const [fillMode, setFillMode] = useState<'contain' | 'cover'>('contain');
   const [orientation, setOrientation] = useState<'landscape' | 'portrait' | 'square'>('landscape');
   const [useAltEmbed, setUseAltEmbed] = useState(false);
+  const [candidateIdx, setCandidateIdx] = useState(0);
 
   const isExpanded = isNativeFullscreen || isTheaterMode;
   const resolvedMedia = resolveSocialVideoUrl(src);
+  const directCandidates =
+    resolvedMedia.kind === 'direct' ? getMediaUrlCandidates(src) : [];
 
   useEffect(() => {
     setPlaying(false);
@@ -1021,6 +1041,7 @@ export function CustomVideoPlayer({
     setOrientation('landscape');
     setFillMode('contain');
     setUseAltEmbed(false);
+    setCandidateIdx(0);
   }, [src]);
 
   useEffect(() => {
@@ -1126,7 +1147,8 @@ export function CustomVideoPlayer({
     );
   }
 
-  const effectiveVideoSrc = resolvedMedia.src;
+  const effectiveVideoSrc =
+    directCandidates[candidateIdx] || resolvedMedia.src;
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -1145,6 +1167,7 @@ export function CustomVideoPlayer({
     const v = videoRef.current;
     if (!v) return;
     setVideoError(null);
+    setCandidateIdx(0);
     setBuffering(true);
     v.load();
     void v.play().catch(() => {
@@ -1262,6 +1285,11 @@ export function CustomVideoPlayer({
           onWaiting={() => setBuffering(true)}
           onCanPlay={() => setBuffering(false)}
           onError={() => {
+            if (candidateIdx + 1 < directCandidates.length) {
+              setCandidateIdx((prev) => prev + 1);
+              setBuffering(true);
+              return;
+            }
             setPlaying(false);
             setBuffering(false);
             setVideoError('Unable to load this video stream.');

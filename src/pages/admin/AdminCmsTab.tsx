@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Clock, ImagePlus, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { detectUnplayableShareLink, normalizeMediaUrl } from '../../lib/offlineAudio';
 import { formatFileSize, supabase, uploadStorageFile } from '../../lib/supabase';
 import type {
   Announcement,
@@ -372,6 +373,13 @@ export function AdminCmsTab({
       showFeedback('Please select audio file(s) or paste an audio URL.', true);
       return;
     }
+    if (auFiles.length === 0 && auUrl.trim()) {
+      const linkProblem = detectUnplayableShareLink(auUrl);
+      if (linkProblem) {
+        showFeedback(linkProblem, true);
+        return;
+      }
+    }
     if (auFiles.length <= 1 && !auTitle.trim() && !auFiles[0]) {
       showFeedback('Please enter an Audio Title.', true);
       return;
@@ -510,13 +518,14 @@ export function AdminCmsTab({
 
         await Promise.all(Array.from({ length: workerCount }, () => uploadWorker()));
       } else {
+        const normalizedAudioUrl = normalizeMediaUrl(auUrl);
         const { data: createdAudio, error: auErr } = await supabase
           .from('audios')
           .insert({
             title: auTitle.trim(),
             scholar_id: auScholarId,
             category_id: auCategoryId || null,
-            audio_url: auUrl.trim(),
+            audio_url: normalizedAudioUrl || auUrl.trim(),
             duration_seconds: Number(auDuration) || 0,
             language: auLang,
             is_featured: true,
@@ -566,9 +575,16 @@ export function AdminCmsTab({
   const handleCreateVideo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!vidTitle.trim() || (!vidUrl.trim() && !vidFile)) return;
+    if (!vidFile && vidUrl.trim()) {
+      const linkProblem = detectUnplayableShareLink(vidUrl);
+      if (linkProblem) {
+        showFeedback(linkProblem, true);
+        return;
+      }
+    }
     setSaving(true);
     setStatusMsg(null);
-    let finalUrl = vidUrl.trim();
+    let finalUrl = vidUrl.trim() ? normalizeMediaUrl(vidUrl) || vidUrl.trim() : '';
     let thumbUrl: string | null = null;
     if (vidFile || vidThumbFile) {
       setUploadProgress(0);

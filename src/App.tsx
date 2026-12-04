@@ -121,6 +121,7 @@ function HanyarTsiraApp() {
   const [searchQuery, setSearchQuery] = useState('');
   const [uploadReelOpen, setUploadReelOpen] = useState(false);
   const [reelsRefreshKey, setReelsRefreshKey] = useState(0);
+  const [adhkarTab, setAdhkarTab] = useState<'tasbih' | 'asma' | 'prayer' | 'quiz'>('tasbih');
   const { isFullPlayerOpen, setIsFullPlayerOpen } = usePlayer();
   const { user, loadingAuth, checkingAdmin } = useAuth();
 
@@ -299,6 +300,10 @@ function HanyarTsiraApp() {
         {route === 'home' && (
           <HomePage
             onNavigate={navigate}
+            onOpenAdhkarTab={(tab) => {
+              setAdhkarTab(tab);
+              navigate('adhkar');
+            }}
             onSelectScholar={openScholar}
             onSelectVideo={openVideo}
             onGlobalSearch={handleGlobalSearch}
@@ -349,7 +354,9 @@ function HanyarTsiraApp() {
           />
         )}
 
-        {route === 'adhkar' && <AdhkarPage />}
+        {route === 'adhkar' && (
+          <AdhkarPage activeMode={adhkarTab} onModeChange={setAdhkarTab} />
+        )}
 
         {route === 'messages' && (
           <MessagesPage initialConversationId={selectedConversationId} />
