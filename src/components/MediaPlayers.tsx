@@ -30,6 +30,8 @@ import {
   Volume2,
   VolumeX,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { type PlaybackSpeed, usePlayer } from '../context/PlayerContext';
@@ -1014,11 +1016,42 @@ export function CustomVideoPlayer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [isTheaterMode, setIsTheaterMode] = useState(false);
+  const [fillMode, setFillMode] = useState<'contain' | 'cover'>('contain');
+  const [orientation, setOrientation] = useState<'landscape' | 'portrait' | 'square'>('landscape');
+
+  const isExpanded = isNativeFullscreen || isTheaterMode;
+
+  useEffect(() => {
+    setPlaying(false);
+    setBuffering(false);
+    setVideoError(null);
+    setCurrentTime(0);
+    setDuration(0);
+    setOrientation('landscape');
+    setFillMode('contain');
+  }, [src]);
+
+  useEffect(() => {
+    const handleFsChange = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      const fsEl = document.fullscreenElement || doc.webkitFullscreenElement || null;
+      setIsNativeFullscreen(Boolean(fsEl && containerRef.current && fsEl === containerRef.current));
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+    };
+  }, []);
 
   const youtubeEmbed = extractYouTubeEmbedUrl(src);
   if (youtubeEmbed) {
@@ -1038,11 +1071,25 @@ export function CustomVideoPlayer({
   const togglePlay = () => {
     const v = videoRef.current;
     if (!v) return;
+    setVideoError(null);
     if (v.paused) {
-      void v.play();
+      void v.play().catch(() => {
+        setPlaying(false);
+      });
     } else {
       v.pause();
     }
+  };
+
+  const retryVideo = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    setVideoError(null);
+    setBuffering(true);
+    v.load();
+    void v.play().catch(() => {
+      setBuffering(false);
+    });
   };
 
   const skip = (delta: number) => {
@@ -1059,45 +1106,170 @@ export function CustomVideoPlayer({
   };
 
   const toggleFullscreen = async () => {
-    if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      await containerRef.current.requestFullscreen();
-      setIsFullscreen(true);
-    } else {
-      await document.exitFullscreen();
-      setIsFullscreen(false);
+    if (isNativeFullscreen) {
+      try {
+        const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> };
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
+      } catch {
+        // Ignore exit errors
+      }
+      setIsNativeFullscreen(false);
+      setIsTheaterMode(false);
+      return;
     }
+
+    if (isTheaterMode) {
+      setIsTheaterMode(false);
+      return;
+    }
+
+    const el = containerRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    if (el) {
+      try {
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+          return;
+        }
+        if (el.webkitRequestFullscreen) {
+          await el.webkitRequestFullscreen();
+          return;
+        }
+      } catch {
+        // Fall through to mobile/iOS fallback below
+      }
+    }
+
+    const vid = videoRef.current as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null;
+    if (vid?.webkitEnterFullscreen) {
+      try {
+        vid.webkitEnterFullscreen();
+        return;
+      } catch {
+        // Fall through to in-app full viewport theater overlay
+      }
+    }
+
+    setIsTheaterMode(true);
   };
+
+  const videoStageClass = isExpanded
+    ? 'flex-1 min-h-0 w-full'
+    : orientation === 'portrait'
+      ? 'h-[62dvh] min-h-[360px] max-h-[600px] w-full'
+      : orientation === 'square'
+        ? 'aspect-square max-h-[64dvh] w-full'
+        : 'aspect-video w-full';
 
   return (
     <div
       ref={containerRef}
-      className="relative overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B] shadow-md"
+      className={
+        isTheaterMode && !isNativeFullscreen
+          ? 'fixed inset-0 z-50 flex flex-col bg-[#0B0B0B]'
+          : `relative flex flex-col overflow-hidden bg-[#0B0B0B] shadow-md ${
+              isNativeFullscreen
+                ? 'h-full w-full'
+                : 'rounded-2xl border border-[#DBEAFE] dark:border-[#333333]'
+            }`
+      }
     >
-      <video
-        ref={videoRef}
-        src={normalizeMediaUrl(src)}
-        poster={poster || undefined}
-        playsInline
-        onClick={togglePlay}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onTimeUpdate={() => {
-          const t = videoRef.current?.currentTime || 0;
-          setCurrentTime(t);
-          onProgressSeconds?.(t);
-        }}
-        onLoadedMetadata={() => setDuration(videoRef.current?.duration || 0)}
-        className="aspect-video w-full bg-[#0B0B0B] object-contain cursor-pointer"
-      />
+      <div className={`relative flex items-center justify-center overflow-hidden bg-[#0B0B0B] ${videoStageClass}`}>
+        <video
+          ref={videoRef}
+          src={normalizeMediaUrl(src)}
+          poster={poster || undefined}
+          playsInline
+          preload="metadata"
+          onClick={togglePlay}
+          onPlay={() => {
+            setPlaying(true);
+            setBuffering(false);
+            setVideoError(null);
+          }}
+          onPlaying={() => {
+            setPlaying(true);
+            setBuffering(false);
+          }}
+          onPause={() => setPlaying(false)}
+          onWaiting={() => setBuffering(true)}
+          onCanPlay={() => setBuffering(false)}
+          onError={() => {
+            setPlaying(false);
+            setBuffering(false);
+            setVideoError('Unable to load this video stream.');
+          }}
+          onTimeUpdate={() => {
+            const t = videoRef.current?.currentTime || 0;
+            setCurrentTime(t);
+            onProgressSeconds?.(t);
+          }}
+          onLoadedMetadata={() => {
+            const v = videoRef.current;
+            if (!v) return;
+            setDuration(v.duration || 0);
+            if (v.videoWidth > 0 && v.videoHeight > 0) {
+              const ratio = v.videoWidth / v.videoHeight;
+              if (ratio < 0.88) {
+                setOrientation('portrait');
+              } else if (ratio <= 1.15) {
+                setOrientation('square');
+              } else {
+                setOrientation('landscape');
+              }
+            }
+          }}
+          className={`h-full w-full bg-[#0B0B0B] cursor-pointer ${
+            fillMode === 'cover' ? 'object-cover' : 'object-contain'
+          }`}
+        />
 
-      {resolution && (
-        <span className="absolute top-3 end-3 rounded border border-[#FFFFFF]/30 bg-[#0B0B0B]/80 px-2 py-0.5 text-[11px] font-mono font-semibold text-[#FFFFFF]">
-          {resolution}
-        </span>
-      )}
+        {/* Center Play / Buffering / Error Overlay */}
+        {videoError ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 p-4 text-center">
+            <AlertCircle className="h-8 w-8 text-[#FFA500]" />
+            <p className="text-xs font-medium text-[#FFFFFF]">{videoError}</p>
+            <button
+              type="button"
+              onClick={retryVideo}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Retry</span>
+            </button>
+          </div>
+        ) : buffering ? (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
+            <Loader2 className="h-10 w-10 animate-spin text-[#FFFFFF] dark:text-[#FFA500]" />
+          </div>
+        ) : (
+          !playing && (
+            <button
+              type="button"
+              onClick={togglePlay}
+              aria-label="Play video"
+              className="absolute flex h-16 w-16 items-center justify-center rounded-full bg-[#2563EB]/90 hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500]/95 dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] shadow-2xl transition-transform active:scale-95 cursor-pointer"
+            >
+              <Play className="h-7 w-7 fill-current ms-1" />
+            </button>
+          )
+        )}
 
-      <div className="bg-gradient-to-t from-[#0F172A] via-[#0F172A]/95 to-[#0F172A]/85 dark:from-[#0B0B0B] dark:via-[#0B0B0B]/90 dark:to-[#0B0B0B]/70 px-2.5 sm:px-4 py-2.5 sm:py-3 space-y-2">
+        {resolution && (
+          <span className="absolute top-3 end-3 rounded border border-[#FFFFFF]/30 bg-[#0B0B0B]/80 px-2 py-0.5 text-[11px] font-mono font-semibold text-[#FFFFFF]">
+            {resolution}
+          </span>
+        )}
+      </div>
+
+      <div className="shrink-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/95 to-[#0F172A]/85 dark:from-[#0B0B0B] dark:via-[#0B0B0B]/95 dark:to-[#0B0B0B]/80 px-2.5 sm:px-4 py-2.5 sm:py-3 space-y-2 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-2 sm:gap-3">
           <span className="text-xs font-mono tabular-nums text-[#E2E8F0] dark:text-[#BDBDBD]">
             {formatDuration(currentTime)}
@@ -1134,7 +1306,7 @@ export function CustomVideoPlayer({
               type="button"
               onClick={togglePlay}
               aria-label={playing ? 'Pause' : 'Play'}
-              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] cursor-pointer"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] cursor-pointer"
             >
               {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ms-0.5" />}
             </button>
@@ -1148,13 +1320,30 @@ export function CustomVideoPlayer({
             </button>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={changeSpeed}
               className="rounded-lg border border-white/25 dark:border-[#333333] px-2.5 py-1 text-xs font-mono font-semibold text-[#FFFFFF] hover:border-[#60A5FA] dark:hover:border-[#FFA500] cursor-pointer"
             >
               {speed}x
+            </button>
+            <button
+              type="button"
+              onClick={() => setFillMode((prev) => (prev === 'contain' ? 'cover' : 'contain'))}
+              aria-label={fillMode === 'cover' ? 'Fit video' : 'Zoom fill frame'}
+              title={fillMode === 'cover' ? 'Fit video' : 'Zoom fill frame'}
+              className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg cursor-pointer ${
+                fillMode === 'cover'
+                  ? 'text-[#60A5FA] dark:text-[#FFA500] bg-white/10'
+                  : 'text-[#FFFFFF] hover:text-[#60A5FA] dark:hover:text-[#FFA500]'
+              }`}
+            >
+              {fillMode === 'cover' ? (
+                <ZoomOut className="h-4 w-4" />
+              ) : (
+                <ZoomIn className="h-4 w-4" />
+              )}
             </button>
             <button
               type="button"
@@ -1175,7 +1364,7 @@ export function CustomVideoPlayer({
               aria-label="Fullscreen"
               className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#FFFFFF] hover:text-[#60A5FA] dark:hover:text-[#FFA500] cursor-pointer"
             >
-              {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+              {isExpanded ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             </button>
           </div>
         </div>
