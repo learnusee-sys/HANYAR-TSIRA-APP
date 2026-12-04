@@ -173,6 +173,31 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
+          if (fs.existsSync(distDir)) {
+            const fallbackHtml = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Hanyar Tsira</title>
+<script>
+(function(){
+  var loc = window.location;
+  var parts = loc.pathname.split('/').filter(Boolean);
+  var basePath = '/';
+  if (loc.hostname.endsWith('.github.io') && parts.length > 0) {
+    basePath = '/' + parts[0] + '/';
+  }
+  var target = loc.origin + basePath + (loc.search || '') + (loc.hash || '');
+  if (loc.href !== target) {
+    loc.replace(target);
+  }
+})();
+</script>
+</head>
+<body>Redirecting to Hanyar Tsira...</body>
+</html>`;
+            fs.writeFileSync(path.resolve(distDir, '404.html'), fallbackHtml, 'utf-8');
+          }
         },
       },
     ],

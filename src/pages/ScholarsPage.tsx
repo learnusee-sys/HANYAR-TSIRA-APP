@@ -7,7 +7,9 @@ import {
   Check,
   ChevronRight,
   ExternalLink,
+  HardDriveDownload,
   Headphones,
+  Loader2,
   Play,
   PlaySquare,
   Search,
@@ -40,7 +42,8 @@ export function ScholarsPage({
   onSelectVideo: (videoId: string) => void;
 }) {
   const { lang, t, user, requireAuth } = useAuth();
-  const { playAudio } = usePlayer();
+  const { playAudio, offlineSavedIds, savingOfflineId, saveAudioForOffline, removeAudioFromOffline } =
+    usePlayer();
 
   const [scholars, setScholars] = useState<Scholar[]>([]);
   const [loading, setLoading] = useState(true);
@@ -155,6 +158,7 @@ export function ScholarsPage({
           : Promise.resolve({ data: null }),
       ]);
 
+      const loadedScholar = (scRes.data as Scholar) || null;
       const books = (booksRes.data as Playlist[]) || [];
       let groupedBooks: ScholarBookWithAudios[] = [];
 
@@ -176,13 +180,18 @@ export function ScholarsPage({
           book,
           audios: rows
             .filter((r) => r.playlist_id === book.id && r.audio && r.audio.is_published)
-            .map((r) => r.audio as AudioItem),
+            .map((r) => ({
+              ...(r.audio as AudioItem),
+              scholar: (r.audio as AudioItem).scholar || loadedScholar || undefined,
+            })),
         }));
       }
 
       if (!active) return;
-      const loadedScholar = (scRes.data as Scholar) || null;
-      const loadedAudios = (auRes.data as AudioItem[]) || [];
+      const loadedAudios = ((auRes.data as AudioItem[]) || []).map((a) => ({
+        ...a,
+        scholar: a.scholar || loadedScholar || undefined,
+      }));
       const loadedVideos = (vidRes.data as VideoItem[]) || [];
       const loadedReels = (reelRes.data as ReelItem[]) || [];
       setDetailScholar(loadedScholar);
@@ -492,36 +501,62 @@ export function ScholarsPage({
                   <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.media.noAudios}</p>
                 ) : (
                   <div className="space-y-2.5">
-                    {activeBookEntry.audios.map((audio, index) => (
-                      <div
-                        key={audio.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
-                      >
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <span className="w-6 text-center text-xs font-mono font-bold text-[#64748B] dark:text-[#9E9E9E] tabular-nums shrink-0">
-                            {String(index + 1).padStart(2, '0')}
-                          </span>
+                    {activeBookEntry.audios.map((audio, index) => {
+                      const isSaved = offlineSavedIds.has(audio.id);
+                      const isSaving = savingOfflineId === audio.id;
+                      return (
+                        <div
+                          key={audio.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <span className="w-6 text-center text-xs font-mono font-bold text-[#64748B] dark:text-[#9E9E9E] tabular-nums shrink-0">
+                              {String(index + 1).padStart(2, '0')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => playAudio(audio, activeBookEntry.audios)}
+                              aria-label={audio.title}
+                              className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                            >
+                              <Play className="h-4 w-4 fill-current ms-0.5" />
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                                {audio.title}
+                              </p>
+                              <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                                {formatDuration(audio.duration_seconds)} ·{' '}
+                                {formatCompactCount(audio.plays_count)} plays
+                              </p>
+                            </div>
+                          </div>
                           <button
                             type="button"
-                            onClick={() => playAudio(audio, activeBookEntry.audios)}
-                            aria-label={audio.title}
-                            className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                            disabled={isSaving}
+                            onClick={() =>
+                              void (isSaved
+                                ? removeAudioFromOffline(audio.id)
+                                : saveAudioForOffline(audio))
+                            }
+                            aria-label={isSaved ? t.media.savedOffline : t.media.saveOffline}
+                            className={`h-10 w-10 shrink-0 rounded-xl border flex items-center justify-center cursor-pointer ${
+                              isSaved
+                                ? 'border-[#2563EB] dark:border-[#FFA500] bg-[#EFF6FF] dark:bg-[#FFA500]/15 text-[#2563EB] dark:text-[#FFA500]'
+                                : 'border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500]'
+                            }`}
                           >
-                            <Play className="h-4 w-4 fill-current ms-0.5" />
+                            {isSaving ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : isSaved ? (
+                              <Check className="h-4 w-4" />
+                            ) : (
+                              <HardDriveDownload className="h-4 w-4" />
+                            )}
                           </button>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                              {audio.title}
-                            </p>
-                            <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
-                              {formatDuration(audio.duration_seconds)} ·{' '}
-                              {formatCompactCount(audio.plays_count)} plays
-                            </p>
-                          </div>
                         </div>
-                        <Headphones className="h-4 w-4 text-[#2563EB] dark:text-[#BDBDBD] shrink-0" />
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -585,33 +620,59 @@ export function ScholarsPage({
                     <h2 className="text-xs font-bold uppercase tracking-wider text-[#475569] dark:text-[#BDBDBD]">
                       {t.scholars.otherAudios} ({unassignedAudios.length})
                     </h2>
-                    {unassignedAudios.map((audio) => (
-                      <div
-                        key={audio.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
-                      >
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                    {unassignedAudios.map((audio) => {
+                      const isSaved = offlineSavedIds.has(audio.id);
+                      const isSaving = savingOfflineId === audio.id;
+                      return (
+                        <div
+                          key={audio.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => playAudio(audio, unassignedAudios)}
+                              aria-label={audio.title}
+                              className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                            >
+                              <Play className="h-4 w-4 fill-current ms-0.5" />
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                                {audio.title}
+                              </p>
+                              <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                                {formatDuration(audio.duration_seconds)} ·{' '}
+                                {formatCompactCount(audio.plays_count)} plays
+                              </p>
+                            </div>
+                          </div>
                           <button
                             type="button"
-                            onClick={() => playAudio(audio, unassignedAudios)}
-                            aria-label={audio.title}
-                            className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                            disabled={isSaving}
+                            onClick={() =>
+                              void (isSaved
+                                ? removeAudioFromOffline(audio.id)
+                                : saveAudioForOffline(audio))
+                            }
+                            aria-label={isSaved ? t.media.savedOffline : t.media.saveOffline}
+                            className={`h-10 w-10 shrink-0 rounded-xl border flex items-center justify-center cursor-pointer ${
+                              isSaved
+                                ? 'border-[#2563EB] dark:border-[#FFA500] bg-[#EFF6FF] dark:bg-[#FFA500]/15 text-[#2563EB] dark:text-[#FFA500]'
+                                : 'border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500]'
+                            }`}
                           >
-                            <Play className="h-4 w-4 fill-current ms-0.5" />
+                            {isSaving ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : isSaved ? (
+                              <Check className="h-4 w-4" />
+                            ) : (
+                              <HardDriveDownload className="h-4 w-4" />
+                            )}
                           </button>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                              {audio.title}
-                            </p>
-                            <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
-                              {formatDuration(audio.duration_seconds)} ·{' '}
-                              {formatCompactCount(audio.plays_count)} plays
-                            </p>
-                          </div>
                         </div>
-                        <Headphones className="h-4 w-4 text-[#2563EB] dark:text-[#BDBDBD] shrink-0" />
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </>
@@ -621,33 +682,59 @@ export function ScholarsPage({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {detailAudios.map((audio) => (
-                  <div
-                    key={audio.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
-                  >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                {detailAudios.map((audio) => {
+                  const isSaved = offlineSavedIds.has(audio.id);
+                  const isSaving = savingOfflineId === audio.id;
+                  return (
+                    <div
+                      key={audio.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-3.5 shadow-sm"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => playAudio(audio, detailAudios)}
+                          aria-label={audio.title}
+                          className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                        >
+                          <Play className="h-4 w-4 fill-current ms-0.5" />
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                            {audio.title}
+                          </p>
+                          <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                            {formatDuration(audio.duration_seconds)} ·{' '}
+                            {formatCompactCount(audio.plays_count)} plays
+                          </p>
+                        </div>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => playAudio(audio, detailAudios)}
-                        aria-label={audio.title}
-                        className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
+                        disabled={isSaving}
+                        onClick={() =>
+                          void (isSaved
+                            ? removeAudioFromOffline(audio.id)
+                            : saveAudioForOffline(audio))
+                        }
+                        aria-label={isSaved ? t.media.savedOffline : t.media.saveOffline}
+                        className={`h-10 w-10 shrink-0 rounded-xl border flex items-center justify-center cursor-pointer ${
+                          isSaved
+                            ? 'border-[#2563EB] dark:border-[#FFA500] bg-[#EFF6FF] dark:bg-[#FFA500]/15 text-[#2563EB] dark:text-[#FFA500]'
+                            : 'border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500]'
+                        }`}
                       >
-                        <Play className="h-4 w-4 fill-current ms-0.5" />
+                        {isSaving ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : isSaved ? (
+                          <Check className="h-4 w-4" />
+                        ) : (
+                          <HardDriveDownload className="h-4 w-4" />
+                        )}
                       </button>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                          {audio.title}
-                        </p>
-                        <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
-                          {formatDuration(audio.duration_seconds)} ·{' '}
-                          {formatCompactCount(audio.plays_count)} plays
-                        </p>
-                      </div>
                     </div>
-                    <Headphones className="h-4 w-4 text-[#2563EB] dark:text-[#BDBDBD] shrink-0" />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

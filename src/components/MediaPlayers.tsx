@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  BadgeCheck,
   Bookmark,
   Check,
+  CheckCircle2,
   ChevronDown,
   Clock,
+  CloudDownload,
   Download,
   Heart,
   ListMusic,
+  Loader2,
   Maximize,
   Minimize,
   NotebookPen,
   Pause,
   Play,
   Plus,
+  RefreshCw,
   Repeat,
   Repeat1,
   RotateCcw,
@@ -28,6 +34,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { type PlaybackSpeed, usePlayer } from '../context/PlayerContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
+import { normalizeMediaUrl } from '../lib/offlineAudio';
 import { formatDuration, supabase } from '../lib/supabase';
 import type { Playlist } from '../types/database';
 
@@ -187,12 +194,37 @@ export function AddToPlaylistModal({
   );
 }
 
-export function PersistentAudioPlayer() {
+function AudioEqualizer({ active, bars = 4 }: { active: boolean; bars?: 3 | 4 | 5 }) {
+  const heights =
+    bars === 3 ? ['h-2.5', 'h-3.5', 'h-2'] : bars === 5 ? ['h-3', 'h-5', 'h-4', 'h-6', 'h-3.5'] : ['h-3', 'h-4', 'h-2.5', 'h-4'];
+  const anims = ['ht-eq-bar-1', 'ht-eq-bar-2', 'ht-eq-bar-3', 'ht-eq-bar-4', 'ht-eq-bar-2'];
+
+  return (
+    <span className="inline-flex items-end gap-[3px] h-5" aria-hidden="true">
+      {heights.map((hCls, idx) => (
+        <span
+          key={idx}
+          className={`w-[3px] rounded-full bg-[#2563EB] dark:bg-[#FFA500] transition-transform ${hCls} ${
+            active ? anims[idx] : 'scale-y-30 opacity-50'
+          }`}
+        />
+      ))}
+    </span>
+  );
+}
+
+export function PersistentAudioPlayer({
+  onSelectScholar,
+}: {
+  onSelectScholar?: (scholarId: string) => void;
+}) {
   const { t, user, requireAuth } = useAuth();
   const {
     currentAudio,
     queue,
     isPlaying,
+    isBuffering,
+    playbackError,
     currentTime,
     duration,
     speed,
@@ -202,6 +234,7 @@ export function PersistentAudioPlayer() {
     setIsFullPlayerOpen,
     playAudio,
     togglePlay,
+    retryPlayback,
     seekTo,
     skipBy,
     playNext,
@@ -210,6 +243,12 @@ export function PersistentAudioPlayer() {
     toggleShuffle,
     cycleRepeat,
     closePlayer,
+    sleepRemainingSec,
+    setSleepTimerMinutes,
+    offlineSavedIds,
+    savingOfflineId,
+    saveAudioForOffline,
+    removeAudioFromOffline,
   } = usePlayer();
 
   const [isFavorite, setIsFavorite] = useState(false);
@@ -218,30 +257,18 @@ export function PersistentAudioPlayer() {
   const [showNotes, setShowNotes] = useState(false);
   const [noteText, setNoteText] = useState('');
   const [showPlaylistModal, setShowPlaylistModal] = useState(false);
-  const [sleepRemainingSec, setSleepRemainingSec] = useState<number>(0);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [offlineFeedback, setOfflineFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     if (!currentAudio) {
       setNoteText('');
+      setOfflineFeedback(null);
       return;
     }
     setNoteText(localStorage.getItem(`ht_notes_audio_${currentAudio.id}`) || '');
+    setOfflineFeedback(null);
   }, [currentAudio]);
-
-  useEffect(() => {
-    if (sleepRemainingSec <= 0) return;
-    const timer = window.setInterval(() => {
-      setSleepRemainingSec((prev) => {
-        if (prev <= 1) {
-          if (isPlaying) togglePlay();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [sleepRemainingSec, isPlaying, togglePlay]);
 
   useEffect(() => {
     if (!currentAudio || !user) {
@@ -274,6 +301,13 @@ export function PersistentAudioPlayer() {
   }, [currentAudio, user]);
 
   if (!currentAudio) return null;
+
+  const scholarArtwork =
+    currentAudio.scholar?.profile_image_url || currentAudio.cover_image_url || LOGO_SRC;
+  const isSavedOffline = offlineSavedIds.has(currentAudio.id);
+  const isSavingOffline = savingOfflineId === currentAudio.id;
+  const progressMax = Math.max(duration || currentAudio.duration_seconds || 1, 1);
+  const progressPct = Math.min(100, Math.max(0, (currentTime / progressMax) * 100));
 
   const toggleFavorite = async () => {
     if (!requireAuth() || !user) return;
@@ -313,6 +347,19 @@ export function PersistentAudioPlayer() {
     }
   };
 
+  const handleToggleOfflineSave = async () => {
+    void triggerHaptic('light');
+    if (isSavedOffline) {
+      await removeAudioFromOffline(currentAudio.id);
+      return;
+    }
+    const ok = await saveAudioForOffline(currentAudio);
+    if (!ok) {
+      setOfflineFeedback('Could not save offline from this audio host.');
+      window.setTimeout(() => setOfflineFeedback(null), 3500);
+    }
+  };
+
   const handleShareAudio = async () => {
     const baseUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`;
     const text = `${currentAudio.title}${currentAudio.scholar?.full_name ? ` — ${currentAudio.scholar.full_name}` : ''}`;
@@ -323,87 +370,146 @@ export function PersistentAudioPlayer() {
     }
   };
 
-  const progressMax = Math.max(duration || currentAudio.duration_seconds || 1, 1);
-
   return (
     <>
-      {/* Persistent Mini Audio Player */}
+      {/* Persistent Floating Mini Audio Player */}
       {!isFullPlayerOpen && (
-        <div className="fixed bottom-[calc(3.9rem+env(safe-area-inset-bottom))] lg:bottom-4 left-2.5 right-2.5 sm:left-3 sm:right-3 lg:left-auto lg:right-6 lg:w-[420px] z-30 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#171717]/95 backdrop-blur-md text-[#0F172A] dark:text-[#FFFFFF] shadow-xl">
-          <div className="h-0.5 w-full bg-[#DBEAFE] dark:bg-[#333333] rounded-t-xl overflow-hidden">
+        <div className="fixed bottom-[calc(3.95rem+env(safe-area-inset-bottom))] lg:bottom-4 left-2.5 right-2.5 sm:left-3 sm:right-3 lg:left-auto lg:right-6 lg:w-[430px] z-30 rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#171717]/95 backdrop-blur-md text-[#0F172A] dark:text-[#FFFFFF] shadow-xl overflow-hidden">
+          <div className="h-1 w-full bg-[#DBEAFE] dark:bg-[#2A2A2A] overflow-hidden">
             <div
-              className="h-full bg-[#2563EB] dark:bg-[#FFA500] transition-all duration-150"
-              style={{ width: `${Math.min(100, (currentTime / progressMax) * 100)}%` }}
+              className="h-full bg-[#2563EB] dark:bg-[#FFA500] transition-[width] duration-200"
+              style={{ width: `${progressPct}%` }}
             />
           </div>
-          <div className="flex items-center gap-3 px-3 py-2.5">
+          <div className="flex items-center gap-2.5 px-3 py-2">
             <button
               type="button"
               onClick={() => setIsFullPlayerOpen(true)}
               className="flex flex-1 min-w-0 items-center gap-3 text-start cursor-pointer"
             >
-              <img
-                src={currentAudio.cover_image_url || LOGO_SRC}
-                alt={currentAudio.title}
-                className="h-11 w-11 rounded-lg object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B] shrink-0"
-              />
+              <div className="relative h-11 w-11 shrink-0">
+                <div
+                  className={`absolute -inset-0.5 rounded-full border-2 border-dashed border-[#2563EB]/60 dark:border-[#FFA500]/65 ${
+                    isPlaying ? 'ht-spin-slow opacity-100' : 'opacity-0'
+                  } transition-opacity`}
+                />
+                <img
+                  src={scholarArtwork}
+                  alt={currentAudio.scholar?.full_name || currentAudio.title}
+                  className="relative h-11 w-11 rounded-full object-cover bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333]"
+                />
+              </div>
+
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[#0F172A] dark:text-[#FFFFFF]">
-                  {currentAudio.title}
-                </p>
+                <div className="flex items-center gap-2 min-w-0">
+                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                    {currentAudio.title}
+                  </p>
+                  {isPlaying && <AudioEqualizer active bars={3} />}
+                </div>
                 <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
-                  {currentAudio.scholar?.full_name || 'Hanyar Tsira'} ·{' '}
-                  <span className="tabular-nums">
-                    {formatDuration(currentTime)} / {formatDuration(progressMax)}
-                  </span>
-                  {sleepRemainingSec > 0 && (
-                    <span className="ms-1.5 text-[#2563EB] dark:text-[#FFA500] tabular-nums">
-                      · {formatDuration(sleepRemainingSec)}
+                  {playbackError ? (
+                    <span className="text-[#DC2626] dark:text-[#FFA500] font-semibold">
+                      {t.media.playbackFailed}
                     </span>
+                  ) : (
+                    <>
+                      {currentAudio.scholar?.full_name || t.brandName} ·{' '}
+                      <span className="tabular-nums">
+                        {formatDuration(currentTime)} / {formatDuration(progressMax)}
+                      </span>
+                      {sleepRemainingSec > 0 && (
+                        <span className="ms-1.5 text-[#2563EB] dark:text-[#FFA500] tabular-nums">
+                          · {formatDuration(sleepRemainingSec)}
+                        </span>
+                      )}
+                    </>
                   )}
                 </p>
               </div>
             </button>
 
-            <button
-              type="button"
-              onClick={togglePlay}
-              aria-label={isPlaying ? t.media.pause : t.media.play}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] cursor-pointer shrink-0"
-            >
-              {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ms-0.5" />}
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {playbackError ? (
+                <button
+                  type="button"
+                  onClick={retryPlayback}
+                  aria-label={t.media.retryPlayback}
+                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B] cursor-pointer"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={togglePlay}
+                  aria-label={isPlaying ? t.media.pause : t.media.play}
+                  className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] active:scale-95 transition-transform cursor-pointer"
+                >
+                  {isBuffering ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : isPlaying ? (
+                    <Pause className="h-4 w-4" />
+                  ) : (
+                    <Play className="h-4 w-4 ms-0.5" />
+                  )}
+                </button>
+              )}
 
-            <button
-              type="button"
-              onClick={closePlayer}
-              aria-label="Close player"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF] cursor-pointer shrink-0"
-            >
-              <X className="h-4 w-4" />
-            </button>
+              {queue.length > 1 && (
+                <button
+                  type="button"
+                  onClick={playNext}
+                  aria-label="Next track"
+                  className="hidden sm:flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+                >
+                  <SkipForward className="h-4 w-4" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={closePlayer}
+                aria-label="Close player"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Full Audio Player Modal */}
+      {/* Full-Screen Animated Audio Player */}
       {isFullPlayerOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-[#F8FAFC] dark:bg-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-          <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-4 sm:px-6 py-4 sm:py-6 gap-4 sm:gap-6">
+        <div className="fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-[#FFFFFF] dark:from-[#15120B] dark:via-[#0B0B0B] dark:to-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+          <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-4 sm:px-6 py-4 sm:py-6 gap-4 sm:gap-5">
             {/* Top Bar */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setIsFullPlayerOpen(false)}
                 aria-label="Minimize player"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF] cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF]/80 dark:bg-[#171717]/80 text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
               >
-                <ChevronDown className="h-6 w-6" />
+                <ChevronDown className="h-5 w-5" />
               </button>
-              <span className="text-sm font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                Audio Player
-              </span>
-              <div className="flex items-center gap-1">
+
+              <div className="min-w-0 text-center">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[#2563EB] dark:text-[#FFA500]">
+                  {isSavedOffline ? t.media.savedOffline : t.brandName}
+                </p>
+                {currentAudio.scholar?.full_name && (
+                  <p className="truncate text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                    {currentAudio.scholar.title_prefix
+                      ? `${currentAudio.scholar.title_prefix} `
+                      : ''}
+                    {currentAudio.scholar.full_name}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -411,10 +517,10 @@ export function PersistentAudioPlayer() {
                     setShowQueue(false);
                   }}
                   aria-label={t.media.studyNotes}
-                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg cursor-pointer ${
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border cursor-pointer transition-colors ${
                     showNotes
-                      ? 'text-[#2563EB] dark:text-[#FFA500]'
-                      : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
+                      ? 'border-[#2563EB] bg-[#EFF6FF] text-[#2563EB] dark:border-[#FFA500] dark:bg-[#FFA500]/15 dark:text-[#FFA500]'
+                      : 'border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF]/80 dark:bg-[#171717]/80 text-[#475569] dark:text-[#BDBDBD]'
                   }`}
                 >
                   <NotebookPen className="h-5 w-5" />
@@ -426,10 +532,10 @@ export function PersistentAudioPlayer() {
                     setShowNotes(false);
                   }}
                   aria-label={t.media.queue}
-                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg cursor-pointer ${
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border cursor-pointer transition-colors ${
                     showQueue
-                      ? 'text-[#2563EB] dark:text-[#FFA500]'
-                      : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
+                      ? 'border-[#2563EB] bg-[#EFF6FF] text-[#2563EB] dark:border-[#FFA500] dark:bg-[#FFA500]/15 dark:text-[#FFA500]'
+                      : 'border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF]/80 dark:bg-[#171717]/80 text-[#475569] dark:text-[#BDBDBD]'
                   }`}
                 >
                   <ListMusic className="h-5 w-5" />
@@ -447,19 +553,24 @@ export function PersistentAudioPlayer() {
                     key={item.id}
                     type="button"
                     onClick={() => playAudio(item)}
-                    className={`w-full flex items-center justify-between rounded-lg px-3 py-2.5 text-start transition-colors cursor-pointer ${
+                    className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-start transition-colors cursor-pointer ${
                       item.id === currentAudio.id
                         ? 'bg-[#EFF6FF] text-[#2563EB] dark:bg-[#FFA500]/15 dark:text-[#FFA500]'
                         : 'hover:bg-[#F8FAFC] dark:hover:bg-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF]'
                     }`}
                   >
+                    <img
+                      src={item.scholar?.profile_image_url || item.cover_image_url || LOGO_SRC}
+                      alt={item.scholar?.full_name || item.title}
+                      className="h-10 w-10 rounded-full object-cover shrink-0 border border-[#DBEAFE] dark:border-[#333333]"
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">{item.title}</p>
                       <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
-                        {item.scholar?.full_name || 'Hanyar Tsira'}
+                        {item.scholar?.full_name || t.brandName}
                       </p>
                     </div>
-                    <span className="text-xs font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD] ms-3">
+                    <span className="text-xs font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD] shrink-0">
                       {formatDuration(item.duration_seconds)}
                     </span>
                   </button>
@@ -488,27 +599,102 @@ export function PersistentAudioPlayer() {
                 />
               </div>
             ) : (
-              <div className="flex flex-col items-center text-center gap-4 sm:gap-6 my-auto">
-                <div className="h-40 w-40 sm:h-60 sm:w-60 overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] flex items-center justify-center p-3 shadow-sm">
-                  <img
-                    src={currentAudio.cover_image_url || LOGO_SRC}
-                    alt={currentAudio.title}
-                    className="h-full w-full rounded-xl object-contain"
+              <div className="flex flex-col items-center text-center gap-4 sm:gap-5 my-auto py-2">
+                {/* Animated Scholar Portrait Showcase */}
+                <div className="relative flex items-center justify-center">
+                  {/* Breathing Ambient Aura */}
+                  <div
+                    className={`pointer-events-none absolute -inset-5 rounded-full bg-gradient-to-tr from-[#2563EB]/25 via-[#60A5FA]/15 to-transparent dark:from-[#FFA500]/25 dark:via-[#F59E0B]/15 blur-xl transition-opacity duration-500 ${
+                      isPlaying ? 'ht-pulse-aura opacity-100' : 'opacity-30'
+                    }`}
                   />
+                  {/* Rotating Dashed Halo Ring */}
+                  <div
+                    className={`pointer-events-none absolute -inset-2.5 rounded-full border-2 border-dashed border-[#2563EB]/45 dark:border-[#FFA500]/50 transition-opacity duration-300 ${
+                      isPlaying ? 'ht-spin-slow opacity-100' : 'opacity-25'
+                    }`}
+                  />
+                  <div className="relative h-48 w-48 sm:h-60 sm:w-60 overflow-hidden rounded-full border-4 border-[#FFFFFF] dark:border-[#242424] bg-[#FFFFFF] dark:bg-[#171717] shadow-2xl">
+                    <img
+                      src={scholarArtwork}
+                      alt={currentAudio.scholar?.full_name || currentAudio.title}
+                      className={`h-full w-full object-cover transition-transform duration-700 ${
+                        isPlaying ? 'scale-[1.03]' : 'scale-100'
+                      }`}
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1 w-full max-w-md px-2">
-                  <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+
+                {/* Live Equalizer + Buffering Status */}
+                <div className="flex items-center justify-center gap-2.5 min-h-[24px]">
+                  <AudioEqualizer active={isPlaying && !isBuffering} bars={5} />
+                  {isBuffering && (
+                    <span className="text-xs font-medium text-[#2563EB] dark:text-[#FFA500]">
+                      {t.media.buffering}
+                    </span>
+                  )}
+                </div>
+
+                {/* Track Title & Interactive Scholar Link */}
+                <div className="space-y-1.5 w-full max-w-md px-2">
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF] leading-snug">
                     {currentAudio.title}
                   </h2>
-                  <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">
-                    {currentAudio.scholar?.full_name || 'Hanyar Tsira'}
-                  </p>
+
+                  {currentAudio.scholar ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onSelectScholar && currentAudio.scholar?.id) {
+                          setIsFullPlayerOpen(false);
+                          onSelectScholar(currentAudio.scholar.id);
+                        }
+                      }}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl px-3 py-1.5 text-sm font-semibold text-[#2563EB] dark:text-[#FFA500] hover:bg-[#EFF6FF] dark:hover:bg-[#171717] transition-colors cursor-pointer"
+                    >
+                      {currentAudio.scholar.profile_image_url && (
+                        <img
+                          src={currentAudio.scholar.profile_image_url}
+                          alt={currentAudio.scholar.full_name}
+                          className="h-5 w-5 rounded-full object-cover"
+                        />
+                      )}
+                      <span>
+                        {currentAudio.scholar.title_prefix
+                          ? `${currentAudio.scholar.title_prefix} `
+                          : ''}
+                        {currentAudio.scholar.full_name}
+                      </span>
+                      {currentAudio.scholar.is_verified && (
+                        <BadgeCheck className="h-4 w-4 shrink-0" />
+                      )}
+                    </button>
+                  ) : (
+                    <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.brandName}</p>
+                  )}
                 </div>
+
+                {playbackError && (
+                  <div className="w-full max-w-md rounded-xl border border-[#BFDBFE] dark:border-[#FFA500]/40 bg-[#FFFFFF] dark:bg-[#171717] p-3 flex items-center justify-between gap-3 text-start shadow-sm">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AlertCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500] shrink-0" />
+                      <p className="text-xs text-[#0F172A] dark:text-[#FFFFFF]">{playbackError}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={retryPlayback}
+                      className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>{t.media.retryPlayback}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Seek Bar & Controls */}
-            <div className="space-y-5">
+            {/* Seek Bar & Playback Controls */}
+            <div className="space-y-4">
               <div className="space-y-1.5">
                 <input
                   type="range"
@@ -531,9 +717,9 @@ export function PersistentAudioPlayer() {
                   type="button"
                   onClick={toggleShuffle}
                   aria-label={t.media.shuffle}
-                  className={`h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center rounded-lg cursor-pointer shrink-0 ${
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl cursor-pointer shrink-0 ${
                     shuffle
-                      ? 'text-[#2563EB] dark:text-[#FFA500]'
+                      ? 'text-[#2563EB] dark:text-[#FFA500] bg-[#EFF6FF] dark:bg-[#FFA500]/15'
                       : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#0F172A] dark:hover:text-[#FFFFFF]'
                   }`}
                 >
@@ -544,7 +730,7 @@ export function PersistentAudioPlayer() {
                   type="button"
                   onClick={playPrevious}
                   aria-label="Previous"
-                  className="h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center rounded-lg text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer shrink-0"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer shrink-0"
                 >
                   <SkipBack className="h-5 w-5 sm:h-6 sm:w-6" />
                 </button>
@@ -553,7 +739,7 @@ export function PersistentAudioPlayer() {
                   type="button"
                   onClick={() => skipBy(-10)}
                   aria-label="Skip backward 10 seconds"
-                  className="h-10 w-10 sm:h-11 sm:w-11 flex flex-col items-center justify-center rounded-lg text-[#475569] dark:text-[#BDBDBD] hover:text-[#0F172A] dark:hover:text-[#FFFFFF] cursor-pointer shrink-0"
+                  className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center rounded-xl text-[#475569] dark:text-[#BDBDBD] hover:text-[#0F172A] dark:hover:text-[#FFFFFF] cursor-pointer shrink-0"
                 >
                   <RotateCcw className="h-4 w-4 sm:h-5 sm:w-5" />
                   <span className="text-[10px] font-mono leading-none mt-0.5">10</span>
@@ -566,16 +752,22 @@ export function PersistentAudioPlayer() {
                     togglePlay();
                   }}
                   aria-label={isPlaying ? t.media.pause : t.media.play}
-                  className="h-12 w-12 sm:h-14 sm:w-14 flex items-center justify-center rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] cursor-pointer shrink-0 shadow-md"
+                  className="h-14 w-14 sm:h-16 sm:w-16 flex items-center justify-center rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] cursor-pointer shrink-0 shadow-lg active:scale-95 transition-transform"
                 >
-                  {isPlaying ? <Pause className="h-5 w-5 sm:h-6 sm:w-6" /> : <Play className="h-5 w-5 sm:h-6 sm:w-6 ms-0.5" />}
+                  {isBuffering ? (
+                    <Loader2 className="h-6 w-6 animate-spin" />
+                  ) : isPlaying ? (
+                    <Pause className="h-6 w-6" />
+                  ) : (
+                    <Play className="h-6 w-6 ms-0.5" />
+                  )}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => skipBy(10)}
                   aria-label="Skip forward 10 seconds"
-                  className="h-10 w-10 sm:h-11 sm:w-11 flex flex-col items-center justify-center rounded-lg text-[#475569] dark:text-[#BDBDBD] hover:text-[#0F172A] dark:hover:text-[#FFFFFF] cursor-pointer shrink-0"
+                  className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center rounded-xl text-[#475569] dark:text-[#BDBDBD] hover:text-[#0F172A] dark:hover:text-[#FFFFFF] cursor-pointer shrink-0"
                 >
                   <RotateCw className="h-4 w-4 sm:h-5 sm:w-5" />
                   <span className="text-[10px] font-mono leading-none mt-0.5">10</span>
@@ -585,7 +777,7 @@ export function PersistentAudioPlayer() {
                   type="button"
                   onClick={playNext}
                   aria-label="Next"
-                  className="h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center rounded-lg text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer shrink-0"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer shrink-0"
                 >
                   <SkipForward className="h-5 w-5 sm:h-6 sm:w-6" />
                 </button>
@@ -594,9 +786,9 @@ export function PersistentAudioPlayer() {
                   type="button"
                   onClick={cycleRepeat}
                   aria-label={t.media.repeat}
-                  className={`h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center rounded-lg cursor-pointer shrink-0 ${
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl cursor-pointer shrink-0 ${
                     repeatMode !== 'off'
-                      ? 'text-[#2563EB] dark:text-[#FFA500]'
+                      ? 'text-[#2563EB] dark:text-[#FFA500] bg-[#EFF6FF] dark:bg-[#FFA500]/15'
                       : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#0F172A] dark:hover:text-[#FFFFFF]'
                   }`}
                 >
@@ -608,8 +800,8 @@ export function PersistentAudioPlayer() {
                 </button>
               </div>
 
-              {/* Speed, Sleep Timer, Actions */}
-              <div className="space-y-3 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 shadow-sm">
+              {/* Speed, Sleep Timer, Offline & Social Actions */}
+              <div className="space-y-3 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF]/90 dark:bg-[#171717]/95 backdrop-blur-md p-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[#475569] dark:text-[#BDBDBD]">
                     {t.media.speed}
@@ -652,7 +844,7 @@ export function PersistentAudioPlayer() {
                         <button
                           key={mins}
                           type="button"
-                          onClick={() => setSleepRemainingSec(mins * 60)}
+                          onClick={() => setSleepTimerMinutes(mins)}
                           className={`rounded-lg px-2.5 py-1 text-xs font-mono font-semibold cursor-pointer transition-colors ${
                             active
                               ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
@@ -666,11 +858,17 @@ export function PersistentAudioPlayer() {
                   </div>
                 </div>
 
+                {offlineFeedback && (
+                  <p className="text-[11px] font-medium text-[#2563EB] dark:text-[#FFA500]">
+                    {offlineFeedback}
+                  </p>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#333333]">
                   <button
                     type="button"
                     onClick={() => void toggleFavorite()}
-                    className={`inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
+                    className={`min-h-[38px] inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
                       isFavorite
                         ? 'text-[#2563EB] dark:text-[#FFA500]'
                         : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
@@ -687,7 +885,7 @@ export function PersistentAudioPlayer() {
                   <button
                     type="button"
                     onClick={() => void toggleBookmark()}
-                    className={`inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
+                    className={`min-h-[38px] inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
                       isBookmarked
                         ? 'text-[#2563EB] dark:text-[#FFA500]'
                         : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFFFFF]'
@@ -703,10 +901,36 @@ export function PersistentAudioPlayer() {
 
                   <button
                     type="button"
+                    onClick={() => void handleToggleOfflineSave()}
+                    disabled={isSavingOffline}
+                    className={`min-h-[38px] inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-60 ${
+                      isSavedOffline
+                        ? 'text-[#2563EB] dark:text-[#FFA500]'
+                        : 'text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500]'
+                    }`}
+                  >
+                    {isSavingOffline ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : isSavedOffline ? (
+                      <CheckCircle2 className="h-4 w-4" />
+                    ) : (
+                      <CloudDownload className="h-4 w-4" />
+                    )}
+                    <span>
+                      {isSavingOffline
+                        ? t.media.savingOffline
+                        : isSavedOffline
+                          ? t.media.savedOffline
+                          : t.media.saveOffline}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => {
                       if (requireAuth()) setShowPlaylistModal(true);
                     }}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+                    className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
                     <span>{t.media.addToPlaylist}</span>
@@ -715,7 +939,7 @@ export function PersistentAudioPlayer() {
                   <button
                     type="button"
                     onClick={() => void handleShareAudio()}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+                    className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
                   >
                     {copiedShare ? (
                       <Check className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
@@ -727,11 +951,11 @@ export function PersistentAudioPlayer() {
 
                   {currentAudio.is_downloadable && (
                     <a
-                      href={currentAudio.audio_url}
+                      href={normalizeMediaUrl(currentAudio.audio_url)}
                       download
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500]"
+                      className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500]"
                     >
                       <Download className="h-4 w-4" />
                       <span>{t.media.download}</span>
@@ -816,7 +1040,7 @@ export function CustomVideoPlayer({
     >
       <video
         ref={videoRef}
-        src={src}
+        src={normalizeMediaUrl(src)}
         poster={poster || undefined}
         playsInline
         onClick={togglePlay}

@@ -1,12 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
+  BookOpen,
   Bookmark,
   Check,
+  CheckCircle2,
+  ChevronRight,
+  CloudDownload,
   Download,
   Heart,
   ListMusic,
+  Loader2,
   NotebookPen,
   Play,
   Plus,
@@ -15,10 +20,12 @@ import {
   Share2,
   Volume2,
 } from 'lucide-react';
+import { AutoGrowTextarea } from '../components/AutoGrowTextarea';
 import { AddToPlaylistModal, CustomVideoPlayer } from '../components/MediaPlayers';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
+import { normalizeMediaUrl } from '../lib/offlineAudio';
 import { formatCompactCount, formatDuration, supabase } from '../lib/supabase';
 import type { AudioItem, Category, Playlist, VideoItem } from '../types/database';
 
@@ -30,6 +37,11 @@ interface MediaCommentRow {
   content: string;
   created_at: string;
   author?: { full_name: string | null; username: string | null; avatar_url: string | null } | null;
+}
+
+interface AudioBookGroup {
+  book: Playlist;
+  audios: AudioItem[];
 }
 
 export function MediaLibraryPage({
@@ -44,13 +56,23 @@ export function MediaLibraryPage({
   onSelectScholar: (scholarId: string) => void;
 }) {
   const { lang, t, user, requireAuth } = useAuth();
-  const { playAudio, currentAudio, isPlaying } = usePlayer();
+  const {
+    playAudio,
+    currentAudio,
+    isPlaying,
+    offlineSavedIds,
+    savingOfflineId,
+    saveAudioForOffline,
+    removeAudioFromOffline,
+  } = usePlayer();
 
   const [tab, setTab] = useState<'all' | 'featured' | 'playlists' | 'recent' | 'favorites'>('all');
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('all');
   const [categories, setCategories] = useState<Category[]>([]);
   const [audios, setAudios] = useState<AudioItem[]>([]);
+  const [books, setBooks] = useState<AudioBookGroup[]>([]);
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [selectedPlaylist, setSelectedPlaylist] = useState<Playlist | null>(null);
@@ -84,6 +106,10 @@ export function MediaLibraryPage({
   }, []);
 
   useEffect(() => {
+    setSelectedBookId(null);
+  }, [mode, tab]);
+
+  useEffect(() => {
     if (selectedVideoId) return;
     let active = true;
     async function load() {
@@ -93,7 +119,7 @@ export function MediaLibraryPage({
       if (tab === 'playlists') {
         const { data } = await supabase
           .from('playlists')
-          .select('*')
+          .select('*, scholar:scholars(*)')
           .or(`is_public.eq.true${user ? `,owner_id.eq.${user.id}` : ''}`)
           .in('media_type', [mode === 'audios' ? 'audio' : 'video', 'mixed'])
           .order('is_featured', { ascending: false })
@@ -108,6 +134,7 @@ export function MediaLibraryPage({
       if ((tab === 'recent' || tab === 'favorites') && !user) {
         if (active) {
           setAudios([]);
+          setBooks([]);
           setVideos([]);
           setLoading(false);
         }
@@ -151,13 +178,67 @@ export function MediaLibraryPage({
           return;
         }
 
-        let q = supabase.from('audios').select('*, scholar:scholars(*)').eq('is_published', true);
-        if (tab === 'featured') q = q.eq('is_featured', true);
-        if (categoryId !== 'all') q = q.eq('category_id', categoryId);
-        if (search.trim()) q = q.ilike('title', `%${search.trim()}%`);
-        const { data } = await q.order('published_at', { ascending: false }).limit(60);
+        // Books-first loading for All / Featured Audios
+        let bookQ = supabase
+          .from('playlists')
+          .select('*, scholar:scholars(*)')
+          .eq('is_public', true)
+          .in('media_type', ['audio', 'mixed'])
+          .order('is_featured', { ascending: false })
+          .order('created_at', { ascending: false });
+        if (tab === 'featured') bookQ = bookQ.eq('is_featured', true);
+        if (categoryId !== 'all') bookQ = bookQ.eq('category_id', categoryId);
+
+        let audioQ = supabase.from('audios').select('*, scholar:scholars(*)').eq('is_published', true);
+        if (tab === 'featured') audioQ = audioQ.eq('is_featured', true);
+        if (categoryId !== 'all') audioQ = audioQ.eq('category_id', categoryId);
+
+        const [booksRes, audiosRes] = await Promise.all([
+          bookQ.limit(100),
+          audioQ.order('published_at', { ascending: false }).limit(200),
+        ]);
+
+        const rawBooks = (booksRes.data as Playlist[]) || [];
+        const rawAudios = (audiosRes.data as AudioItem[]) || [];
+
+        let grouped: AudioBookGroup[] = [];
+        if (rawBooks.length > 0) {
+          const bookIds = rawBooks.map((b) => b.id);
+          const { data: itemsData } = await supabase
+            .from('playlist_items')
+            .select('playlist_id, position, audio:audios(*, scholar:scholars(*))')
+            .in('playlist_id', bookIds)
+            .order('position', { ascending: true });
+
+          const rows = (itemsData || []) as unknown as {
+            playlist_id: string;
+            position: number;
+            audio: AudioItem | null;
+          }[];
+
+          grouped = rawBooks.map((book) => {
+            const bookAudios = rows
+              .filter(
+                (r) =>
+                  r.playlist_id === book.id &&
+                  r.audio &&
+                  r.audio.is_published &&
+                  (categoryId === 'all' || r.audio.category_id === categoryId)
+              )
+              .map((r) => {
+                const a = r.audio as AudioItem;
+                return {
+                  ...a,
+                  scholar: a.scholar || book.scholar || null,
+                };
+              });
+            return { book, audios: bookAudios };
+          });
+        }
+
         if (active) {
-          setAudios((data as AudioItem[]) || []);
+          setBooks(grouped);
+          setAudios(rawAudios);
           setLoading(false);
         }
       } else {
@@ -246,16 +327,35 @@ export function MediaLibraryPage({
           p_entity_id: vid.id,
         });
         if (user) {
-          void supabase.from('recently_played').upsert(
-            {
-              user_id: user.id,
-              media_type: 'video',
-              video_id: vid.id,
-              duration_seconds: vid.duration_seconds || 0,
-              last_played_at: new Date().toISOString(),
-            },
-            { onConflict: 'user_id,video_id' }
-          );
+          void (async () => {
+            try {
+              const { data: existing } = await supabase
+                .from('recently_played')
+                .select('id')
+                .eq('user_id', user.id)
+                .eq('video_id', vid.id)
+                .maybeSingle();
+              if (existing?.id) {
+                await supabase
+                  .from('recently_played')
+                  .update({
+                    duration_seconds: vid.duration_seconds || 0,
+                    last_played_at: new Date().toISOString(),
+                  })
+                  .eq('id', existing.id);
+              } else {
+                await supabase.from('recently_played').insert({
+                  user_id: user.id,
+                  media_type: 'video',
+                  video_id: vid.id,
+                  duration_seconds: vid.duration_seconds || 0,
+                  last_played_at: new Date().toISOString(),
+                });
+              }
+            } catch {
+              // Ignore history sync errors
+            }
+          })();
 
           const [fav, bm, fol] = await Promise.all([
             supabase
@@ -293,6 +393,36 @@ export function MediaLibraryPage({
     };
   }, [selectedVideoId, user]);
 
+  const unassignedAudios = useMemo(() => {
+    const assignedIds = new Set<string>();
+    books.forEach((b) => b.audios.forEach((a) => assignedIds.add(a.id)));
+    const q = search.trim().toLowerCase();
+    return audios.filter((a) => {
+      if (assignedIds.has(a.id)) return false;
+      if (!q) return true;
+      return (
+        a.title.toLowerCase().includes(q) ||
+        (a.scholar?.full_name || '').toLowerCase().includes(q)
+      );
+    });
+  }, [audios, books, search]);
+
+  const filteredBooks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return books;
+    return books.filter(
+      (b) =>
+        b.book.title.toLowerCase().includes(q) ||
+        (b.book.scholar?.full_name || '').toLowerCase().includes(q) ||
+        b.audios.some((a) => a.title.toLowerCase().includes(q))
+    );
+  }, [books, search]);
+
+  const selectedBook = useMemo(
+    () => books.find((b) => b.book.id === selectedBookId) || null,
+    [books, selectedBookId]
+  );
+
   const openPlaylist = async (pl: Playlist) => {
     setSelectedPlaylist(pl);
     const { data } = await supabase
@@ -304,7 +434,12 @@ export function MediaLibraryPage({
       audio: AudioItem | null;
       video: VideoItem | null;
     }[];
-    setPlaylistAudios(rows.map((r) => r.audio).filter(Boolean) as AudioItem[]);
+    setPlaylistAudios(
+      rows
+        .map((r) => r.audio)
+        .filter(Boolean)
+        .map((a) => ({ ...(a as AudioItem), scholar: a!.scholar || pl.scholar || null }))
+    );
     setPlaylistVideos(rows.map((r) => r.video).filter(Boolean) as VideoItem[]);
   };
 
@@ -376,8 +511,7 @@ export function MediaLibraryPage({
     }
   };
 
-  const postVideoComment = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitVideoComment = async () => {
     if (!videoDetail || !newComment.trim() || !requireAuth() || !user) return;
     const { data } = await supabase
       .from('media_comments')
@@ -393,6 +527,127 @@ export function MediaLibraryPage({
       setVideoComments((prev) => [data as unknown as MediaCommentRow, ...prev]);
       setNewComment('');
     }
+  };
+
+  const postVideoComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitVideoComment();
+  };
+
+  const renderAudioRow = (audio: AudioItem, listQueue: AudioItem[], trackNumber?: number) => {
+    const active = currentAudio?.id === audio.id && isPlaying;
+    const isSavedOffline = offlineSavedIds.has(audio.id);
+    const isSavingOffline = savingOfflineId === audio.id;
+    const thumb = audio.scholar?.profile_image_url || audio.cover_image_url || LOGO_SRC;
+
+    return (
+      <div
+        key={audio.id}
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm"
+      >
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          {typeof trackNumber === 'number' && (
+            <span className="w-6 text-center text-xs font-mono font-bold text-[#64748B] dark:text-[#BDBDBD] tabular-nums shrink-0">
+              {String(trackNumber).padStart(2, '0')}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => playAudio(audio, listQueue)}
+            aria-label={t.media.play}
+            className="relative h-11 w-11 shrink-0 rounded-full overflow-hidden border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] cursor-pointer"
+          >
+            <img src={thumb} alt={audio.scholar?.full_name || audio.title} className="h-full w-full object-cover opacity-85" />
+            <span className="absolute inset-0 flex items-center justify-center bg-[#0F172A]/45 dark:bg-black/45 text-[#FFFFFF] dark:text-[#FFA500]">
+              {active ? <Volume2 className="h-5 w-5" /> : <Play className="h-5 w-5 fill-current ms-0.5" />}
+            </span>
+          </button>
+          <div className="min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => playAudio(audio, listQueue)}
+              className="block w-full truncate text-start text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+            >
+              {audio.title}
+            </button>
+            <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
+              {audio.scholar?.full_name || t.brandName} ·{' '}
+              <span className="font-mono tabular-nums">
+                {formatDuration(audio.duration_seconds)}
+              </span>{' '}
+              · {formatCompactCount(audio.plays_count)} plays
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            disabled={isSavingOffline}
+            onClick={() => {
+              void triggerHaptic('light');
+              if (isSavedOffline) {
+                void removeAudioFromOffline(audio.id);
+              } else {
+                void saveAudioForOffline(audio);
+              }
+            }}
+            title={isSavedOffline ? t.media.savedOffline : t.media.saveOffline}
+            aria-label={isSavedOffline ? t.media.savedOffline : t.media.saveOffline}
+            className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border cursor-pointer transition-colors ${
+              isSavedOffline
+                ? 'border-[#2563EB] bg-[#EFF6FF] text-[#2563EB] dark:border-[#FFA500] dark:bg-[#FFA500]/15 dark:text-[#FFA500]'
+                : 'border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500]'
+            }`}
+          >
+            {isSavingOffline ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : isSavedOffline ? (
+              <CheckCircle2 className="h-4 w-4" />
+            ) : (
+              <CloudDownload className="h-4 w-4" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleShareAudio(audio)}
+            title={t.media.share}
+            aria-label={t.media.share}
+            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500] cursor-pointer"
+          >
+            {copiedAudioId === audio.id ? (
+              <Check className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+            ) : (
+              <Share2 className="h-4 w-4" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (requireAuth()) setPlaylistTarget({ type: 'audio', id: audio.id });
+            }}
+            title={t.media.addToPlaylist}
+            aria-label={t.media.addToPlaylist}
+            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500] cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+          {audio.is_downloadable && (
+            <a
+              href={normalizeMediaUrl(audio.audio_url)}
+              download
+              target="_blank"
+              rel="noreferrer"
+              title={t.media.download}
+              aria-label={t.media.download}
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500]"
+            >
+              <Download className="h-4 w-4" />
+            </a>
+          )}
+        </div>
+      </div>
+    );
   };
 
   // Video Detail Player Screen
@@ -529,7 +784,7 @@ export function MediaLibraryPage({
           )}
         </div>
 
-        {/* Personal Lecture Study Notes (Offline LocalStorage) */}
+        {/* Personal Lecture Study Notes */}
         <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-3 shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
@@ -558,18 +813,17 @@ export function MediaLibraryPage({
           <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
             {t.media.comments} ({videoComments.length})
           </h2>
-          <form onSubmit={postVideoComment} className="flex items-center gap-2 min-w-0">
-            <input
-              type="text"
-              size={1}
+          <form onSubmit={postVideoComment} className="flex items-end gap-2 min-w-0">
+            <AutoGrowTextarea
               value={newComment}
               onChange={(e) => setNewComment(e.target.value)}
+              onSubmitEnter={() => void submitVideoComment()}
               placeholder={t.media.writeComment}
               className="w-0 min-w-0 flex-1 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
             />
             <button
               type="submit"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 sm:px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer"
+              className="shrink-0 min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 sm:px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
               <span>{t.media.post}</span>
@@ -590,7 +844,9 @@ export function MediaLibraryPage({
                   <p className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] truncate">
                     {c.author?.full_name || c.author?.username || 'Member'}
                   </p>
-                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-0.5 break-words">{c.content}</p>
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-0.5 break-words whitespace-pre-wrap">
+                    {c.content}
+                  </p>
                 </div>
               </div>
             ))}
@@ -611,16 +867,24 @@ export function MediaLibraryPage({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-          {mode === 'audios' ? t.media.audiosTitle : t.media.videosTitle}
-        </h1>
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+            {mode === 'audios' ? t.media.audiosTitle : t.media.videosTitle}
+          </h1>
+          {mode === 'audios' && (tab === 'all' || tab === 'featured') && !selectedBook && (
+            <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">{t.media.booksSubtitle}</p>
+          )}
+        </div>
       </div>
 
       {/* Tabs */}
       <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1">
         {(
           [
-            { id: 'all', label: t.media.allTab },
+            {
+              id: 'all',
+              label: mode === 'audios' ? t.media.allAudiosLabel : t.media.allTab,
+            },
             { id: 'featured', label: t.media.featuredTab },
             { id: 'playlists', label: t.media.playlistsTab },
             { id: 'recent', label: t.media.recentlyPlayedTab },
@@ -634,6 +898,7 @@ export function MediaLibraryPage({
               if ((tb.id === 'recent' || tb.id === 'favorites') && !requireAuth()) return;
               void triggerHaptic('light');
               setTab(tb.id);
+              setSelectedBookId(null);
             }}
             className={`whitespace-nowrap shrink-0 min-h-[40px] rounded-lg px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
               tab === tb.id
@@ -647,7 +912,7 @@ export function MediaLibraryPage({
       </div>
 
       {/* Search & Category */}
-      {tab !== 'playlists' && tab !== 'recent' && tab !== 'favorites' && (
+      {tab !== 'playlists' && tab !== 'recent' && tab !== 'favorites' && !selectedBook && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] min-w-0">
           <div className="relative min-w-0">
             <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B] dark:text-[#BDBDBD]" />
@@ -696,33 +961,7 @@ export function MediaLibraryPage({
             <h2 className="font-display text-xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
               {selectedPlaylist.title}
             </h2>
-            {playlistAudios.map((a) => (
-              <div
-                key={a.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => playAudio(a, playlistAudios)}
-                    className="h-9 w-9 shrink-0 rounded-full bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                      {a.title}
-                    </p>
-                    <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
-                      {a.scholar?.full_name || t.brandName}
-                    </p>
-                  </div>
-                </div>
-                <span className="shrink-0 text-xs font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
-                  {formatDuration(a.duration_seconds)}
-                </span>
-              </div>
-            ))}
+            {playlistAudios.map((a, idx) => renderAudioRow(a, playlistAudios, idx + 1))}
             {playlistVideos.map((v) => (
               <button
                 key={v.id}
@@ -756,6 +995,7 @@ export function MediaLibraryPage({
                     {pl.title}
                   </p>
                   <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                    {pl.scholar?.full_name ? `${pl.scholar.full_name} · ` : ''}
                     {pl.items_count} items
                   </p>
                 </div>
@@ -764,92 +1004,157 @@ export function MediaLibraryPage({
           </div>
         )
       ) : mode === 'audios' ? (
-        audios.length === 0 ? (
+        tab === 'recent' || tab === 'favorites' ? (
+          audios.length === 0 ? (
+            <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center shadow-sm">
+              <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.media.noAudios}</p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">{audios.map((a) => renderAudioRow(a, audios))}</div>
+          )
+        ) : selectedBook ? (
+          /* Book Detail View: Shows Scholar attribution & numbered tracks inside chosen Book */
+          <div className="space-y-5">
+            <button
+              type="button"
+              onClick={() => setSelectedBookId(null)}
+              className="inline-flex items-center gap-2 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500] cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>{t.scholars.backToBooks}</span>
+            </button>
+
+            <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+              <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                <img
+                  src={
+                    selectedBook.book.scholar?.profile_image_url ||
+                    selectedBook.book.cover_image_url ||
+                    LOGO_SRC
+                  }
+                  alt={selectedBook.book.scholar?.full_name || selectedBook.book.title}
+                  className="h-16 w-16 rounded-2xl object-cover border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] shrink-0"
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                    <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.scholars.books}</span>
+                  </div>
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#0F172A] dark:text-[#FFFFFF] break-words">
+                    {selectedBook.book.title}
+                  </h2>
+                  {selectedBook.book.scholar && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectScholar(selectedBook.book.scholar!.id)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+                    >
+                      <span>
+                        {selectedBook.book.scholar.title_prefix
+                          ? `${selectedBook.book.scholar.title_prefix} `
+                          : ''}
+                        {selectedBook.book.scholar.full_name}
+                      </span>
+                      {selectedBook.book.scholar.is_verified && (
+                        <BadgeCheck className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                      )}
+                    </button>
+                  )}
+                  <p className="text-xs text-[#64748B] dark:text-[#BDBDBD] tabular-nums">
+                    {selectedBook.audios.length} {t.scholars.lessonsCount}
+                  </p>
+                </div>
+              </div>
+
+              {selectedBook.audios.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => playAudio(selectedBook.audios[0], selectedBook.audios)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-4 py-2.5 text-xs font-bold cursor-pointer shadow-sm"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>{t.scholars.playAll}</span>
+                </button>
+              )}
+            </div>
+
+            {selectedBook.audios.length === 0 ? (
+              <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-8 text-center">
+                <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.media.noAudios}</p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {selectedBook.audios.map((a, idx) => renderAudioRow(a, selectedBook.audios, idx + 1))}
+              </div>
+            )}
+          </div>
+        ) : filteredBooks.length === 0 && unassignedAudios.length === 0 ? (
           <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center shadow-sm">
             <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.media.noAudios}</p>
           </div>
         ) : (
-          <div className="space-y-2.5">
-            {audios.map((audio) => {
-              const active = currentAudio?.id === audio.id && isPlaying;
-              return (
-                <div
-                  key={audio.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm"
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
+          /* Books-First Browser */
+          <div className="space-y-6">
+            {filteredBooks.length > 0 && (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredBooks.map(({ book, audios: bookAudios }) => {
+                  const scholar = book.scholar;
+                  const artwork = scholar?.profile_image_url || book.cover_image_url || LOGO_SRC;
+                  const count = bookAudios.length || book.items_count;
+                  return (
                     <button
-                      type="button"
-                      onClick={() => playAudio(audio, audios)}
-                      aria-label={t.media.play}
-                      className="h-11 w-11 shrink-0 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] flex items-center justify-center cursor-pointer"
-                    >
-                      {active ? (
-                        <Volume2 className="h-5 w-5" />
-                      ) : (
-                        <Play className="h-5 w-5 fill-current ms-0.5" />
-                      )}
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={() => playAudio(audio, audios)}
-                        className="block w-full truncate text-start text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
-                      >
-                        {audio.title}
-                      </button>
-                      <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
-                        {audio.scholar?.full_name || t.brandName} ·{' '}
-                        <span className="font-mono tabular-nums">
-                          {formatDuration(audio.duration_seconds)}
-                        </span>{' '}
-                        · {formatCompactCount(audio.plays_count)} plays
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => void handleShareAudio(audio)}
-                      title={t.media.share}
-                      aria-label={t.media.share}
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500] cursor-pointer"
-                    >
-                      {copiedAudioId === audio.id ? (
-                        <Check className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
-                      ) : (
-                        <Share2 className="h-4 w-4" />
-                      )}
-                    </button>
-                    <button
+                      key={book.id}
                       type="button"
                       onClick={() => {
-                        if (requireAuth()) setPlaylistTarget({ type: 'audio', id: audio.id });
+                        void triggerHaptic('light');
+                        setSelectedBookId(book.id);
                       }}
-                      title={t.media.addToPlaylist}
-                      aria-label={t.media.addToPlaylist}
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500] cursor-pointer"
+                      className="group flex items-center gap-3.5 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer shadow-sm min-w-0"
                     >
-                      <Plus className="h-4 w-4" />
+                      <div className="relative h-16 w-16 shrink-0 rounded-xl overflow-hidden border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B]">
+                        <img
+                          src={artwork}
+                          alt={scholar?.full_name || book.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform"
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <h3 className="font-display text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FFFFFF] line-clamp-2">
+                          {book.title}
+                        </h3>
+                        <p className="flex items-center gap-1 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500] truncate">
+                          <span className="truncate">
+                            {scholar
+                              ? `${scholar.title_prefix ? `${scholar.title_prefix} ` : ''}${scholar.full_name}`
+                              : t.brandName}
+                          </span>
+                          {scholar?.is_verified && <BadgeCheck className="h-3.5 w-3.5 shrink-0" />}
+                        </p>
+                        <p className="text-[11px] font-mono tabular-nums text-[#64748B] dark:text-[#BDBDBD]">
+                          {count} {t.scholars.lessonsCount}
+                        </p>
+                      </div>
+
+                      <ChevronRight className="h-5 w-5 text-[#64748B] dark:text-[#BDBDBD] group-hover:text-[#2563EB] dark:group-hover:text-[#FFA500] shrink-0" />
                     </button>
-                    {audio.is_downloadable && (
-                      <a
-                        href={audio.audio_url}
-                        download
-                        target="_blank"
-                        rel="noreferrer"
-                        title={t.media.download}
-                        aria-label={t.media.download}
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] hover:text-[#2563EB] dark:hover:border-[#FFA500] dark:hover:text-[#FFA500]"
-                      >
-                        <Download className="h-4 w-4" />
-                      </a>
-                    )}
-                  </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {unassignedAudios.length > 0 && (
+              <div className="space-y-3">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                  {t.scholars.otherAudios}
+                </h2>
+                <div className="space-y-2.5">
+                  {unassignedAudios.map((a) => renderAudioRow(a, unassignedAudios))}
                 </div>
-              );
-            })}
+              </div>
+            )}
           </div>
         )
       ) : videos.length === 0 ? (

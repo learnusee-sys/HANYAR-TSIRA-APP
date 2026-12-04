@@ -1,4 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  cacheAudioOffline,
+  getOfflineAudioObjectUrl,
+  getSavedOfflineAudioIds,
+  isAutoOfflineEnabled,
+  normalizeMediaUrl,
+  removeOfflineAudio,
+  setAutoOfflineEnabled,
+} from '../lib/offlineAudio';
 import { supabase } from '../lib/supabase';
 import type { AudioItem } from '../types/database';
 import { useAuth } from './AuthContext';
@@ -10,6 +19,8 @@ interface PlayerContextValue {
   currentAudio: AudioItem | null;
   queue: AudioItem[];
   isPlaying: boolean;
+  isBuffering: boolean;
+  playbackError: string | null;
   currentTime: number;
   duration: number;
   speed: PlaybackSpeed;
@@ -19,6 +30,7 @@ interface PlayerContextValue {
   setIsFullPlayerOpen: (open: boolean) => void;
   playAudio: (audio: AudioItem, nextQueue?: AudioItem[]) => void;
   togglePlay: () => void;
+  retryPlayback: () => void;
   seekTo: (seconds: number) => void;
   skipBy: (deltaSeconds: number) => void;
   playNext: () => void;
@@ -27,6 +39,15 @@ interface PlayerContextValue {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   closePlayer: () => void;
+  sleepRemainingSec: number;
+  setSleepTimerMinutes: (minutes: number) => void;
+  autoSaveOffline: boolean;
+  setAutoSaveOffline: (enabled: boolean) => void;
+  offlineSavedIds: Set<string>;
+  savingOfflineId: string | null;
+  saveAudioForOffline: (audio: AudioItem) => Promise<boolean>;
+  removeAudioFromOffline: (audioId: string) => Promise<void>;
+  refreshOfflineState: () => void;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -34,34 +55,181 @@ const PlayerContext = createContext<PlayerContextValue | null>(null);
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const activeObjectUrlRef = useRef<string | null>(null);
+  const playRequestIdRef = useRef(0);
+  const currentAudioRef = useRef<AudioItem | null>(null);
+  const speedRef = useRef<PlaybackSpeed>(1);
+
   const [currentAudio, setCurrentAudio] = useState<AudioItem | null>(null);
   const [queue, setQueue] = useState<AudioItem[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speed, setSpeedState] = useState<PlaybackSpeed>(1);
   const [shuffle, setShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
   const [isFullPlayerOpen, setIsFullPlayerOpen] = useState(false);
+  const [sleepRemainingSec, setSleepRemainingSec] = useState(0);
+
+  const [autoSaveOffline, setAutoSaveOfflineState] = useState<boolean>(() => isAutoOfflineEnabled());
+  const [offlineSavedIds, setOfflineSavedIds] = useState<Set<string>>(() => getSavedOfflineAudioIds());
+  const [savingOfflineId, setSavingOfflineId] = useState<string | null>(null);
+
+  currentAudioRef.current = currentAudio;
+  speedRef.current = speed;
 
   const playNextRef = useRef<() => void>(() => {});
 
+  const revokeActiveBlobUrl = useCallback(() => {
+    if (activeObjectUrlRef.current) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
+    }
+  }, []);
+
+  const refreshOfflineState = useCallback(() => {
+    setOfflineSavedIds(getSavedOfflineAudioIds());
+    setAutoSaveOfflineState(isAutoOfflineEnabled());
+  }, []);
+
+  const setAutoSaveOffline = useCallback((enabled: boolean) => {
+    setAutoOfflineEnabled(enabled);
+    setAutoSaveOfflineState(enabled);
+  }, []);
+
+  const saveAudioForOffline = useCallback(async (audio: AudioItem): Promise<boolean> => {
+    setSavingOfflineId(audio.id);
+    const res = await cacheAudioOffline(audio);
+    setSavingOfflineId((prev) => (prev === audio.id ? null : prev));
+    if (res.ok) {
+      setOfflineSavedIds(getSavedOfflineAudioIds());
+      return true;
+    }
+    return false;
+  }, []);
+
+  const removeAudioFromOffline = useCallback(async (audioId: string) => {
+    await removeOfflineAudio(audioId);
+    setOfflineSavedIds(getSavedOfflineAudioIds());
+  }, []);
+
   const recordRecentlyPlayed = useCallback(
     async (audio: AudioItem, progressSeconds: number) => {
-      if (!user) return;
-      await supabase.from('recently_played').upsert(
-        {
-          user_id: user.id,
-          media_type: 'audio',
-          audio_id: audio.id,
+      if (!user || !navigator.onLine) return;
+      try {
+        const { data: existing } = await supabase
+          .from('recently_played')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('audio_id', audio.id)
+          .maybeSingle();
+
+        const payload = {
           progress_seconds: Math.floor(progressSeconds),
-          duration_seconds: Math.floor(audio.duration_seconds || duration || 0),
+          duration_seconds: Math.floor(audio.duration_seconds || 0),
           last_played_at: new Date().toISOString(),
-        },
-        { onConflict: 'user_id,audio_id' }
-      );
+        };
+
+        if (existing?.id) {
+          await supabase.from('recently_played').update(payload).eq('id', existing.id);
+        } else {
+          await supabase.from('recently_played').insert({
+            user_id: user.id,
+            media_type: 'audio',
+            audio_id: audio.id,
+            ...payload,
+          });
+        }
+      } catch {
+        // Never block audio playback when history sync fails
+      }
     },
-    [user, duration]
+    [user]
+  );
+
+  const loadAndStartAudio = useCallback(
+    async (audio: AudioItem, reqId: number) => {
+      const el = audioRef.current;
+      if (!el) return;
+
+      const remoteUrl = normalizeMediaUrl(audio.audio_url);
+      if (!remoteUrl) {
+        setPlaybackError('Audio file link is missing or invalid.');
+        setIsBuffering(false);
+        setIsPlaying(false);
+        return;
+      }
+
+      setIsBuffering(true);
+      setPlaybackError(null);
+
+      // Try local offline cache first so offline & repeat plays start instantaneously
+      const cachedBlobUrl = await getOfflineAudioObjectUrl(audio.audio_url);
+      if (playRequestIdRef.current !== reqId) {
+        if (cachedBlobUrl) URL.revokeObjectURL(cachedBlobUrl);
+        return;
+      }
+
+      revokeActiveBlobUrl();
+      if (cachedBlobUrl) {
+        activeObjectUrlRef.current = cachedBlobUrl;
+      }
+
+      const sourceToPlay = cachedBlobUrl || remoteUrl;
+      try {
+        el.pause();
+        el.src = sourceToPlay;
+        el.playbackRate = speedRef.current;
+        el.load();
+
+        const playPromise = el.play();
+        if (playPromise) {
+          await playPromise;
+        }
+        if (playRequestIdRef.current !== reqId) return;
+
+        setIsBuffering(false);
+        setIsPlaying(true);
+
+        // Background auto-save to device when setting is enabled
+        if (autoSaveOffline && !cachedBlobUrl && navigator.onLine) {
+          void saveAudioForOffline(audio);
+        }
+      } catch (err) {
+        if (playRequestIdRef.current !== reqId) return;
+        const name = err instanceof Error ? err.name : '';
+        if (name === 'AbortError') return;
+
+        // If cached blob failed for any reason, fall back cleanly to remote stream
+        if (cachedBlobUrl && navigator.onLine) {
+          revokeActiveBlobUrl();
+          try {
+            el.src = remoteUrl;
+            el.playbackRate = speedRef.current;
+            el.load();
+            await el.play();
+            setIsBuffering(false);
+            setIsPlaying(true);
+            return;
+          } catch {
+            // Continue to error display below
+          }
+        }
+
+        setIsBuffering(false);
+        setIsPlaying(false);
+        if (name === 'NotAllowedError') {
+          setPlaybackError('Tap Play to start audio playback.');
+        } else if (!navigator.onLine) {
+          setPlaybackError('You are offline and this audio is not saved on your device yet.');
+        } else {
+          setPlaybackError('Unable to play this audio right now. Check connection or tap Retry.');
+        }
+      }
+    },
+    [autoSaveOffline, revokeActiveBlobUrl, saveAudioForOffline]
   );
 
   const playAudio = useCallback(
@@ -73,43 +241,63 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       }
 
       setCurrentAudio(audio);
+      currentAudioRef.current = audio;
       setCurrentTime(0);
       setDuration(audio.duration_seconds || 0);
-      setIsPlaying(true);
+      setPlaybackError(null);
 
-      const el = audioRef.current;
-      if (el) {
-        el.src = audio.audio_url;
-        el.playbackRate = speed;
-        void el.play().catch(() => {
-          setIsPlaying(false);
+      const reqId = ++playRequestIdRef.current;
+      void loadAndStartAudio(audio, reqId);
+
+      if (navigator.onLine) {
+        void supabase.rpc('increment_media_counter', {
+          p_entity_type: 'audio',
+          p_entity_id: audio.id,
         });
+        void recordRecentlyPlayed(audio, 0);
       }
-
-      void supabase.rpc('increment_media_counter', {
-        p_entity_type: 'audio',
-        p_entity_id: audio.id,
-      });
-      void recordRecentlyPlayed(audio, 0);
     },
-    [speed, recordRecentlyPlayed]
+    [loadAndStartAudio, recordRecentlyPlayed]
   );
+
+  const retryPlayback = useCallback(() => {
+    const audio = currentAudioRef.current;
+    if (!audio) return;
+    const reqId = ++playRequestIdRef.current;
+    void loadAndStartAudio(audio, reqId);
+  }, [loadAndStartAudio]);
 
   const togglePlay = useCallback(() => {
     const el = audioRef.current;
-    if (!el || !currentAudio) return;
+    const audio = currentAudioRef.current;
+    if (!el || !audio) return;
+
     if (el.paused) {
-      void el.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+      if (!el.src || playbackError) {
+        retryPlayback();
+        return;
+      }
+      setPlaybackError(null);
+      void el
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch((err) => {
+          const name = err instanceof Error ? err.name : '';
+          if (name !== 'AbortError') {
+            retryPlayback();
+          }
+        });
     } else {
       el.pause();
       setIsPlaying(false);
     }
-  }, [currentAudio]);
+  }, [playbackError, retryPlayback]);
 
   const seekTo = useCallback((seconds: number) => {
     const el = audioRef.current;
     if (!el) return;
-    const clamped = Math.max(0, Math.min(seconds, el.duration || seconds));
+    const maxVal = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : seconds;
+    const clamped = Math.max(0, Math.min(seconds, maxVal));
     el.currentTime = clamped;
     setCurrentTime(clamped);
   }, []);
@@ -127,7 +315,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (!currentAudio || queue.length === 0) return;
     if (repeatMode === 'one') {
       seekTo(0);
-      void audioRef.current?.play();
+      void audioRef.current?.play().catch(() => {});
       return;
     }
     if (shuffle && queue.length > 1) {
@@ -166,6 +354,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const setSpeed = useCallback((nextSpeed: PlaybackSpeed) => {
     setSpeedState(nextSpeed);
+    speedRef.current = nextSpeed;
     if (audioRef.current) {
       audioRef.current.playbackRate = nextSpeed;
     }
@@ -177,16 +366,45 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setRepeatMode((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'));
   }, []);
 
+  const setSleepTimerMinutes = useCallback((minutes: number) => {
+    setSleepRemainingSec(Math.max(0, Math.round(minutes * 60)));
+  }, []);
+
   const closePlayer = useCallback(() => {
+    playRequestIdRef.current += 1;
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current.src = '';
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
     }
+    revokeActiveBlobUrl();
     setCurrentAudio(null);
+    currentAudioRef.current = null;
     setIsPlaying(false);
+    setIsBuffering(false);
+    setPlaybackError(null);
     setIsFullPlayerOpen(false);
     setCurrentTime(0);
-  }, []);
+    setSleepRemainingSec(0);
+  }, [revokeActiveBlobUrl]);
+
+  // Active Sleep Timer countdown
+  useEffect(() => {
+    if (sleepRemainingSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setSleepRemainingSec((prev) => {
+        if (prev <= 1) {
+          if (audioRef.current && !audioRef.current.paused) {
+            audioRef.current.pause();
+          }
+          setIsPlaying(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [sleepRemainingSec]);
 
   const togglePlayRef = useRef<() => void>(() => {});
   const playPreviousRef = useRef<() => void>(() => {});
@@ -213,7 +431,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       `${import.meta.env.BASE_URL}pwa-512x512.png`,
       window.location.href
     ).toString();
-    const artUrl = currentAudio.cover_image_url || currentAudio.scholar?.profile_image_url || fallbackArt;
+    const artUrl =
+      currentAudio.scholar?.profile_image_url || currentAudio.cover_image_url || fallbackArt;
 
     try {
       ms.metadata = new MediaMetadata({
@@ -275,30 +494,66 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const el = new Audio();
-    el.preload = 'metadata';
+    el.preload = 'auto';
     audioRef.current = el;
 
     const onTime = () => setCurrentTime(el.currentTime || 0);
-    const onMeta = () => setDuration(el.duration || 0);
-    const onPlay = () => setIsPlaying(true);
+    const onMeta = () => {
+      if (Number.isFinite(el.duration) && el.duration > 0) {
+        setDuration(el.duration);
+      }
+    };
+    const onWaiting = () => setIsBuffering(true);
+    const onCanPlay = () => {
+      setIsBuffering(false);
+      setPlaybackError(null);
+    };
+    const onPlay = () => {
+      setIsPlaying(true);
+      setPlaybackError(null);
+    };
+    const onPlaying = () => {
+      setIsBuffering(false);
+      setIsPlaying(true);
+      setPlaybackError(null);
+    };
     const onPause = () => setIsPlaying(false);
     const onEnded = () => playNextRef.current();
+    const onError = () => {
+      if (!currentAudioRef.current || !el.src) return;
+      setIsBuffering(false);
+      setIsPlaying(false);
+      setPlaybackError(
+        !navigator.onLine
+          ? 'Offline: audio could not be loaded.'
+          : 'Audio stream could not be loaded. Tap Retry.'
+      );
+    };
 
     el.addEventListener('timeupdate', onTime);
     el.addEventListener('loadedmetadata', onMeta);
+    el.addEventListener('waiting', onWaiting);
+    el.addEventListener('canplay', onCanPlay);
     el.addEventListener('play', onPlay);
+    el.addEventListener('playing', onPlaying);
     el.addEventListener('pause', onPause);
     el.addEventListener('ended', onEnded);
+    el.addEventListener('error', onError);
 
     return () => {
       el.pause();
+      revokeActiveBlobUrl();
       el.removeEventListener('timeupdate', onTime);
       el.removeEventListener('loadedmetadata', onMeta);
+      el.removeEventListener('waiting', onWaiting);
+      el.removeEventListener('canplay', onCanPlay);
       el.removeEventListener('play', onPlay);
+      el.removeEventListener('playing', onPlaying);
       el.removeEventListener('pause', onPause);
       el.removeEventListener('ended', onEnded);
+      el.removeEventListener('error', onError);
     };
-  }, []);
+  }, [revokeActiveBlobUrl]);
 
   return (
     <PlayerContext.Provider
@@ -306,6 +561,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         currentAudio,
         queue,
         isPlaying,
+        isBuffering,
+        playbackError,
         currentTime,
         duration,
         speed,
@@ -315,6 +572,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         setIsFullPlayerOpen,
         playAudio,
         togglePlay,
+        retryPlayback,
         seekTo,
         skipBy,
         playNext,
@@ -323,6 +581,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         toggleShuffle,
         cycleRepeat,
         closePlayer,
+        sleepRemainingSec,
+        setSleepTimerMinutes,
+        autoSaveOffline,
+        setAutoSaveOffline,
+        offlineSavedIds,
+        savingOfflineId,
+        saveAudioForOffline,
+        removeAudioFromOffline,
+        refreshOfflineState,
       }}
     >
       {children}

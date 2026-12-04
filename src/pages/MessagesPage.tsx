@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, FileText, Paperclip, Plus, Search, Send, X } from 'lucide-react';
+import { AutoGrowTextarea } from '../components/AutoGrowTextarea';
 import { useAuth } from '../context/AuthContext';
 import { supabase, uploadStorageFile } from '../lib/supabase';
 import type { Conversation, DirectMessage, MessageAttachment, Profile } from '../types/database';
@@ -223,9 +224,8 @@ export function MessagesPage({
     }
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user || !activeConvId || (!text.trim() && !attachmentFile)) return;
+  const sendMessage = async () => {
+    if (!user || !activeConvId || sending || (!text.trim() && !attachmentFile)) return;
     setSending(true);
 
     const { data: msgRow, error } = await supabase
@@ -272,6 +272,11 @@ export function MessagesPage({
       void loadConversations();
     }
     setSending(false);
+  };
+
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    void sendMessage();
   };
 
   if (!user) {
@@ -413,9 +418,9 @@ export function MessagesPage({
 
               <form
                 onSubmit={handleSend}
-                className="shrink-0 flex items-center gap-2 border-t border-[#DBEAFE] dark:border-[#333333] p-2.5 sm:p-3 bg-[#FFFFFF] dark:bg-[#171717] min-w-0"
+                className="shrink-0 flex items-end gap-2 border-t border-[#DBEAFE] dark:border-[#333333] p-2.5 sm:p-3 bg-[#FFFFFF] dark:bg-[#171717] min-w-0"
               >
-                <label className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center rounded-lg border border-[#BFDBFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer">
+                <label className="min-h-[42px] min-w-[42px] shrink-0 flex items-center justify-center rounded-lg border border-[#BFDBFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer">
                   <Paperclip className="h-4 w-4" />
                   <input
                     type="file"
@@ -423,11 +428,10 @@ export function MessagesPage({
                     className="hidden"
                   />
                 </label>
-                <input
-                  type="text"
-                  size={1}
+                <AutoGrowTextarea
                   value={text}
                   onChange={(e) => setText(e.target.value)}
+                  onSubmitEnter={() => void sendMessage()}
                   placeholder={attachmentFile ? `${attachmentFile.name} — add note...` : t.social.typeMessage}
                   className="w-0 min-w-0 flex-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
                 />
@@ -435,7 +439,7 @@ export function MessagesPage({
                   type="submit"
                   disabled={sending}
                   aria-label={t.social.send}
-                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 sm:px-4 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                  className="shrink-0 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 sm:px-4 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] disabled:opacity-50 whitespace-nowrap cursor-pointer"
                 >
                   <Send className="h-4 w-4" />
                   <span className="hidden sm:inline">{t.social.send}</span>

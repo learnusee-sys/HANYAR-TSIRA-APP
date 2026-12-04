@@ -131,6 +131,15 @@ export interface Translations {
     notesSaved: string;
     share: string;
     linkCopied: string;
+    booksSubtitle: string;
+    chooseBookPrompt: string;
+    saveOffline: string;
+    savedOffline: string;
+    savingOffline: string;
+    playbackFailed: string;
+    retryPlayback: string;
+    buffering: string;
+    allAudiosLabel: string;
   };
   adhkar: {
     title: string;
@@ -224,6 +233,15 @@ export interface Translations {
     enterNewPin: string;
     blockedUsersTitle: string;
     noBlockedUsers: string;
+    offlineAudioTitle: string;
+    offlineAudioDesc: string;
+    autoSaveOfflineLabel: string;
+    autoSaveOfflineHint: string;
+    savedAudiosCount: string;
+    clearOfflineCache: string;
+    offlineSavedSectionTitle: string;
+    offlineDownloadSectionTitle: string;
+    noOfflineSavedYet: string;
   };
   admin: {
     title: string;
@@ -381,6 +399,15 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       notesSaved: 'Saved on device',
       share: 'Share',
       linkCopied: 'Link copied!',
+      booksSubtitle: 'Select a book to view and listen to its lectures under the scholar.',
+      chooseBookPrompt: 'Choose a Book',
+      saveOffline: 'Save Offline',
+      savedOffline: 'Saved Offline',
+      savingOffline: 'Saving...',
+      playbackFailed: 'Unable to play audio. Tap Retry.',
+      retryPlayback: 'Retry',
+      buffering: 'Loading audio...',
+      allAudiosLabel: 'Books',
     },
     adhkar: {
       title: 'Tasbih & Daily Adhkar',
@@ -474,6 +501,15 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       enterNewPin: 'Enter 4–8 digit PIN',
       blockedUsersTitle: 'Blocked Accounts',
       noBlockedUsers: 'No blocked accounts.',
+      offlineAudioTitle: 'Offline Audio Storage',
+      offlineAudioDesc: 'Automatically save audios to your device as you listen so you can replay them without internet.',
+      autoSaveOfflineLabel: 'Auto-Save Played Audios Offline',
+      autoSaveOfflineHint: 'Audios you play will be cached automatically for offline listening.',
+      savedAudiosCount: 'Saved on device',
+      clearOfflineCache: 'Clear Offline Audios',
+      offlineSavedSectionTitle: 'Saved Offline on This Device',
+      offlineDownloadSectionTitle: 'Downloadable Audio Library',
+      noOfflineSavedYet: 'No audios saved offline yet. Turn on Auto-Save in Settings or tap Save Offline on any audio.',
     },
     admin: {
       title: 'Admin Control Panel',
@@ -629,6 +665,15 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       notesSaved: 'An adana a wayarka',
       share: 'Raba',
       linkCopied: 'An kwafi hanyar!',
+      booksSubtitle: 'Zaɓi littafi domin ganin malamin da yake ƙarƙashinsa da sauraron darussa.',
+      chooseBookPrompt: 'Zaɓi Littafi',
+      saveOffline: 'Ajiye Offline',
+      savedOffline: 'An Ajiye Offline',
+      savingOffline: 'Ana Ajiyewa...',
+      playbackFailed: 'Sauti bai tashi ba. Danna Sake Gwadawa.',
+      retryPlayback: 'Sake Gwadawa',
+      buffering: 'Ana buɗe sauti...',
+      allAudiosLabel: 'Littattafai',
     },
     adhkar: {
       title: 'Tasbihi da Azkar na Kullum',
@@ -722,6 +767,15 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       enterNewPin: 'Shigar da PIN mai lambobi 4–8',
       blockedUsersTitle: 'Waɗanda Aka Toshe',
       noBlockedUsers: 'Babu wanda aka toshe.',
+      offlineAudioTitle: 'Ajiyar Sauti Ba Tare da Intanet Ba',
+      offlineAudioDesc: 'Ajiye sauti kai tsaye a wayarka yayin da kake sauraro domin sake ji ko da babu intanet.',
+      autoSaveOfflineLabel: 'Ajiye Sauti Kai Tsaye Yayin Sauraro (Offline)',
+      autoSaveOfflineHint: 'Duk sautin da ka kunna zai rinka ajiyuwa a wayarka don sauraro ba tare da data ba.',
+      savedAudiosCount: 'Waɗanda aka ajiye a waya',
+      clearOfflineCache: 'Share Duka Ajiyayyun Sauti',
+      offlineSavedSectionTitle: 'Sautin da Aka Ajiye a Wannan Waya (Offline)',
+      offlineDownloadSectionTitle: 'Sautin da Za a Iya Sauke',
+      noOfflineSavedYet: 'Ba a ajiye wani sauti offline tukuna ba. Kunna Auto-Save a Saituna ko danna Ajiye Offline.',
     },
     admin: {
       title: 'Sashen Gudanarwa (Admin)',
@@ -877,6 +931,15 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       notesSaved: 'محفوظ على جهازك',
       share: 'مشاركة',
       linkCopied: 'تم نسخ الرابط!',
+      booksSubtitle: 'اختر كتاباً لعرض دروسه الصوتية والشيخ المسؤول عنه.',
+      chooseBookPrompt: 'اختر كتاباً',
+      saveOffline: 'حفظ بدون إنترنت',
+      savedOffline: 'محفوظ للاستماع',
+      savingOffline: 'جارٍ الحفظ...',
+      playbackFailed: 'تعذر تشغيل الصوت. اضغط لإعادة المحاولة.',
+      retryPlayback: 'إعادة المحاولة',
+      buffering: 'جارٍ تحميل الصوت...',
+      allAudiosLabel: 'الكتب',
     },
     adhkar: {
       title: 'التسبيح والأذكار اليومية',
@@ -970,6 +1033,15 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       enterNewPin: 'أدخل ٤–٨ أرقام',
       blockedUsersTitle: 'الحسابات المحظورة',
       noBlockedUsers: 'لا توجد حسابات محظورة.',
+      offlineAudioTitle: 'حفظ الصوتيات للاستماع دون إنترنت',
+      offlineAudioDesc: 'احفظ الدروس تلقائياً على جهازك أثناء تشغيلها لتتمكن من سماعها لاحقاً دون اتصال.',
+      autoSaveOfflineLabel: 'الحفظ التلقائي للصوتيات أثناء التشغيل',
+      autoSaveOfflineHint: 'سيتم تخزين الدروس التي تشغّلها محلياً للاستماع دون إنترنت.',
+      savedAudiosCount: 'محفوظة على الجهاز',
+      clearOfflineCache: 'مسح جميع الصوتيات المحفوظة',
+      offlineSavedSectionTitle: 'الصوتيات المحفوظة على هذا الجهاز',
+      offlineDownloadSectionTitle: 'مكتبة الصوتيات القابلة للتنزيل',
+      noOfflineSavedYet: 'لا توجد صوتيات محفوظة بعد. فعّل الحفظ التلقائي من الإعدادات أو اضغط حفظ بدون إنترنت.',
     },
     admin: {
       title: 'لوحة تحكم الإدارة',

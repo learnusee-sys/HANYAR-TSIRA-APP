@@ -8,7 +8,9 @@ import {
   Download,
   ExternalLink,
   Globe,
+  HardDriveDownload,
   HelpCircle,
+  Loader2,
   Lock,
   Mail,
   Phone,
@@ -16,6 +18,7 @@ import {
   RefreshCw,
   Send,
   Shield,
+  Trash2,
   Unlock,
   Youtube,
 } from 'lucide-react';
@@ -23,7 +26,13 @@ import type { AppRoute } from '../components/Layout';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
-import { formatDuration, isSafeHttpUrl, supabase } from '../lib/supabase';
+import {
+  clearAllOfflineAudios,
+  getSavedOfflineAudios,
+  getTotalOfflineBytes,
+  type OfflineAudioEntry,
+} from '../lib/offlineAudio';
+import { formatDuration, formatFileSize, isSafeHttpUrl, supabase } from '../lib/supabase';
 import type {
   AudioItem,
   NotificationItem,
@@ -51,12 +60,21 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
     refreshSecurityState,
     requireAuth,
   } = useAuth();
+  const { autoSaveOffline, setAutoSaveOffline, offlineSavedIds, refreshOfflineState } = usePlayer();
   const [copiedSql, setCopiedSql] = useState(false);
 
   const [privacy, setPrivacy] = useState<UserPrivacySettings | null>(null);
   const [blockedUsers, setBlockedUsers] = useState<{ id: string; blocked: Profile | null }[]>([]);
   const [newPin, setNewPin] = useState('');
   const [pinMsg, setPinMsg] = useState<string | null>(null);
+  const [offlineCount, setOfflineCount] = useState(() => getSavedOfflineAudios().length);
+  const [offlineBytes, setOfflineBytes] = useState(() => getTotalOfflineBytes());
+  const [clearingOffline, setClearingOffline] = useState(false);
+
+  useEffect(() => {
+    setOfflineCount(getSavedOfflineAudios().length);
+    setOfflineBytes(getTotalOfflineBytes());
+  }, [offlineSavedIds]);
 
   useEffect(() => {
     if (!user) return;
@@ -169,6 +187,89 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
                 {opt.label}
               </button>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Offline Audio Storage — Available for everyone (guests and signed-in users) */}
+      <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <HardDriveDownload className="h-5 w-5 text-[#2563EB] dark:text-[#FFA500] shrink-0 mt-0.5" />
+            <div className="space-y-1 min-w-0">
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                {t.settings.offlineAudioTitle}
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
+                {t.settings.offlineAudioDesc}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3.5">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+              {t.settings.autoSaveOfflineLabel}
+            </p>
+            <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+              {t.settings.autoSaveOfflineHint}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoSaveOffline}
+            aria-label={t.settings.autoSaveOfflineLabel}
+            onClick={() => setAutoSaveOffline(!autoSaveOffline)}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+              autoSaveOffline
+                ? 'bg-[#2563EB] dark:bg-[#FFA500]'
+                : 'bg-[#CBD5E1] dark:bg-[#333333]'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 rounded-full bg-[#FFFFFF] dark:bg-[#0B0B0B] shadow transition-transform ${
+                autoSaveOffline ? 'translate-x-6 rtl:-translate-x-6' : 'translate-x-1 rtl:-translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <p className="text-xs font-medium text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+            {t.settings.savedAudiosCount}:{' '}
+            <strong className="text-[#0F172A] dark:text-[#FFFFFF]">{offlineCount}</strong>
+            {offlineBytes > 0 ? ` (${formatFileSize(offlineBytes)})` : ''}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('downloads')}
+                className="min-h-[38px] rounded-lg border border-[#BFDBFE] dark:border-[#333333] px-3 py-1.5 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+              >
+                {t.nav.downloads}
+              </button>
+            )}
+            {offlineCount > 0 && (
+              <button
+                type="button"
+                disabled={clearingOffline}
+                onClick={async () => {
+                  setClearingOffline(true);
+                  await clearAllOfflineAudios();
+                  refreshOfflineState();
+                  setOfflineCount(0);
+                  setOfflineBytes(0);
+                  setClearingOffline(false);
+                }}
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 px-3 py-1.5 text-xs font-semibold text-red-700 dark:text-red-300 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{t.settings.clearOfflineCache}</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -459,27 +560,58 @@ export function BookmarksAndDownloadsPage({
   onSelectVideo: (videoId: string) => void;
 }) {
   const { user, t } = useAuth();
-  const { playAudio } = usePlayer();
+  const {
+    playAudio,
+    offlineSavedIds,
+    savingOfflineId,
+    saveAudioForOffline,
+    removeAudioFromOffline,
+  } = usePlayer();
+  const [offlineEntries, setOfflineEntries] = useState<OfflineAudioEntry[]>(() =>
+    getSavedOfflineAudios()
+  );
   const [audios, setAudios] = useState<AudioItem[]>([]);
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [reels, setReels] = useState<ReelItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setOfflineEntries(getSavedOfflineAudios());
+  }, [offlineSavedIds]);
+
+  useEffect(() => {
     let active = true;
     async function load() {
       setLoading(true);
       if (mode === 'downloads') {
-        const { data } = await supabase
-          .from('audios')
-          .select('*, scholar:scholars(*)')
-          .eq('is_published', true)
-          .eq('is_downloadable', true)
-          .order('published_at', { ascending: false })
-          .limit(50);
-        if (active) {
-          setAudios((data as AudioItem[]) || []);
-          setLoading(false);
+        const localSaved = getSavedOfflineAudios();
+        if (active) setOfflineEntries(localSaved);
+
+        if (!navigator.onLine) {
+          if (active) {
+            setAudios([]);
+            setLoading(false);
+          }
+          return;
+        }
+
+        try {
+          const { data } = await supabase
+            .from('audios')
+            .select('*, scholar:scholars(*)')
+            .eq('is_published', true)
+            .eq('is_downloadable', true)
+            .order('published_at', { ascending: false })
+            .limit(50);
+          if (active) {
+            setAudios((data as AudioItem[]) || []);
+            setLoading(false);
+          }
+        } catch {
+          if (active) {
+            setAudios([]);
+            setLoading(false);
+          }
         }
         return;
       }
@@ -510,61 +642,166 @@ export function BookmarksAndDownloadsPage({
     };
   }, [mode, user]);
 
+  const offlineAudiosList = offlineEntries.map((e) => e.audio);
+
   return (
     <div className="space-y-6">
       <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
         {mode === 'bookmarks' ? t.nav.bookmarks : t.nav.downloads}
       </h1>
 
+      {mode === 'downloads' && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500] flex items-center gap-1.5">
+              <HardDriveDownload className="h-4 w-4" />
+              <span>{t.settings.offlineSavedSectionTitle}</span>
+            </h2>
+            {offlineEntries.length > 0 && (
+              <span className="text-xs font-mono tabular-nums text-[#475569] dark:text-[#BDBDBD]">
+                {offlineEntries.length} ·{' '}
+                {formatFileSize(
+                  offlineEntries.reduce((sum, entry) => sum + (entry.byteSize || 0), 0)
+                )}
+              </span>
+            )}
+          </div>
+
+          {offlineEntries.length === 0 ? (
+            <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-6 text-center space-y-2">
+              <HardDriveDownload className="h-7 w-7 text-[#2563EB] dark:text-[#FFA500] mx-auto" />
+              <p className="text-xs sm:text-sm text-[#475569] dark:text-[#BDBDBD]">
+                {t.settings.noOfflineSavedYet}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {offlineEntries.map((entry) => {
+                const a = entry.audio;
+                return (
+                  <div
+                    key={a.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => playAudio(a, offlineAudiosList)}
+                        aria-label={a.title}
+                        className="h-11 w-11 rounded-full bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B] flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <Play className="h-4 w-4 fill-current ms-0.5" />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                          {a.title}
+                        </p>
+                        <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                          {a.scholar?.full_name || t.brandName} ·{' '}
+                          {formatDuration(a.duration_seconds)}
+                          {entry.byteSize > 0 ? ` · ${formatFileSize(entry.byteSize)}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void removeAudioFromOffline(a.id)}
+                      aria-label="Remove offline audio"
+                      className="min-h-[40px] min-w-[40px] shrink-0 flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
       {loading ? (
         <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">Loading...</p>
       ) : audios.length === 0 && videos.length === 0 && reels.length === 0 ? (
-        <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center space-y-2">
-          {mode === 'bookmarks' ? (
-            <Bookmark className="h-8 w-8 text-[#2563EB] dark:text-[#FFA500] mx-auto" />
-          ) : (
-            <Download className="h-8 w-8 text-[#2563EB] dark:text-[#FFA500] mx-auto" />
-          )}
-          <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">
-            {mode === 'bookmarks' ? 'No bookmarked media yet.' : 'No downloadable audios published yet.'}
-          </p>
-        </div>
+        mode === 'bookmarks' || offlineEntries.length === 0 ? (
+          <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-10 text-center space-y-2">
+            {mode === 'bookmarks' ? (
+              <Bookmark className="h-8 w-8 text-[#2563EB] dark:text-[#FFA500] mx-auto" />
+            ) : (
+              <Download className="h-8 w-8 text-[#2563EB] dark:text-[#FFA500] mx-auto" />
+            )}
+            <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">
+              {mode === 'bookmarks' ? 'No bookmarked media yet.' : 'No downloadable audios published yet.'}
+            </p>
+          </div>
+        ) : null
       ) : (
         <div className="space-y-4">
-          {audios.map((a) => (
-            <div
-              key={a.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5"
-            >
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={() => playAudio(a, audios)}
-                  className="h-10 w-10 rounded-full bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B] flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                </button>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">{a.title}</p>
-                  <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
-                    {a.scholar?.full_name || t.brandName} · {formatDuration(a.duration_seconds)}
-                  </p>
+          {mode === 'downloads' && audios.length > 0 && (
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#475569] dark:text-[#BDBDBD]">
+              {t.settings.offlineDownloadSectionTitle}
+            </h2>
+          )}
+          {audios.map((a) => {
+            const isSaved = offlineSavedIds.has(a.id);
+            const isSaving = savingOfflineId === a.id;
+            return (
+              <div
+                key={a.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => playAudio(a, audios)}
+                    className="h-10 w-10 rounded-full bg-[#2563EB] dark:bg-[#FFA500] text-[#FFFFFF] dark:text-[#0B0B0B] flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">{a.title}</p>
+                    <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                      {a.scholar?.full_name || t.brandName} · {formatDuration(a.duration_seconds)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() =>
+                      void (isSaved ? removeAudioFromOffline(a.id) : saveAudioForOffline(a))
+                    }
+                    className={`min-h-[38px] inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
+                      isSaved
+                        ? 'border-[#2563EB] dark:border-[#FFA500] bg-[#EFF6FF] dark:bg-[#FFA500]/15 text-[#2563EB] dark:text-[#FFA500]'
+                        : 'border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
+                    }`}
+                  >
+                    {isSaving ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : isSaved ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <HardDriveDownload className="h-3.5 w-3.5" />
+                    )}
+                    <span>{isSaved ? t.media.savedOffline : t.media.saveOffline}</span>
+                  </button>
+                  {a.is_downloadable && (
+                    <a
+                      href={a.audio_url}
+                      download
+                      target="_blank"
+                      rel="noreferrer"
+                      className="min-h-[38px] inline-flex items-center gap-1 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>{t.media.download}</span>
+                    </a>
+                  )}
                 </div>
               </div>
-              {a.is_downloadable && (
-                <a
-                  href={a.audio_url}
-                  download
-                  target="_blank"
-                  rel="noreferrer"
-                  className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B]"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>{t.media.download}</span>
-                </a>
-              )}
-            </div>
-          ))}
+            );
+          })}
 
           {videos.map((v) => (
             <button

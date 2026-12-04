@@ -19,6 +19,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { AutoGrowTextarea } from '../components/AutoGrowTextarea';
 import { useAuth } from '../context/AuthContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
 import { formatCompactCount, supabase, uploadStorageFile } from '../lib/supabase';
@@ -751,8 +752,7 @@ export function ReelsPage({
     setRepliesByComment(grouped);
   };
 
-  const submitComment = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const sendComment = async () => {
     if (!activeCommentReel || !commentText.trim() || !requireAuth() || !user) return;
     const { data } = await supabase
       .from('reel_comments')
@@ -772,6 +772,11 @@ export function ReelsPage({
         )
       );
     }
+  };
+
+  const submitComment = (e: React.FormEvent) => {
+    e.preventDefault();
+    void sendComment();
   };
 
   const submitReply = async (commentId: string) => {
@@ -1240,19 +1245,18 @@ export function ReelsPage({
                           </button>
 
                           {replyingToId === c.id && (
-                            <div className="mt-2 flex items-center gap-2 min-w-0">
-                              <input
-                                type="text"
-                                size={1}
+                            <div className="mt-2 flex items-end gap-2 min-w-0">
+                              <AutoGrowTextarea
                                 value={replyText}
                                 onChange={(e) => setReplyText(e.target.value)}
+                                onSubmitEnter={() => void submitReply(c.id)}
                                 placeholder={t.reels.addReply}
                                 className="w-0 min-w-0 flex-1 rounded-lg border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-1.5 text-xs text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
                               />
                               <button
                                 type="button"
                                 onClick={() => void submitReply(c.id)}
-                                className="shrink-0 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] whitespace-nowrap cursor-pointer"
+                                className="shrink-0 min-h-[40px] rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] whitespace-nowrap cursor-pointer"
                               >
                                 {t.media.post}
                               </button>
@@ -1281,18 +1285,17 @@ export function ReelsPage({
               )}
             </div>
 
-            <form onSubmit={submitComment} className="shrink-0 flex items-center gap-2 pt-2 border-t border-[#DBEAFE] dark:border-[#333333] min-w-0">
-              <input
-                type="text"
-                size={1}
+            <form onSubmit={submitComment} className="shrink-0 flex items-end gap-2 pt-2 border-t border-[#DBEAFE] dark:border-[#333333] min-w-0">
+              <AutoGrowTextarea
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
+                onSubmitEnter={() => void sendComment()}
                 placeholder={t.media.writeComment}
                 className="w-0 min-w-0 flex-1 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
               />
               <button
                 type="submit"
-                className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 sm:px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] whitespace-nowrap cursor-pointer"
+                className="shrink-0 min-h-[42px] inline-flex items-center gap-1 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 sm:px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] whitespace-nowrap cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{t.media.post}</span>

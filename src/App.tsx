@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { type AppRoute, Layout } from './components/Layout';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, POST_AUTH_VIEW_KEY, useAuth } from './context/AuthContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import { isNativeMobileApp } from './lib/native';
 import { HomePage } from './pages/HomePage';
@@ -122,6 +122,20 @@ function HanyarTsiraApp() {
   const [uploadReelOpen, setUploadReelOpen] = useState(false);
   const [reelsRefreshKey, setReelsRefreshKey] = useState(0);
   const { isFullPlayerOpen, setIsFullPlayerOpen } = usePlayer();
+  const { user, loadingAuth, checkingAdmin } = useAuth();
+
+  useEffect(() => {
+    if (!user || loadingAuth || checkingAdmin) return;
+    try {
+      const pending = sessionStorage.getItem(POST_AUTH_VIEW_KEY) as AppRoute | null;
+      if (pending && VALID_VIEWS.has(pending)) {
+        sessionStorage.removeItem(POST_AUTH_VIEW_KEY);
+        setRoute(pending);
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }, [user, loadingAuth, checkingAdmin]);
 
   const historyDepthRef = useRef(0);
   const stateRef = useRef<NavSnapshot>({
@@ -279,6 +293,7 @@ function HanyarTsiraApp() {
       route={route}
       onNavigate={navigate}
       onOpenUploadReel={() => setUploadReelOpen(true)}
+      onSelectScholar={openScholar}
     >
       <Suspense fallback={<RouteLoadingFallback />}>
         {route === 'home' && (

@@ -71,9 +71,21 @@ const INPUT_CLS =
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 
 export function AdminPage() {
-  const { user, isAdmin, adminRoleName, t, maintenance, refreshMaintenance } = useAuth();
+  const {
+    user,
+    isAdmin,
+    adminRoleName,
+    loadingAuth,
+    checkingAdmin,
+    signInWithGoogle,
+    refreshProfile,
+    t,
+    maintenance,
+    refreshMaintenance,
+  } = useAuth();
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [retryingAdmin, setRetryingAdmin] = useState(false);
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [users, setUsers] = useState<Profile[]>([]);
@@ -257,7 +269,6 @@ export function AdminPage() {
     }
     if (tab === 'admins') {
       void loadAdmins();
-      void searchCandidates(candidateSearch);
     }
     if (tab === 'moderation') void loadReports();
     if (tab === 'settings') void loadPlatformIdentity();
@@ -268,17 +279,37 @@ export function AdminPage() {
     loadDashboard,
     loadUsers,
     loadAdmins,
-    searchCandidates,
-    candidateSearch,
     loadReports,
     loadPlatformIdentity,
     loadLogs,
   ]);
 
+  useEffect(() => {
+    if (!isAdmin || tab !== 'admins') return;
+    const timer = window.setTimeout(() => {
+      void searchCandidates(candidateSearch);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [isAdmin, tab, candidateSearch, searchCandidates]);
+
   const activeAdminUserIds = useMemo(
     () => new Set(adminUsers.filter((a) => a.is_active).map((a) => a.user_id)),
     [adminUsers]
   );
+
+  if (loadingAuth || checkingAdmin) {
+    return (
+      <div className="mx-auto max-w-md rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-8 text-center space-y-3 shadow-sm">
+        <Shield className="h-8 w-8 text-[#2563EB] dark:text-[#FFA500] mx-auto animate-pulse" />
+        <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+          Verifying administrator access...
+        </p>
+        <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+          Please wait a moment.
+        </p>
+      </div>
+    );
+  }
 
   if (!isAdmin || !user) {
     const targetEmail = user?.email || 'useemaipaint@gmail.com';
@@ -296,6 +327,32 @@ export function AdminPage() {
             </p>
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!user ? (
+            <button
+              type="button"
+              onClick={() => void signInWithGoogle('admin')}
+              className="rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-4 py-2.5 text-xs font-bold cursor-pointer"
+            >
+              {t.auth.signInWithGoogle}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={retryingAdmin}
+              onClick={async () => {
+                setRetryingAdmin(true);
+                await refreshProfile();
+                setRetryingAdmin(false);
+              }}
+              className="rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-4 py-2.5 text-xs font-bold disabled:opacity-50 cursor-pointer"
+            >
+              {retryingAdmin ? 'Checking...' : 'Verify Admin Role'}
+            </button>
+          )}
+        </div>
+
         <pre className="w-full max-w-full overflow-x-auto whitespace-pre-wrap break-all sm:whitespace-pre rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-4 text-xs font-mono text-[#1D4ED8] dark:text-[#FFA500]">
           {promoSql}
         </pre>

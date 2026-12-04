@@ -11,6 +11,41 @@ import type {
   ThemePreference,
 } from '../types/database';
 
+export const POST_AUTH_VIEW_KEY = 'ht_post_auth_view';
+
+function withTimeout<T>(promise: PromiseLike<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error(`${label} timed out`));
+    }, ms);
+    Promise.resolve(promise)
+      .then((val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      })
+      .catch((err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      });
+  });
+}
+
+function cleanOAuthQueryParams() {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  let changed = false;
+  for (const key of ['code', 'state', 'error', 'error_description', 'error_code']) {
+    if (url.searchParams.has(key)) {
+      url.searchParams.delete(key);
+      changed = true;
+    }
+  }
+  if (changed) {
+    const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState(window.history.state, document.title, nextUrl || './');
+  }
+}
+
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
@@ -18,9 +53,10 @@ interface AuthContextValue {
   isAdmin: boolean;
   adminRoleName: string | null;
   loadingAuth: boolean;
+  checkingAdmin: boolean;
   authError: string | null;
   clearAuthError: () => void;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: (intendedView?: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   showAuthModal: boolean;
@@ -52,6 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminRoleName, setAdminRoleName] = useState<string | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
+  const [checkingAdmin, setCheckingAdmin] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [pinRequired, setPinRequired] = useState(false);
@@ -130,13 +167,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshMaintenance = useCallback(async () => {
-    const { data } = await supabase
-      .from('maintenance_settings')
-      .select('*')
-      .eq('id', 1)
-      .maybeSingle();
-    if (data) {
-      setMaintenance(data as MaintenanceSettings);
+    try {
+      const { data } = await withTimeout(
+        supabase.from('maintenance_settings').select('*').eq('id', 1).maybeSingle(),
+        8000,
+        'Maintenance check'
+      );
+      if (data) {
+        setMaintenance(data as MaintenanceSettings);
+      }
+    } catch {
+      // Non-fatal when offline or slow
     }
   }, []);
 
@@ -145,12 +186,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUnreadNotifications(0);
       return;
     }
-    const { count } = await supabase
-      .from('notifications')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .eq('is_read', false);
-    setUnreadNotifications(count || 0);
+    try {
+      const { count } = await supabase
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .eq('is_read', false);
+      setUnreadNotifications(count || 0);
+    } catch {
+      // Ignore transient count failure
+    }
   }, [user]);
 
   const refreshSecurityState = useCallback(async () => {
@@ -159,15 +204,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPinUnlocked(true);
       return;
     }
-    const { data } = await supabase
-      .from('user_security_settings')
-      .select('pin_enabled')
-      .eq('user_id', user.id)
-      .maybeSingle();
-    const enabled = Boolean(data?.pin_enabled);
-    setPinRequired(enabled);
-    if (!enabled) {
-      setPinUnlocked(true);
+    try {
+      const { data } = await supabase
+        .from('user_security_settings')
+        .select('pin_enabled')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      const enabled = Boolean(data?.pin_enabled);
+      setPinRequired(enabled);
+      if (!enabled) {
+        setPinUnlocked(true);
+      }
+    } catch {
+      // Keep current pin state on transient error
     }
   }, [user]);
 
@@ -180,74 +229,86 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setPinRequired(false);
         setPinUnlocked(true);
         setUnreadNotifications(0);
+        setCheckingAdmin(false);
         return;
       }
 
-      const [profileRes, adminRes, secRes, notifRes] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', activeUser.id).maybeSingle(),
-        supabase
-          .from('admin_users')
-          .select('is_active, admin_roles(name)')
-          .eq('user_id', activeUser.id)
-          .eq('is_active', true)
-          .maybeSingle(),
-        supabase
-          .from('user_security_settings')
-          .select('pin_enabled')
-          .eq('user_id', activeUser.id)
-          .maybeSingle(),
-        supabase
-          .from('notifications')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', activeUser.id)
-          .eq('is_read', false),
-      ]);
+      setCheckingAdmin(true);
+      try {
+        const [profileRes, adminRes, secRes, notifRes] = await withTimeout(
+          Promise.all([
+            supabase.from('profiles').select('*').eq('id', activeUser.id).maybeSingle(),
+            supabase
+              .from('admin_users')
+              .select('is_active, admin_roles(name)')
+              .eq('user_id', activeUser.id)
+              .eq('is_active', true)
+              .maybeSingle(),
+            supabase
+              .from('user_security_settings')
+              .select('pin_enabled')
+              .eq('user_id', activeUser.id)
+              .maybeSingle(),
+            supabase
+              .from('notifications')
+              .select('id', { count: 'exact', head: true })
+              .eq('user_id', activeUser.id)
+              .eq('is_read', false),
+          ]),
+          10000,
+          'Profile & role check'
+        );
 
-      if (profileRes.data) {
-        const p = profileRes.data as Profile;
-        setProfile(p);
-        if (p.preferred_language && !localStorage.getItem('ht_lang_manual')) {
-          applyLanguage(p.preferred_language);
+        if (profileRes.data) {
+          const p = profileRes.data as Profile;
+          setProfile(p);
+          if (p.preferred_language && !localStorage.getItem('ht_lang_manual')) {
+            applyLanguage(p.preferred_language);
+          }
+        } else {
+          // Fallback if profile trigger wasn't yet visible
+          const { data: created } = await supabase
+            .from('profiles')
+            .upsert(
+              {
+                id: activeUser.id,
+                full_name:
+                  (activeUser.user_metadata?.full_name as string | undefined) ||
+                  (activeUser.user_metadata?.name as string | undefined) ||
+                  activeUser.email?.split('@')[0] ||
+                  'Member',
+                avatar_url:
+                  (activeUser.user_metadata?.avatar_url as string | undefined) ||
+                  (activeUser.user_metadata?.picture as string | undefined) ||
+                  null,
+              },
+              { onConflict: 'id' }
+            )
+            .select('*')
+            .maybeSingle();
+          if (created) setProfile(created as Profile);
         }
-      } else {
-        // Fallback if profile trigger wasn't yet visible
-        const { data: created } = await supabase
-          .from('profiles')
-          .upsert(
-            {
-              id: activeUser.id,
-              full_name:
-                (activeUser.user_metadata?.full_name as string | undefined) ||
-                (activeUser.user_metadata?.name as string | undefined) ||
-                activeUser.email?.split('@')[0] ||
-                'Member',
-              avatar_url:
-                (activeUser.user_metadata?.avatar_url as string | undefined) ||
-                (activeUser.user_metadata?.picture as string | undefined) ||
-                null,
-            },
-            { onConflict: 'id' }
-          )
-          .select('*')
-          .maybeSingle();
-        if (created) setProfile(created as Profile);
+
+        const adminActive = Boolean(adminRes.data?.is_active);
+        setIsAdmin(adminActive);
+        const roleObj = adminRes.data?.admin_roles as unknown as { name?: string } | null;
+        setAdminRoleName(roleObj?.name || null);
+
+        const hasPin = Boolean(secRes.data?.pin_enabled);
+        setPinRequired(hasPin);
+        if (hasPin) {
+          const sessionPinKey = `ht_pin_ok_${activeUser.id}`;
+          setPinUnlocked(sessionStorage.getItem(sessionPinKey) === '1');
+        } else {
+          setPinUnlocked(true);
+        }
+
+        setUnreadNotifications(notifRes.count || 0);
+      } catch {
+        // Prevent hanging on transient network errors during sign-in
+      } finally {
+        setCheckingAdmin(false);
       }
-
-      const adminActive = Boolean(adminRes.data?.is_active);
-      setIsAdmin(adminActive);
-      const roleObj = adminRes.data?.admin_roles as unknown as { name?: string } | null;
-      setAdminRoleName(roleObj?.name || null);
-
-      const hasPin = Boolean(secRes.data?.pin_enabled);
-      setPinRequired(hasPin);
-      if (hasPin) {
-        const sessionPinKey = `ht_pin_ok_${activeUser.id}`;
-        setPinUnlocked(sessionStorage.getItem(sessionPinKey) === '1');
-      } else {
-        setPinUnlocked(true);
-      }
-
-      setUnreadNotifications(notifRes.count || 0);
     },
     [applyLanguage]
   );
@@ -263,18 +324,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const params = new URLSearchParams(window.location.search);
         const oauthErr = params.get('error_description') || params.get('error');
+        const hasOAuthCode = params.has('code');
         if (oauthErr) {
           setAuthError(decodeURIComponent(oauthErr));
-          window.history.replaceState({}, document.title, window.location.pathname);
+          cleanOAuthQueryParams();
         }
 
-        const [{ data: sessionData }] = await Promise.all([
-          supabase.auth.getSession(),
+        const [sessionResult] = await Promise.allSettled([
+          withTimeout(supabase.auth.getSession(), 10000, 'Authentication check'),
           refreshMaintenance(),
         ]);
 
         if (!mounted) return;
-        const currentSession = sessionData.session;
+        const currentSession =
+          sessionResult.status === 'fulfilled' ? sessionResult.value.data.session : null;
+
+        if (hasOAuthCode) {
+          cleanOAuthQueryParams();
+        }
+
         setSession(currentSession);
         setUser(currentSession?.user ?? null);
         await loadUserContext(currentSession?.user ?? null);
@@ -287,10 +355,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    init();
+    void init();
 
-    const { data: authSub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
+      if (event === 'SIGNED_IN') {
+        cleanOAuthQueryParams();
+      }
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
       void loadUserContext(nextSession?.user ?? null);
@@ -344,7 +415,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isNativeMobileApp()) return;
-    let handlePromise = CapApp.addListener('appUrlOpen', async ({ url }) => {
+    const handlePromise = CapApp.addListener('appUrlOpen', async ({ url }) => {
       try {
         const parsed = new URL(url);
         const code = parsed.searchParams.get('code');
@@ -360,23 +431,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (intendedView?: string): Promise<{ error?: string }> => {
     setAuthError(null);
+    if (intendedView) {
+      try {
+        sessionStorage.setItem(POST_AUTH_VIEW_KEY, intendedView);
+      } catch {
+        // Ignore storage error
+      }
+    }
+
+    const cleanPath = window.location.pathname.replace(/index\.html$/, '');
     const redirectUrl = isNativeMobileApp()
       ? 'com.hanyartsira.app://auth/callback'
-      : `${window.location.origin}${window.location.pathname.replace(/index\.html$/, '')}`;
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: redirectUrl,
-        queryParams: {
-          access_type: 'offline',
-          prompt: 'select_account',
-        },
-      },
-    });
-    if (error) {
-      setAuthError(error.message);
+      : `${window.location.origin}${cleanPath}`;
+
+    try {
+      const { error } = await withTimeout(
+        supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: redirectUrl,
+            queryParams: {
+              access_type: 'offline',
+              prompt: 'select_account',
+            },
+          },
+        }),
+        10000,
+        'Google Sign-In'
+      );
+      if (error) {
+        setAuthError(error.message);
+        return { error: error.message };
+      }
+      return {};
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to connect to Google Sign-In.';
+      setAuthError(msg);
+      return { error: msg };
     }
   }, []);
 
@@ -384,6 +477,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (user) {
       sessionStorage.removeItem(`ht_pin_ok_${user.id}`);
     }
+    sessionStorage.removeItem(POST_AUTH_VIEW_KEY);
     await supabase.auth.signOut();
     setSession(null);
     setUser(null);
@@ -392,6 +486,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAdminRoleName(null);
     setPinRequired(false);
     setPinUnlocked(true);
+    setCheckingAdmin(false);
   }, [user]);
 
   const requireAuth = useCallback(
@@ -471,6 +566,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAdmin,
         adminRoleName,
         loadingAuth,
+        checkingAdmin,
         authError,
         clearAuthError: () => setAuthError(null),
         signInWithGoogle,

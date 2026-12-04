@@ -79,3 +79,72 @@
   }
 }
 
+@keyframes htSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes htPulseAura {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 0.85;
+  }
+}
+
+@keyframes htEqBar {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.ht-spin-slow {
+  animation: htSpinSlow 24s linear infinite;
+}
+
+.ht-pulse-aura {
+  animation: htPulseAura 2.8s ease-in-out infinite;
+}
+
+.ht-eq-bar-1 {
+  animation: htEqBar 0.85s ease-in-out infinite;
+  transform-origin: bottom;
+}
+
+.ht-eq-bar-2 {
+  animation: htEqBar 0.65s ease-in-out 0.18s infinite;
+  transform-origin: bottom;
+}
+
+.ht-eq-bar-3 {
+  animation: htEqBar 0.95s ease-in-out 0.34s infinite;
+  transform-origin: bottom;
+}
+
+.ht-eq-bar-4 {
+  animation: htEqBar 0.72s ease-in-out 0.12s infinite;
+  transform-origin: bottom;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ht-spin-slow,
+  .ht-pulse-aura,
+  .ht-eq-bar-1,
+  .ht-eq-bar-2,
+  .ht-eq-bar-3,
+  .ht-eq-bar-4 {
+    animation: none !important;
+  }
+}
+
+

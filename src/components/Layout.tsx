@@ -55,11 +55,13 @@ export function Layout({
   route,
   onNavigate,
   onOpenUploadReel,
+  onSelectScholar,
   children,
 }: {
   route: AppRoute;
   onNavigate: (next: AppRoute) => void;
   onOpenUploadReel: () => void;
+  onSelectScholar?: (scholarId: string) => void;
   children: React.ReactNode;
 }) {
   const {
@@ -89,10 +91,14 @@ export function Layout({
   const [pinError, setPinError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
-  const handleGoogleLogin = async () => {
+  const handleGoogleLogin = async (intendedView?: string) => {
     setSigningIn(true);
-    await signInWithGoogle();
-    setSigningIn(false);
+    const resetTimer = window.setTimeout(() => setSigningIn(false), 8000);
+    const res = await signInWithGoogle(intendedView || (route === 'admin' ? 'admin' : undefined));
+    if (res.error) {
+      window.clearTimeout(resetTimer);
+      setSigningIn(false);
+    }
   };
 
   const handlePinSubmit = async (e: React.FormEvent) => {
@@ -165,7 +171,7 @@ export function Layout({
           {!user && (
             <button
               type="button"
-              onClick={() => void handleGoogleLogin()}
+              onClick={() => void handleGoogleLogin('admin')}
               className="mt-2 inline-flex items-center justify-center rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-5 py-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
             >
               {t.auth.adminAccessBtn}
@@ -693,7 +699,10 @@ export function Layout({
             </button>
             <button
               type="button"
-              onClick={() => setShowAuthModal(false)}
+              onClick={() => {
+                setSigningIn(false);
+                setShowAuthModal(false);
+              }}
               className="w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] py-2.5 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
             >
               {t.auth.cancel}
@@ -703,7 +712,7 @@ export function Layout({
       )}
 
       {/* Persistent Global Audio Player */}
-      <PersistentAudioPlayer />
+      <PersistentAudioPlayer onSelectScholar={onSelectScholar} />
     </div>
   );
 }
