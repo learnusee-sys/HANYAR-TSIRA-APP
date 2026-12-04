@@ -187,6 +187,11 @@ export interface Translations {
     mute: string;
     unmute: string;
     tapToPlay: string;
+    deleteReel: string;
+    deleteReelConfirmTitle: string;
+    deleteReelConfirmDesc: string;
+    deleting: string;
+    switchPlayer: string;
   };
   social: {
     messagesTitle: string;
@@ -455,6 +460,11 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       mute: 'Mute',
       unmute: 'Unmute',
       tapToPlay: 'Tap to play',
+      deleteReel: 'Delete',
+      deleteReelConfirmTitle: 'Delete this Reel?',
+      deleteReelConfirmDesc: 'This will permanently remove your reel and its comments.',
+      deleting: 'Deleting...',
+      switchPlayer: 'Switch Player',
     },
     social: {
       messagesTitle: 'Direct Messages',
@@ -721,6 +731,11 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       mute: 'Kashe Sauti',
       unmute: 'Buɗe Sauti',
       tapToPlay: 'Danna don kunnawa',
+      deleteReel: 'Goge',
+      deleteReelConfirmTitle: 'A goge wannan Reel ɗin?',
+      deleteReelConfirmDesc: 'Za a goge wannan reel ɗin da sharhinsa gaba ɗaya.',
+      deleting: 'Ana gogewa...',
+      switchPlayer: 'Sauya Player',
     },
     social: {
       messagesTitle: 'Saƙonni Kai Tsaye',
@@ -987,6 +1002,11 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       mute: 'كتم الصوت',
       unmute: 'تشغيل الصوت',
       tapToPlay: 'اضغط للتشغيل',
+      deleteReel: 'حذف',
+      deleteReelConfirmTitle: 'حذف هذا المقطع؟',
+      deleteReelConfirmDesc: 'سيتم حذف المقطع وتعليقاته نهائياً.',
+      deleting: 'جارٍ الحذف...',
+      switchPlayer: 'تبديل المشغّل',
     },
     social: {
       messagesTitle: 'الرسائل المباشرة',

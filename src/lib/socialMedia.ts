@@ -10,6 +10,8 @@ export type ResolvedMediaResult =
   | {
       kind: 'iframe';
       embedUrl: string;
+      altEmbedUrl?: string;
+      thumbnailUrl?: string;
       platform: string;
       originalUrl: string;
     }
@@ -17,6 +19,7 @@ export type ResolvedMediaResult =
       kind: 'external';
       platform: string;
       originalUrl: string;
+      thumbnailUrl?: string;
     };
 
 export function resolveSocialVideoUrl(raw: string | null | undefined): ResolvedMediaResult {
@@ -76,7 +79,9 @@ export function resolveSocialVideoUrl(raw: string | null | undefined): ResolvedM
     if (cleanId) {
       return {
         kind: 'iframe',
-        embedUrl: `https://www.youtube-nocookie.com/embed/${cleanId}?rel=0&playsinline=1`,
+        embedUrl: `https://www.youtube.com/embed/${cleanId}?playsinline=1&rel=0`,
+        altEmbedUrl: `https://www.youtube-nocookie.com/embed/${cleanId}?playsinline=1&rel=0`,
+        thumbnailUrl: `https://i.ytimg.com/vi/${cleanId}/hqdefault.jpg`,
         platform: 'YouTube',
         originalUrl: u.href,
       };
@@ -84,18 +89,22 @@ export function resolveSocialVideoUrl(raw: string | null | undefined): ResolvedM
     return { kind: 'external', platform: 'YouTube', originalUrl: u.href };
   }
 
-  // 3. TikTok
+  // 3. TikTok (Supports /video/ID, /photo/ID, /v/ID, plus short links)
   if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) {
-    const match = path.match(/\/video\/(\d+)/);
+    const match = path.match(/\/(?:video|photo|v)\/(\d+)/);
     if (match?.[1]) {
+      const id = match[1];
       return {
         kind: 'iframe',
-        embedUrl: `https://www.tiktok.com/player/v1/${match[1]}?music_info=1&description=1`,
+        // embed/v2 displays TikTok card + poster + play button cleanly without black stalling on mobile 4G;
+        // player/v1 with embed_from=oembed&autoplay=1&muted=1 is available via 1-tap Switch Player.
+        embedUrl: `https://www.tiktok.com/embed/v2/${id}?embed_from=oembed`,
+        altEmbedUrl: `https://www.tiktok.com/player/v1/${id}?embed_from=oembed&music_info=1&description=1&autoplay=1&muted=1`,
         platform: 'TikTok',
         originalUrl: u.href,
       };
     }
-    // Short links like vt.tiktok.com / vm.tiktok.com cannot be resolved client-side due to CORS
+    // Short links like vt.tiktok.com / vm.tiktok.com / tiktok.com/t/... cannot be resolved client-side due to CORS
     return { kind: 'external', platform: 'TikTok', originalUrl: u.href };
   }
 
@@ -107,6 +116,7 @@ export function resolveSocialVideoUrl(raw: string | null | undefined): ResolvedM
       return {
         kind: 'iframe',
         embedUrl: `https://www.instagram.com/${kindSeg}/${match[2]}/embed/`,
+        altEmbedUrl: `https://www.instagram.com/${kindSeg}/${match[2]}/embed/captioned/`,
         platform: 'Instagram',
         originalUrl: u.href,
       };
@@ -133,7 +143,7 @@ export function resolveSocialVideoUrl(raw: string | null | undefined): ResolvedM
     if (match?.[1]) {
       return {
         kind: 'iframe',
-        embedUrl: `https://platform.twitter.com/embed/Tweet.html?id=${match[1]}&dnt=true`,
+        embedUrl: `https://platform.twitter.com/embed/Tweet.html?id=${match[1]}&theme=dark&dnt=true`,
         platform: 'X (Twitter)',
         originalUrl: u.href,
       };
@@ -164,6 +174,7 @@ export function resolveSocialVideoUrl(raw: string | null | undefined): ResolvedM
       return {
         kind: 'iframe',
         embedUrl: `https://www.dailymotion.com/embed/video/${match[1]}`,
+        thumbnailUrl: `https://www.dailymotion.com/thumbnail/video/${match[1]}`,
         platform: 'Dailymotion',
         originalUrl: u.href,
       };
@@ -192,6 +203,7 @@ export function resolveSocialVideoUrl(raw: string | null | undefined): ResolvedM
       return {
         kind: 'iframe',
         embedUrl: `https://archive.org/embed/${itemId}`,
+        thumbnailUrl: `https://archive.org/services/img/${itemId}`,
         platform: 'Archive.org',
         originalUrl: u.href,
       };
@@ -213,4 +225,24 @@ export function resolveSocialVideoUrl(raw: string | null | undefined): ResolvedM
     platform: host.split('.')[0]?.toUpperCase() || 'Video Link',
     originalUrl: u.href,
   };
+}
+
+export async function fetchSocialVideoThumbnail(url: string): Promise<string | null> {
+  const resolved = resolveSocialVideoUrl(url);
+  if ('thumbnailUrl' in resolved && resolved.thumbnailUrl) {
+    return resolved.thumbnailUrl;
+  }
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(url.trim())}`, {
+      signal: controller.signal,
+    });
+    window.clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { thumbnail_url?: string };
+    return data.thumbnail_url && /^https?:\/\//i.test(data.thumbnail_url) ? data.thumbnail_url : null;
+  } catch {
+    return null;
+  }
 }

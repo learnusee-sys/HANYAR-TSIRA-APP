@@ -9,10 +9,12 @@ import {
   Flag,
   Heart,
   Link2,
+  Loader2,
   MessageCircle,
   Music2,
   Play,
   Plus,
+  RefreshCw,
   Send,
   Share2,
   Trash2,
@@ -24,8 +26,9 @@ import {
 import { AutoGrowTextarea } from '../components/AutoGrowTextarea';
 import { useAuth } from '../context/AuthContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
-import { resolveSocialVideoUrl } from '../lib/socialMedia';
+import { fetchSocialVideoThumbnail, resolveSocialVideoUrl } from '../lib/socialMedia';
 import {
+  deleteStorageFileByPublicUrl,
   formatCompactCount,
   formatFileSize,
   isSafeHttpUrl,
@@ -135,6 +138,10 @@ export function UploadReelModal({
 
       if (upThumb && !upThumb.error && upThumb.publicUrl) {
         thumbUrl = upThumb.publicUrl;
+      }
+
+      if (!videoFile && videoUrl && !thumbFile && !thumbUrl) {
+        thumbUrl = await fetchSocialVideoThumbnail(videoUrl);
       }
 
       if (asDraft) {
@@ -398,7 +405,7 @@ export function ReelsPage({
   onSelectProfile: (userId: string) => void;
   onOpenUploadReel: () => void;
 }) {
-  const { user, t, requireAuth } = useAuth();
+  const { user, isAdmin, t, requireAuth } = useAuth();
   const [feedTab, setFeedTab] = useState<'for_you' | 'following' | 'drafts'>('for_you');
   const [reels, setReels] = useState<ReelItem[]>([]);
   const [drafts, setDrafts] = useState<ReelDraftRow[]>([]);
@@ -407,6 +414,8 @@ export function ReelsPage({
   const [followedAuthorIds, setFollowedAuthorIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [altEmbedReelIds, setAltEmbedReelIds] = useState<Set<string>>(new Set());
+  const [loadedIframeIds, setLoadedIframeIds] = useState<Set<string>>(new Set());
 
   // Comments Drawer
   const [activeCommentReel, setActiveCommentReel] = useState<ReelItem | null>(null);
@@ -420,6 +429,11 @@ export function ReelsPage({
   const [reportReel, setReportReel] = useState<ReelItem | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [reportFeedback, setReportFeedback] = useState<string | null>(null);
+
+  // Delete Reel Modal
+  const [deleteConfirmReel, setDeleteConfirmReel] = useState<ReelItem | null>(null);
+  const [deletingReel, setDeletingReel] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Edit Draft Modal
   const [editingDraft, setEditingDraft] = useState<ReelDraftRow | null>(null);
@@ -439,7 +453,7 @@ export function ReelsPage({
   const isMutedRef = useRef(false);
   const blockedRef = useRef(false);
 
-  const blockedByModal = Boolean(reportReel || editingDraft || feedTab === 'drafts');
+  const blockedByModal = Boolean(reportReel || editingDraft || deleteConfirmReel || feedTab === 'drafts');
   activeReelIdRef.current = activeReelId;
   isPausedByUserRef.current = isPausedByUser;
   isMutedRef.current = isMuted;
@@ -694,7 +708,14 @@ export function ReelsPage({
 
   // Desktop keyboard Up/Down navigation for Reels
   useEffect(() => {
-    if (feedTab === 'drafts' || reels.length === 0 || activeCommentReel || reportReel || editingDraft) {
+    if (
+      feedTab === 'drafts' ||
+      reels.length === 0 ||
+      activeCommentReel ||
+      reportReel ||
+      editingDraft ||
+      deleteConfirmReel
+    ) {
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -710,7 +731,16 @@ export function ReelsPage({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [feedTab, reels.length, activeIndex, scrollToReelIndex, activeCommentReel, reportReel, editingDraft]);
+  }, [
+    feedTab,
+    reels.length,
+    activeIndex,
+    scrollToReelIndex,
+    activeCommentReel,
+    reportReel,
+    editingDraft,
+    deleteConfirmReel,
+  ]);
 
   const toggleLike = async (reel: ReelItem) => {
     if (!requireAuth() || !user) return;
@@ -891,6 +921,42 @@ export function ReelsPage({
     }, 900);
   };
 
+  const handleConfirmDeleteReel = async () => {
+    if (!deleteConfirmReel || !user) return;
+    if (deleteConfirmReel.author_id !== user.id && !isAdmin) return;
+    setDeletingReel(true);
+    setDeleteError(null);
+    pauseAllVideos();
+    const target = deleteConfirmReel;
+
+    try {
+      const { error } = await supabase.from('reels').delete().eq('id', target.id);
+      if (error) throw error;
+
+      await Promise.all([
+        deleteStorageFileByPublicUrl('reel-videos', target.video_url),
+        deleteStorageFileByPublicUrl('reel-thumbnails', target.thumbnail_url),
+      ]);
+
+      setReels((prev) => {
+        const idx = prev.findIndex((r) => r.id === target.id);
+        const remaining = prev.filter((r) => r.id !== target.id);
+        if (activeReelId === target.id) {
+          const next = remaining[Math.min(idx, Math.max(0, remaining.length - 1))] || null;
+          setActiveReelId(next?.id ?? null);
+          setActiveProgress(0);
+        }
+        return remaining;
+      });
+      if (activeCommentReel?.id === target.id) setActiveCommentReel(null);
+      setDeleteConfirmReel(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete reel.');
+    } finally {
+      setDeletingReel(false);
+    }
+  };
+
   return (
     <div className="space-y-2.5 sm:space-y-4">
       {/* Header Tabs */}
@@ -1007,7 +1073,19 @@ export function ReelsPage({
               const isFollowed = followedAuthorIds.has(reel.author_id);
               const isActive = activeReelId === reel.id;
               const isNearActive = Math.abs(index - (activeIndex >= 0 ? activeIndex : 0)) <= 2;
+              const canDelete = Boolean(user && (user.id === reel.author_id || isAdmin));
               const resolvedMedia = resolveSocialVideoUrl(reel.video_url);
+              const useAlt = altEmbedReelIds.has(reel.id);
+              const activeEmbedUrl =
+                resolvedMedia.kind === 'iframe'
+                  ? useAlt && resolvedMedia.altEmbedUrl
+                    ? resolvedMedia.altEmbedUrl
+                    : resolvedMedia.embedUrl
+                  : '';
+              const iframeLoaded = loadedIframeIds.has(`${reel.id}:${activeEmbedUrl}`);
+              const fallbackPoster =
+                reel.thumbnail_url ||
+                ('thumbnailUrl' in resolvedMedia ? resolvedMedia.thumbnailUrl : undefined);
 
               return (
                 <article
@@ -1050,22 +1128,54 @@ export function ReelsPage({
                       className="absolute inset-0 h-full w-full object-cover cursor-pointer"
                     />
                   ) : resolvedMedia.kind === 'iframe' ? (
-                    <div className="absolute inset-0 bg-[#0B0B0B]">
-                      {isNearActive && (
+                    <div className="absolute inset-x-0 top-14 bottom-24 sm:bottom-28 z-[1] overflow-hidden bg-gradient-to-b from-[#0F172A] via-[#0B0B0B] to-[#0B0B0B]">
+                      {fallbackPoster && (
+                        <img
+                          src={fallbackPoster}
+                          alt={reel.caption || `${resolvedMedia.platform} preview`}
+                          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+                        />
+                      )}
+                      {(!isActive || !iframeLoaded) && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+                          {isActive && (
+                            <Loader2 className="h-7 w-7 animate-spin text-[#60A5FA] dark:text-[#FFA500]" />
+                          )}
+                          <span className="text-xs font-bold uppercase tracking-widest text-[#93C5FD] dark:text-[#FFA500]">
+                            {resolvedMedia.platform}
+                          </span>
+                          <a
+                            href={resolvedMedia.originalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-4 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-xl"
+                          >
+                            <Play className="h-4 w-4 fill-current" />
+                            <span>Watch on {resolvedMedia.platform}</span>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                      )}
+                      {isActive && (
                         <iframe
-                          src={resolvedMedia.embedUrl}
+                          key={activeEmbedUrl}
+                          src={activeEmbedUrl}
                           title={reel.caption || `${resolvedMedia.platform} Reel`}
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                          referrerPolicy="strict-origin-when-cross-origin"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
                           allowFullScreen
-                          className="h-full w-full border-0 bg-[#0B0B0B]"
+                          onLoad={() => {
+                            setLoadedIframeIds((prev) => new Set(prev).add(`${reel.id}:${activeEmbedUrl}`));
+                          }}
+                          className="relative z-[2] h-full w-full border-0 bg-transparent"
                         />
                       )}
                     </div>
                   ) : (
                     <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-[#0F172A] via-[#0B0B0B] to-[#0B0B0B] p-6 text-center">
-                      {reel.thumbnail_url && (
+                      {fallbackPoster && (
                         <img
-                          src={reel.thumbnail_url}
+                          src={fallbackPoster}
                           alt={reel.caption || 'Social Video'}
                           className="absolute inset-0 h-full w-full object-cover opacity-35"
                         />
@@ -1100,46 +1210,85 @@ export function ReelsPage({
                     </button>
                   )}
 
-                  {/* Top Controls: External Open Link (Social) or Mute / Unmute (Direct) */}
+                  {/* Top Controls: External Open Link + Switch Player (Social) or Mute / Unmute (Direct) */}
                   <div className="absolute top-3 right-3 left-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
                     {resolvedMedia.kind !== 'direct' ? (
-                      <a
-                        href={resolvedMedia.originalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="pointer-events-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-black/60 backdrop-blur-sm border border-white/20 px-3 py-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/80"
-                      >
-                        <span>{resolvedMedia.platform}</span>
-                        <ExternalLink className="h-3.5 w-3.5 text-[#FFA500]" />
-                      </a>
+                      <div className="pointer-events-auto flex items-center gap-2">
+                        <a
+                          href={resolvedMedia.originalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-black/65 backdrop-blur-sm border border-white/20 px-3 py-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/85"
+                        >
+                          <span>{resolvedMedia.platform} · Open</span>
+                          <ExternalLink className="h-3.5 w-3.5 text-[#FFA500]" />
+                        </a>
+                        {resolvedMedia.kind === 'iframe' && resolvedMedia.altEmbedUrl && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setAltEmbedReelIds((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(reel.id)) next.delete(reel.id);
+                                else next.add(reel.id);
+                                return next;
+                              });
+                            }}
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-black/65 backdrop-blur-sm border border-white/20 px-3 py-1.5 text-[11px] font-bold text-[#E2E8F0] hover:text-[#FFFFFF] hover:bg-black/85 cursor-pointer"
+                          >
+                            <RefreshCw className="h-3 w-3 text-[#60A5FA] dark:text-[#FFA500]" />
+                            <span>{t.reels.switchPlayer}</span>
+                          </button>
+                        )}
+                      </div>
                     ) : (
                       <span />
                     )}
 
-                    {resolvedMedia.kind === 'direct' && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIsMuted((m) => {
-                            const next = !m;
-                            isMutedRef.current = next;
-                            return next;
-                          });
-                        }}
-                        aria-label={isMuted ? t.reels.unmute : t.reels.mute}
-                        className="pointer-events-auto min-h-[44px] px-3 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 flex items-center justify-center gap-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/70 cursor-pointer"
-                      >
-                        {isMuted ? (
-                          <>
-                            <VolumeX className="h-4 w-4 text-[#FFA500]" />
-                            <span>{t.reels.unmute}</span>
-                          </>
-                        ) : (
-                          <Volume2 className="h-5 w-5" />
-                        )}
-                      </button>
-                    )}
+                    <div className="pointer-events-auto flex items-center gap-2">
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteError(null);
+                            setDeleteConfirmReel(reel);
+                          }}
+                          aria-label={t.reels.deleteReel}
+                          title={t.reels.deleteReel}
+                          className="min-h-[38px] min-w-[38px] px-2.5 rounded-full bg-black/65 backdrop-blur-sm border border-red-400/40 flex items-center justify-center gap-1 text-xs font-bold text-red-300 hover:bg-red-600/80 hover:text-white cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          <span className="hidden sm:inline">{t.reels.deleteReel}</span>
+                        </button>
+                      )}
+
+                      {resolvedMedia.kind === 'direct' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setIsMuted((m) => {
+                              const next = !m;
+                              isMutedRef.current = next;
+                              return next;
+                            });
+                          }}
+                          aria-label={isMuted ? t.reels.unmute : t.reels.mute}
+                          className="min-h-[44px] px-3 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 flex items-center justify-center gap-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/70 cursor-pointer"
+                        >
+                          {isMuted ? (
+                            <>
+                              <VolumeX className="h-4 w-4 text-[#FFA500]" />
+                              <span>{t.reels.unmute}</span>
+                            </>
+                          ) : (
+                            <Volume2 className="h-5 w-5" />
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Overlay Gradient + Bottom Info + Right Action Column */}
@@ -1461,6 +1610,61 @@ export function ReelsPage({
               {t.reels.submitReport}
             </button>
           </form>
+        </div>
+      )}
+
+      {deleteConfirmReel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                  {t.reels.deleteReelConfirmTitle}
+                </h3>
+                <p className="mt-1 text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  {t.reels.deleteReelConfirmDesc}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={deletingReel}
+                onClick={() => setDeleteConfirmReel(null)}
+                aria-label="Close"
+                className="text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {deleteConfirmReel.caption && (
+              <p className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-2.5 text-xs text-[#475569] dark:text-[#BDBDBD] line-clamp-2">
+                {deleteConfirmReel.caption}
+              </p>
+            )}
+            {deleteError && <p className="text-xs font-medium text-red-500">{deleteError}</p>}
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingReel}
+                onClick={() => setDeleteConfirmReel(null)}
+                className="rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-4 py-2 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] cursor-pointer"
+              >
+                {t.auth.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={deletingReel}
+                onClick={() => void handleConfirmDeleteReel()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+              >
+                {deletingReel ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                <span>{deletingReel ? t.reels.deleting : t.reels.deleteReel}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

@@ -1007,6 +1007,7 @@ export function CustomVideoPlayer({
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [fillMode, setFillMode] = useState<'contain' | 'cover'>('contain');
   const [orientation, setOrientation] = useState<'landscape' | 'portrait' | 'square'>('landscape');
+  const [useAltEmbed, setUseAltEmbed] = useState(false);
 
   const isExpanded = isNativeFullscreen || isTheaterMode;
   const resolvedMedia = resolveSocialVideoUrl(src);
@@ -1019,6 +1020,7 @@ export function CustomVideoPlayer({
     setDuration(0);
     setOrientation('landscape');
     setFillMode('contain');
+    setUseAltEmbed(false);
   }, [src]);
 
   useEffect(() => {
@@ -1038,32 +1040,58 @@ export function CustomVideoPlayer({
   if (resolvedMedia.kind === 'iframe') {
     const isVerticalPlatform =
       resolvedMedia.platform === 'TikTok' || resolvedMedia.platform === 'Instagram';
+    const activeEmbedUrl =
+      useAltEmbed && resolvedMedia.altEmbedUrl
+        ? resolvedMedia.altEmbedUrl
+        : resolvedMedia.embedUrl;
+    const fallbackPoster = poster || resolvedMedia.thumbnailUrl || null;
     return (
       <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B] shadow-md">
-        <div className="flex justify-center bg-[#0B0B0B]">
+        <div className="relative flex justify-center bg-[#0B0B0B]">
+          {fallbackPoster && (
+            <img
+              src={fallbackPoster}
+              alt={`${resolvedMedia.platform} preview`}
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+            />
+          )}
           <iframe
-            src={resolvedMedia.embedUrl}
+            key={activeEmbedUrl}
+            src={activeEmbedUrl}
             title={`${resolvedMedia.platform} Video Player`}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
             allowFullScreen
             className={
               isVerticalPlatform
-                ? 'h-[64dvh] min-h-[420px] max-h-[680px] w-full max-w-md border-0 bg-[#0B0B0B]'
-                : 'aspect-video w-full border-0 bg-[#0B0B0B]'
+                ? 'relative z-[1] h-[64dvh] min-h-[420px] max-h-[680px] w-full max-w-md border-0 bg-transparent'
+                : 'relative z-[1] aspect-video w-full border-0 bg-transparent'
             }
           />
         </div>
-        <div className="flex items-center justify-between gap-2 border-t border-[#1E293B] bg-[#0F172A] dark:bg-[#111111] px-3.5 py-2 text-xs text-[#CBD5E1]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1E293B] bg-[#0F172A] dark:bg-[#111111] px-3.5 py-2 text-xs text-[#CBD5E1]">
           <span className="font-semibold text-[#FFFFFF]">{resolvedMedia.platform}</span>
-          <a
-            href={resolvedMedia.originalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 font-semibold text-[#60A5FA] dark:text-[#FFA500] hover:underline"
-          >
-            <span>Open original</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+          <div className="flex items-center gap-3">
+            {resolvedMedia.altEmbedUrl && (
+              <button
+                type="button"
+                onClick={() => setUseAltEmbed((prev) => !prev)}
+                className="inline-flex items-center gap-1 font-semibold text-[#CBD5E1] hover:text-[#FFFFFF] cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>Switch Player</span>
+              </button>
+            )}
+            <a
+              href={resolvedMedia.originalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-semibold text-[#60A5FA] dark:text-[#FFA500] hover:underline"
+            >
+              <span>Open original</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </div>
       </div>
     );

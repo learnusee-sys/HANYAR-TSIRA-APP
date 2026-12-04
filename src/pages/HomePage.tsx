@@ -752,6 +752,9 @@ export function HomePage({
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {reels.map((reel) => {
               const resolved = resolveSocialVideoUrl(reel.video_url);
+              const thumb =
+                reel.thumbnail_url ||
+                ('thumbnailUrl' in resolved ? resolved.thumbnailUrl : undefined);
               return (
                 <button
                   key={reel.id}
@@ -759,9 +762,9 @@ export function HomePage({
                   onClick={() => onNavigate('reels')}
                   className="relative aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0F172A] dark:bg-[#0B0B0B] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer group shadow-sm"
                 >
-                  {reel.thumbnail_url ? (
+                  {thumb ? (
                     <img
-                      src={reel.thumbnail_url}
+                      src={thumb}
                       alt={reel.caption || 'Reel'}
                       loading="lazy"
                       decoding="async"

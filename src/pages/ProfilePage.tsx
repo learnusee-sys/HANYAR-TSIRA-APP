@@ -3,9 +3,13 @@ import {
   BadgeCheck,
   Ban,
   Edit3,
+  ExternalLink,
+  Loader2,
   MessageCircle,
+  Play,
   Search,
   Settings,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
@@ -13,7 +17,14 @@ import {
 } from 'lucide-react';
 import type { AppRoute } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
-import { formatCompactCount, supabase, uploadStorageFile } from '../lib/supabase';
+import { resolveSocialVideoUrl } from '../lib/socialMedia';
+import {
+  deleteStorageFileByPublicUrl,
+  formatCompactCount,
+  isSafeHttpUrl,
+  supabase,
+  uploadStorageFile,
+} from '../lib/supabase';
 import type { Playlist, Profile, ReelItem, Scholar } from '../types/database';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
@@ -33,7 +44,7 @@ export function ProfilePage({
   onSelectProfile?: (userId: string) => void;
   onSelectScholar?: (scholarId: string) => void;
 }) {
-  const { user, profile: myProfile, refreshProfile, t, requireAuth } = useAuth();
+  const { user, isAdmin, profile: myProfile, refreshProfile, t, requireAuth } = useAuth();
   const targetId = viewedUserId || user?.id || null;
   const isOwn = Boolean(user && targetId === user.id);
 
@@ -46,6 +57,11 @@ export function ProfilePage({
   const [isFollowing, setIsFollowing] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+
+  // Delete Reel modal state
+  const [deleteConfirmReel, setDeleteConfirmReel] = useState<ReelItem | null>(null);
+  const [deletingReel, setDeletingReel] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // TikTok-style Followers / Following / Find People state
   const [followersList, setFollowersList] = useState<Profile[]>([]);
@@ -440,6 +456,125 @@ export function ProfilePage({
     }
   };
 
+  const handleConfirmDeleteReel = async () => {
+    if (!deleteConfirmReel || !user) return;
+    if (deleteConfirmReel.author_id !== user.id && !isAdmin) return;
+    setDeletingReel(true);
+    setDeleteError(null);
+    const target = deleteConfirmReel;
+
+    try {
+      const { error } = await supabase.from('reels').delete().eq('id', target.id);
+      if (error) throw error;
+
+      await Promise.all([
+        deleteStorageFileByPublicUrl('reel-videos', target.video_url),
+        deleteStorageFileByPublicUrl('reel-thumbnails', target.thumbnail_url),
+      ]);
+
+      setReels((prev) => prev.filter((r) => r.id !== target.id));
+      setSavedReels((prev) => prev.filter((r) => r.id !== target.id));
+      setViewedProfile((prev) =>
+        prev ? { ...prev, reels_count: Math.max(0, (prev.reels_count || 1) - 1) } : prev
+      );
+      setDeleteConfirmReel(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete reel.');
+    } finally {
+      setDeletingReel(false);
+    }
+  };
+
+  const renderReelCard = (r: ReelItem, allowDelete: boolean) => {
+    const resolved = resolveSocialVideoUrl(r.video_url);
+    const poster =
+      r.thumbnail_url || ('thumbnailUrl' in resolved ? resolved.thumbnailUrl : undefined);
+    return (
+      <div
+        key={r.id}
+        className="relative aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B]"
+      >
+        {resolved.kind === 'direct' ? (
+          <video
+            src={resolved.src}
+            poster={poster || undefined}
+            controls
+            playsInline
+            preload="metadata"
+            className="h-full w-full object-cover"
+          />
+        ) : resolved.kind === 'iframe' ? (
+          <>
+            <iframe
+              src={resolved.embedUrl}
+              title={r.caption || `${resolved.platform} Reel`}
+              loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow="autoplay; encrypted-media; picture-in-picture; web-share; fullscreen"
+              allowFullScreen
+              className="h-full w-full border-0 bg-transparent"
+            />
+            {isSafeHttpUrl(resolved.originalUrl) && (
+              <a
+                href={resolved.originalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="absolute top-2 start-2 z-10 inline-flex items-center gap-1 rounded-md bg-black/75 px-2 py-1 text-[10px] font-bold text-white hover:bg-black/90"
+              >
+                <ExternalLink className="h-3 w-3 text-[#FFA500]" />
+                <span>{resolved.platform}</span>
+              </a>
+            )}
+          </>
+        ) : (
+          <div className="h-full w-full flex flex-col items-center justify-center gap-2 p-3 text-center">
+            {poster && (
+              <img
+                src={poster}
+                alt={r.caption || 'Reel'}
+                className="absolute inset-0 h-full w-full object-cover opacity-35"
+              />
+            )}
+            <div className="relative z-10 flex flex-col items-center gap-2">
+              <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                {resolved.platform}
+              </span>
+              {r.caption && (
+                <p className="text-xs font-semibold text-white line-clamp-2">{r.caption}</p>
+              )}
+              {isSafeHttpUrl(resolved.originalUrl) && (
+                <a
+                  href={resolved.originalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#0B0B0B]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>Watch</span>
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
+        {allowDelete && (
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteError(null);
+              setDeleteConfirmReel(r);
+            }}
+            aria-label={t.reels.deleteReel}
+            title={t.reels.deleteReel}
+            className="absolute top-2 end-2 z-10 min-h-[34px] min-w-[34px] rounded-full bg-black/75 border border-red-400/50 flex items-center justify-center text-red-300 hover:bg-red-600 hover:text-white cursor-pointer"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    );
+  };
+
   const renderMemberRow = (member: Profile) => {
     const isSelf = Boolean(user && member.id === user.id);
     const isMemberFollowed = myFollowingIds.has(member.id);
@@ -705,11 +840,7 @@ export function ProfilePage({
           {reels.length === 0 ? (
             <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">{t.reels.noReels}</p>
           ) : (
-            reels.map((r) => (
-              <div key={r.id} className="aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B]">
-                <video src={r.video_url} poster={r.thumbnail_url || undefined} controls playsInline className="h-full w-full object-cover" />
-              </div>
-            ))
+            reels.map((r) => renderReelCard(r, Boolean(user && (isOwn || isAdmin || r.author_id === user.id))))
           )}
         </div>
       )}
@@ -837,11 +968,7 @@ export function ProfilePage({
           {savedReels.length === 0 ? (
             <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">No saved reels yet.</p>
           ) : (
-            savedReels.map((r) => (
-              <div key={r.id} className="aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B]">
-                <video src={r.video_url} poster={r.thumbnail_url || undefined} controls playsInline className="h-full w-full object-cover" />
-              </div>
-            ))
+            savedReels.map((r) => renderReelCard(r, false))
           )}
         </div>
       )}
@@ -931,6 +1058,60 @@ export function ProfilePage({
               {saving ? 'Saving...' : t.social.saveChanges}
             </button>
           </form>
+        </div>
+      )}
+      {deleteConfirmReel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                  {t.reels.deleteReelConfirmTitle}
+                </h3>
+                <p className="mt-1 text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  {t.reels.deleteReelConfirmDesc}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={deletingReel}
+                onClick={() => setDeleteConfirmReel(null)}
+                aria-label="Close"
+                className="text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            {deleteConfirmReel.caption && (
+              <p className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-2.5 text-xs text-[#475569] dark:text-[#BDBDBD] line-clamp-2">
+                {deleteConfirmReel.caption}
+              </p>
+            )}
+            {deleteError && <p className="text-xs font-medium text-red-500">{deleteError}</p>}
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingReel}
+                onClick={() => setDeleteConfirmReel(null)}
+                className="rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-4 py-2 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] cursor-pointer"
+              >
+                {t.auth.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={deletingReel}
+                onClick={() => void handleConfirmDeleteReel()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+              >
+                {deletingReel ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                <span>{deletingReel ? t.reels.deleting : t.reels.deleteReel}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

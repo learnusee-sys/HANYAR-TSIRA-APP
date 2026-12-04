@@ -319,3 +319,21 @@ export async function uploadStorageFile(
   const { data: pub } = supabase.storage.from(bucket).getPublicUrl(data.path);
   return { publicUrl: pub.publicUrl, path: data.path, error: null };
 }
+
+export async function deleteStorageFileByPublicUrl(
+  bucket: StorageBucketName,
+  publicUrl: string | null | undefined
+): Promise<void> {
+  if (!publicUrl || !supabaseUrl) return;
+  try {
+    const marker = `/storage/v1/object/public/${bucket}/`;
+    const idx = publicUrl.indexOf(marker);
+    if (idx === -1) return;
+    const rawPath = publicUrl.slice(idx + marker.length).split('?')[0];
+    if (!rawPath) return;
+    const decodedPath = decodeURIComponent(rawPath);
+    await supabase.storage.from(bucket).remove([decodedPath]);
+  } catch {
+    // Best-effort storage cleanup; never block DB deletion
+  }
+}
