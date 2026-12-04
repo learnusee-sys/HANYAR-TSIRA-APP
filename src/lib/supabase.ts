@@ -68,33 +68,59 @@ export function isSafeHttpUrl(url: string | null | undefined): boolean {
 
 async function optimizeImageIfNeeded(file: File): Promise<File> {
   const compressible = ['image/jpeg', 'image/png', 'image/webp'];
-  if (!compressible.includes(file.type) || file.size <= 2 * 1024 * 1024) {
+  // Compress any camera/gallery image over 220 KB so photos upload 5x–10x faster on mobile data
+  if (!compressible.includes(file.type) || file.size <= 220 * 1024) {
     return file;
   }
   try {
-    const imgUrl = URL.createObjectURL(file);
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Image decode failed'));
-      el.src = imgUrl;
-    });
-    URL.revokeObjectURL(imgUrl);
+    let sourceWidth = 0;
+    let sourceHeight = 0;
+    let bitmap: ImageBitmap | null = null;
+    let fallbackImg: HTMLImageElement | null = null;
 
-    const maxDim = 1920;
-    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-    const targetW = Math.max(1, Math.round(img.naturalWidth * scale));
-    const targetH = Math.max(1, Math.round(img.naturalHeight * scale));
+    if (typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(file);
+      sourceWidth = bitmap.width;
+      sourceHeight = bitmap.height;
+    } else {
+      const imgUrl = URL.createObjectURL(file);
+      try {
+        fallbackImg = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Image decode failed'));
+          el.src = imgUrl;
+        });
+        sourceWidth = fallbackImg.naturalWidth;
+        sourceHeight = fallbackImg.naturalHeight;
+      } finally {
+        URL.revokeObjectURL(imgUrl);
+      }
+    }
+
+    const maxDim = 1440;
+    const scale = Math.min(1, maxDim / Math.max(sourceWidth || 1, sourceHeight || 1));
+    const targetW = Math.max(1, Math.round(sourceWidth * scale));
+    const targetH = Math.max(1, Math.round(sourceHeight * scale));
 
     const canvas = document.createElement('canvas');
     canvas.width = targetW;
     canvas.height = targetH;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return file;
-    ctx.drawImage(img, 0, 0, targetW, targetH);
+    if (!ctx) {
+      bitmap?.close();
+      return file;
+    }
+
+    if (bitmap) {
+      ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+      bitmap.close();
+    } else if (fallbackImg) {
+      ctx.drawImage(fallbackImg, 0, 0, targetW, targetH);
+    }
 
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.86)
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82)
     );
     if (!blob || blob.size >= file.size) return file;
     const baseName = file.name.replace(/\.[^.]+$/, '') || 'image';
@@ -112,27 +138,90 @@ function formatStorageError(rawMessage: string | undefined, fileSize: number): s
     lower.includes('413') ||
     lower.includes('payload too large')
   ) {
-    return `File (${formatFileSize(fileSize)}) exceeded your Supabase project's Storage limit. Supabase Free Plan caps direct uploads at 50 MB per file (raise Global Limit in Supabase Dashboard -> Storage -> Settings on Pro, or paste a free external MP3/MP4 URL such as Archive.org).`;
+    return `File (${formatFileSize(fileSize)}) exceeded your Supabase project's Storage limit. Supabase Free Plan caps direct uploads at 50 MB per file (raise Global Limit in Supabase Dashboard -> Storage -> Settings on Pro, or paste a free external URL such as Archive.org).`;
   }
   return msg;
 }
 
-const TUS_THRESHOLD_BYTES = 6 * 1024 * 1024; // 6 MB
+const TUS_THRESHOLD_BYTES = 20 * 1024 * 1024; // Single fast XHR up to 20MB; TUS resumable chunks above 20MB
 
-async function uploadViaTusResumable(
+async function uploadViaDirectXhr(
   bucket: StorageBucketName,
   path: string,
   file: File,
+  accessToken: string,
   onProgress?: (percent: number) => void
 ): Promise<string | null> {
   if (!supabaseUrl || !supabasePublishableKey) {
     return 'Supabase is not configured.';
   }
 
-  const { data: sessionData } = await supabase.auth.getSession();
-  const accessToken = sessionData.session?.access_token;
-  if (!accessToken) {
-    return 'Session expired. Please sign in again before uploading.';
+  const cleanBase = supabaseUrl.replace(/\/+$/, '');
+  const encodedPath = path
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+  const endpoint = `${cleanBase}/storage/v1/object/${encodeURIComponent(bucket)}/${encodedPath}`;
+
+  return new Promise<string | null>((resolve) => {
+    const xhr = new XMLHttpRequest();
+    let lastPct = -1;
+
+    xhr.open('POST', endpoint, true);
+    xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+    xhr.setRequestHeader('apikey', supabasePublishableKey);
+    xhr.setRequestHeader('x-upsert', 'true');
+    xhr.setRequestHeader('cache-control', '3600');
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+
+    xhr.upload.onprogress = (ev) => {
+      if (!onProgress || !ev.lengthComputable || ev.total <= 0) return;
+      const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+      if (pct !== lastPct) {
+        lastPct = pct;
+        onProgress(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(100);
+        resolve(null);
+        return;
+      }
+      let errMsg = `Upload failed (${xhr.status})`;
+      try {
+        const parsed = JSON.parse(xhr.responseText) as { message?: string; error?: string };
+        if (parsed?.message || parsed?.error) {
+          errMsg = parsed.message || parsed.error || errMsg;
+        }
+      } catch {
+        // Ignore invalid JSON response
+      }
+      resolve(formatStorageError(errMsg, file.size));
+    };
+
+    xhr.onerror = () => {
+      resolve('Network error while uploading file. Check your connection and try again.');
+    };
+
+    xhr.onabort = () => {
+      resolve('Upload cancelled.');
+    };
+
+    xhr.send(file);
+  });
+}
+
+async function uploadViaTusResumable(
+  bucket: StorageBucketName,
+  path: string,
+  file: File,
+  accessToken: string,
+  onProgress?: (percent: number) => void
+): Promise<string | null> {
+  if (!supabaseUrl || !supabasePublishableKey) {
+    return 'Supabase is not configured.';
   }
 
   const cleanBase = supabaseUrl.replace(/\/+$/, '');
@@ -141,9 +230,10 @@ async function uploadViaTusResumable(
     : `${cleanBase}/storage/v1/upload/resumable`;
 
   return new Promise<string | null>((resolve) => {
+    let lastPct = -1;
     const upload = new tus.Upload(file, {
       endpoint,
-      retryDelays: [0, 3000, 5000, 10000, 20000],
+      retryDelays: [0, 1000, 3000, 6000],
       headers: {
         authorization: `Bearer ${accessToken}`,
         apikey: supabasePublishableKey,
@@ -163,7 +253,11 @@ async function uploadViaTusResumable(
       },
       onProgress: (bytesUploaded, bytesTotal) => {
         if (onProgress && bytesTotal > 0) {
-          onProgress(Math.min(100, Math.round((bytesUploaded / bytesTotal) * 100)));
+          const pct = Math.min(100, Math.round((bytesUploaded / bytesTotal) * 100));
+          if (pct !== lastPct) {
+            lastPct = pct;
+            onProgress(pct);
+          }
         }
       },
       onSuccess: () => {
@@ -172,12 +266,7 @@ async function uploadViaTusResumable(
       },
     });
 
-    void upload.findPreviousUploads().then((previousUploads) => {
-      if (previousUploads.length > 0) {
-        upload.resumeFromPreviousUpload(previousUploads[0]);
-      }
-      upload.start();
-    });
+    upload.start();
   });
 }
 
@@ -189,15 +278,17 @@ export async function uploadStorageFile(
 ): Promise<{ publicUrl: string | null; path: string; error: string | null }> {
   const preparedFile = await optimizeImageIfNeeded(file);
 
-  if (preparedFile.size > TUS_THRESHOLD_BYTES) {
-    const tusError = await uploadViaTusResumable(
-      bucket,
-      path,
-      preparedFile,
-      options?.onProgress
-    );
-    if (tusError) {
-      return { publicUrl: null, path, error: tusError };
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData.session?.access_token;
+
+  if (accessToken) {
+    const uploadError =
+      preparedFile.size > TUS_THRESHOLD_BYTES
+        ? await uploadViaTusResumable(bucket, path, preparedFile, accessToken, options?.onProgress)
+        : await uploadViaDirectXhr(bucket, path, preparedFile, accessToken, options?.onProgress);
+
+    if (uploadError) {
+      return { publicUrl: null, path, error: uploadError };
     }
     if (bucket === 'chat-attachments') {
       return { publicUrl: path, path, error: null };

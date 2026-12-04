@@ -9,6 +9,7 @@ import {
   Clock,
   CloudDownload,
   Download,
+  ExternalLink,
   Heart,
   ListMusic,
   Loader2,
@@ -37,6 +38,7 @@ import { useAuth } from '../context/AuthContext';
 import { type PlaybackSpeed, usePlayer } from '../context/PlayerContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
 import { normalizeMediaUrl } from '../lib/offlineAudio';
+import { resolveSocialVideoUrl } from '../lib/socialMedia';
 import { formatDuration, supabase } from '../lib/supabase';
 import type { Playlist } from '../types/database';
 
@@ -981,27 +983,6 @@ export function PersistentAudioPlayer({
   );
 }
 
-function extractYouTubeEmbedUrl(raw: string): string | null {
-  try {
-    const u = new URL(raw.trim());
-    const host = u.hostname.replace(/^www\./, '').toLowerCase();
-    let videoId = '';
-    if (host === 'youtu.be') {
-      videoId = u.pathname.replace(/^\/+/, '').split('/')[0] || '';
-    } else if (host === 'youtube.com' || host === 'm.youtube.com') {
-      if (u.pathname === '/watch') {
-        videoId = u.searchParams.get('v') || '';
-      } else if (u.pathname.startsWith('/shorts/') || u.pathname.startsWith('/embed/') || u.pathname.startsWith('/live/')) {
-        videoId = u.pathname.split('/')[2] || '';
-      }
-    }
-    const cleanId = videoId.replace(/[^a-zA-Z0-9_-]/g, '');
-    return cleanId ? `https://www.youtube-nocookie.com/embed/${cleanId}?rel=0` : null;
-  } catch {
-    return null;
-  }
-}
-
 export function CustomVideoPlayer({
   src,
   poster,
@@ -1028,6 +1009,7 @@ export function CustomVideoPlayer({
   const [orientation, setOrientation] = useState<'landscape' | 'portrait' | 'square'>('landscape');
 
   const isExpanded = isNativeFullscreen || isTheaterMode;
+  const resolvedMedia = resolveSocialVideoUrl(src);
 
   useEffect(() => {
     setPlaying(false);
@@ -1053,20 +1035,70 @@ export function CustomVideoPlayer({
     };
   }, []);
 
-  const youtubeEmbed = extractYouTubeEmbedUrl(src);
-  if (youtubeEmbed) {
+  if (resolvedMedia.kind === 'iframe') {
+    const isVerticalPlatform =
+      resolvedMedia.platform === 'TikTok' || resolvedMedia.platform === 'Instagram';
     return (
-      <div className="relative overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B] shadow-md">
-        <iframe
-          src={youtubeEmbed}
-          title="Video Player"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-          allowFullScreen
-          className="aspect-video w-full border-0 bg-[#0B0B0B]"
-        />
+      <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B] shadow-md">
+        <div className="flex justify-center bg-[#0B0B0B]">
+          <iframe
+            src={resolvedMedia.embedUrl}
+            title={`${resolvedMedia.platform} Video Player`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+            allowFullScreen
+            className={
+              isVerticalPlatform
+                ? 'h-[64dvh] min-h-[420px] max-h-[680px] w-full max-w-md border-0 bg-[#0B0B0B]'
+                : 'aspect-video w-full border-0 bg-[#0B0B0B]'
+            }
+          />
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t border-[#1E293B] bg-[#0F172A] dark:bg-[#111111] px-3.5 py-2 text-xs text-[#CBD5E1]">
+          <span className="font-semibold text-[#FFFFFF]">{resolvedMedia.platform}</span>
+          <a
+            href={resolvedMedia.originalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-semibold text-[#60A5FA] dark:text-[#FFA500] hover:underline"
+          >
+            <span>Open original</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
       </div>
     );
   }
+
+  if (resolvedMedia.kind === 'external') {
+    return (
+      <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B] shadow-md flex items-center justify-center">
+        {poster && (
+          <img
+            src={poster}
+            alt="Video preview"
+            className="absolute inset-0 h-full w-full object-cover opacity-35"
+          />
+        )}
+        <div className="relative z-10 flex flex-col items-center gap-3 p-6 text-center">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#93C5FD] dark:text-[#FFA500]">
+            {resolvedMedia.platform}
+          </p>
+          <a
+            href={resolvedMedia.originalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-5 py-3 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-lg"
+          >
+            <Play className="h-4 w-4 fill-current" />
+            <span>Open & Watch Video</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const effectiveVideoSrc = resolvedMedia.src;
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -1184,7 +1216,7 @@ export function CustomVideoPlayer({
       <div className={`relative flex items-center justify-center overflow-hidden bg-[#0B0B0B] ${videoStageClass}`}>
         <video
           ref={videoRef}
-          src={normalizeMediaUrl(src)}
+          src={effectiveVideoSrc || normalizeMediaUrl(src)}
           poster={poster || undefined}
           playsInline
           preload="metadata"

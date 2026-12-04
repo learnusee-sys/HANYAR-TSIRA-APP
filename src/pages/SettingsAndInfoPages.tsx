@@ -33,6 +33,7 @@ import {
   type OfflineAudioEntry,
 } from '../lib/offlineAudio';
 import { formatDuration, formatFileSize, isSafeHttpUrl, supabase } from '../lib/supabase';
+import { resolveSocialVideoUrl } from '../lib/socialMedia';
 import type {
   AudioItem,
   NotificationItem,
@@ -819,11 +820,74 @@ export function BookmarksAndDownloadsPage({
 
           {reels.length > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {reels.map((r) => (
-                <div key={r.id} className="aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B]">
-                  <video src={r.video_url} controls playsInline className="h-full w-full object-cover" />
-                </div>
-              ))}
+              {reels.map((r) => {
+                const resolved = resolveSocialVideoUrl(r.video_url);
+                return (
+                  <div
+                    key={r.id}
+                    className="relative aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B]"
+                  >
+                    {resolved.kind === 'direct' ? (
+                      <video
+                        src={resolved.src}
+                        poster={r.thumbnail_url || undefined}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : resolved.kind === 'iframe' ? (
+                      <>
+                        <iframe
+                          src={resolved.embedUrl}
+                          title={r.caption || `${resolved.platform} Reel`}
+                          loading="lazy"
+                          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                          allowFullScreen
+                          className="h-full w-full border-0"
+                        />
+                        {isSafeHttpUrl(resolved.originalUrl) && (
+                          <a
+                            href={resolved.originalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="absolute top-2 start-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-[10px] font-bold text-white hover:bg-black/90"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            <span>{resolved.platform}</span>
+                          </a>
+                        )}
+                      </>
+                    ) : (
+                      <div className="h-full w-full flex flex-col items-center justify-center gap-2 p-3 text-center">
+                        {r.thumbnail_url && (
+                          <img
+                            src={r.thumbnail_url}
+                            alt={r.caption || 'Reel'}
+                            className="absolute inset-0 h-full w-full object-cover opacity-35"
+                          />
+                        )}
+                        <div className="relative z-10 flex flex-col items-center gap-2">
+                          <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                            {resolved.platform}
+                          </span>
+                          {isSafeHttpUrl(resolved.originalUrl) && (
+                            <a
+                              href={resolved.originalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#0B0B0B]"
+                            >
+                              <Play className="h-3.5 w-3.5 fill-current" />
+                              <span>Watch</span>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

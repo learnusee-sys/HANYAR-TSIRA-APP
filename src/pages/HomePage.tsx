@@ -22,6 +22,7 @@ import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
 import { formatCompactCount, formatDuration, isSafeHttpUrl, supabase } from '../lib/supabase';
+import { resolveSocialVideoUrl } from '../lib/socialMedia';
 import type {
   Announcement,
   AudioItem,
@@ -749,40 +750,52 @@ export function HomePage({
             </button>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {reels.map((reel) => (
-              <button
-                key={reel.id}
-                type="button"
-                onClick={() => onNavigate('reels')}
-                className="relative aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0F172A] dark:bg-[#0B0B0B] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer group shadow-sm"
-              >
-                {reel.thumbnail_url ? (
-                  <img
-                    src={reel.thumbnail_url}
-                    alt={reel.caption || 'Reel'}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform"
-                  />
-                ) : (
-                  <video
-                    src={reel.video_url}
-                    muted
-                    playsInline
-                    preload="metadata"
-                    className="h-full w-full object-cover"
-                  />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent p-3 flex flex-col justify-end">
-                  <p className="text-xs font-semibold text-[#FFFFFF] line-clamp-2">
-                    {reel.caption || reel.audio_title || t.nav.reels}
-                  </p>
-                  <p className="mt-1 text-[11px] font-mono tabular-nums text-[#93C5FD] dark:text-[#FFA500]">
-                    {formatCompactCount(reel.likes_count)} likes
-                  </p>
-                </div>
-              </button>
-            ))}
+            {reels.map((reel) => {
+              const resolved = resolveSocialVideoUrl(reel.video_url);
+              return (
+                <button
+                  key={reel.id}
+                  type="button"
+                  onClick={() => onNavigate('reels')}
+                  className="relative aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0F172A] dark:bg-[#0B0B0B] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer group shadow-sm"
+                >
+                  {reel.thumbnail_url ? (
+                    <img
+                      src={reel.thumbnail_url}
+                      alt={reel.caption || 'Reel'}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform"
+                    />
+                  ) : resolved.kind === 'direct' ? (
+                    <video
+                      src={resolved.src}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="h-full w-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#0B0B0B] p-3 text-center">
+                      <div className="h-11 w-11 rounded-full bg-[#FFA500]/20 border border-[#FFA500]/40 flex items-center justify-center text-[#FFA500]">
+                        <Play className="h-5 w-5 fill-current ms-0.5" />
+                      </div>
+                      <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/90">
+                        {resolved.platform}
+                      </span>
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent p-3 flex flex-col justify-end">
+                    <p className="text-xs font-semibold text-[#FFFFFF] line-clamp-2">
+                      {reel.caption || reel.audio_title || t.nav.reels}
+                    </p>
+                    <p className="mt-1 text-[11px] font-mono tabular-nums text-[#93C5FD] dark:text-[#FFA500]">
+                      {formatCompactCount(reel.likes_count)} likes
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
       )}

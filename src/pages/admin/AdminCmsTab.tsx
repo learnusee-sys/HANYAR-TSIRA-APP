@@ -240,33 +240,45 @@ export function AdminCmsTab({
     setStatusMsg(null);
 
     let imgUrl: string | null = scImgUrlInput.trim() || null;
-    if (scImgFile) {
-      const up = await uploadStorageFile(
-        'scholar-images',
-        `scholars/${Date.now()}_${scImgFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-        scImgFile
-      );
-      if (up.error || !up.publicUrl) {
-        setSaving(false);
-        showFeedback(up.error || 'Scholar profile photo upload failed.', true);
-        return;
-      }
-      imgUrl = up.publicUrl;
-    }
-
     let bannerUrl: string | null = scBannerUrlInput.trim() || null;
-    if (scBannerFile) {
-      const upB = await uploadStorageFile(
-        'scholar-images',
-        `scholar-banners/${Date.now()}_${scBannerFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+    if (scImgFile || scBannerFile) {
+      setUploadProgress(0);
+      setUploadLabel('Uploading scholar media...');
+      const [upImg, upBan] = await Promise.all([
+        scImgFile
+          ? uploadStorageFile(
+              'scholar-images',
+              `scholars/${Date.now()}_${scImgFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+              scImgFile,
+              { onProgress: (pct) => setUploadProgress(pct) }
+            )
+          : Promise.resolve(null),
         scBannerFile
-      );
-      if (upB.error || !upB.publicUrl) {
-        setSaving(false);
-        showFeedback(upB.error || 'Scholar banner upload failed.', true);
-        return;
+          ? uploadStorageFile(
+              'scholar-images',
+              `scholar-banners/${Date.now()}_${scBannerFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+              scBannerFile
+            )
+          : Promise.resolve(null),
+      ]);
+      setUploadProgress(null);
+      setUploadLabel(null);
+      if (upImg) {
+        if (upImg.error || !upImg.publicUrl) {
+          setSaving(false);
+          showFeedback(upImg.error || 'Scholar profile photo upload failed.', true);
+          return;
+        }
+        imgUrl = upImg.publicUrl;
       }
-      bannerUrl = upB.publicUrl;
+      if (upBan) {
+        if (upBan.error || !upBan.publicUrl) {
+          setSaving(false);
+          showFeedback(upBan.error || 'Scholar banner upload failed.', true);
+          return;
+        }
+        bannerUrl = upBan.publicUrl;
+      }
     }
 
     const trimmedBio = scBio.trim();
@@ -409,63 +421,94 @@ export function AdminCmsTab({
       // Step 2: Upload single/multiple audio files or URL and attach under the Book
       let publishedCount = 0;
       if (auFiles.length > 0) {
-        for (let idx = 0; idx < auFiles.length; idx += 1) {
-          const file = auFiles[idx];
-          setUploadProgress(0);
-          setUploadLabel(
-            `${file.name} (${formatFileSize(file.size)}) · ${idx + 1}/${auFiles.length}`
+        const totalSize = auFiles.reduce((sum, f) => sum + f.size, 0);
+        const perFilePct = new Array<number>(auFiles.length).fill(0);
+        const updateBatchProgress = (doneCount: number) => {
+          const totalBytesDone = auFiles.reduce(
+            (sum, f, i) => sum + (f.size * (perFilePct[i] || 0)) / 100,
+            0
           );
-          const up = await uploadStorageFile(
-            'audio-files',
-            `audios/${Date.now()}_${idx}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-            file,
-            { onProgress: (pct) => setUploadProgress(pct) }
-          );
-          if (up.error || !up.publicUrl) {
-            throw new Error(up.error || `Audio upload failed (${file.name})`);
+          const pct =
+            totalSize > 0
+              ? Math.min(100, Math.round((totalBytesDone / totalSize) * 100))
+              : Math.round((doneCount / auFiles.length) * 100);
+          setUploadProgress(pct);
+        };
+
+        setUploadProgress(0);
+        setUploadLabel(`Uploading ${auFiles.length} audio file(s) (${formatFileSize(totalSize)})`);
+
+        let cursor = 0;
+        let completed = 0;
+        const workerCount = Math.min(3, auFiles.length);
+
+        const uploadWorker = async () => {
+          while (cursor < auFiles.length) {
+            const idx = cursor;
+            cursor += 1;
+            const file = auFiles[idx];
+            const up = await uploadStorageFile(
+              'audio-files',
+              `audios/${Date.now()}_${idx}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+              file,
+              {
+                onProgress: (pct) => {
+                  perFilePct[idx] = pct;
+                  updateBatchProgress(completed);
+                },
+              }
+            );
+            if (up.error || !up.publicUrl) {
+              throw new Error(up.error || `Audio upload failed (${file.name})`);
+            }
+
+            const derivedTitle =
+              auFiles.length === 1
+                ? auTitle.trim() || cleanFileTitle(file.name)
+                : auTitle.trim()
+                  ? `${auTitle.trim()} - ${String(idx + 1).padStart(2, '0')}`
+                  : cleanFileTitle(file.name);
+
+            const { data: createdAudio, error: auErr } = await supabase
+              .from('audios')
+              .insert({
+                title: derivedTitle,
+                scholar_id: auScholarId,
+                category_id: auCategoryId || null,
+                audio_url: up.publicUrl,
+                duration_seconds: Number(auDuration) || 0,
+                language: auLang,
+                is_featured: true,
+                is_downloadable: true,
+                is_published: true,
+                created_by: adminUserId,
+              })
+              .select('id')
+              .single();
+
+            if (auErr || !createdAudio) {
+              throw new Error(auErr?.message || `Failed to save audio (${derivedTitle})`);
+            }
+
+            const { error: itemErr } = await supabase.from('playlist_items').insert({
+              playlist_id: targetBookId,
+              audio_id: createdAudio.id,
+              position: startPos + idx + 1,
+              added_by: adminUserId,
+            });
+            if (itemErr) {
+              throw new Error(itemErr.message);
+            }
+
+            await onLogAction('create_audio', 'audio', createdAudio.id);
+            completed += 1;
+            publishedCount += 1;
+            perFilePct[idx] = 100;
+            updateBatchProgress(completed);
           }
+        };
 
-          const derivedTitle =
-            auFiles.length === 1
-              ? auTitle.trim() || cleanFileTitle(file.name)
-              : auTitle.trim()
-                ? `${auTitle.trim()} - ${String(idx + 1).padStart(2, '0')}`
-                : cleanFileTitle(file.name);
-
-          const { data: createdAudio, error: auErr } = await supabase
-            .from('audios')
-            .insert({
-              title: derivedTitle,
-              scholar_id: auScholarId,
-              category_id: auCategoryId || null,
-              audio_url: up.publicUrl,
-              duration_seconds: Number(auDuration) || 0,
-              language: auLang,
-              is_featured: true,
-              is_downloadable: true,
-              is_published: true,
-              created_by: adminUserId,
-            })
-            .select('id')
-            .single();
-
-          if (auErr || !createdAudio) {
-            throw new Error(auErr?.message || `Failed to save audio (${derivedTitle})`);
-          }
-
-          const { error: itemErr } = await supabase.from('playlist_items').insert({
-            playlist_id: targetBookId,
-            audio_id: createdAudio.id,
-            position: startPos + idx + 1,
-            added_by: adminUserId,
-          });
-          if (itemErr) {
-            throw new Error(itemErr.message);
-          }
-
-          await onLogAction('create_audio', 'audio', createdAudio.id);
-          publishedCount += 1;
-        }
+        await Promise.all(Array.from({ length: workerCount }, () => uploadWorker()));
       } else {
         const { data: createdAudio, error: auErr } = await supabase
           .from('audios')
@@ -526,37 +569,50 @@ export function AdminCmsTab({
     setSaving(true);
     setStatusMsg(null);
     let finalUrl = vidUrl.trim();
-    if (vidFile) {
+    let thumbUrl: string | null = null;
+    if (vidFile || vidThumbFile) {
       setUploadProgress(0);
-      setUploadLabel(`${vidFile.name} (${formatFileSize(vidFile.size)})`);
-      const up = await uploadStorageFile(
-        'video-files',
-        `videos/${Date.now()}_${vidFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-        vidFile,
-        { onProgress: (pct) => setUploadProgress(pct) }
+      setUploadLabel(
+        vidFile
+          ? `${vidFile.name} (${formatFileSize(vidFile.size)})`
+          : `Uploading thumbnail (${formatFileSize(vidThumbFile!.size)})`
       );
+      const [upVid, upThumb] = await Promise.all([
+        vidFile
+          ? uploadStorageFile(
+              'video-files',
+              `videos/${Date.now()}_${vidFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+              vidFile,
+              { onProgress: (pct) => setUploadProgress(pct) }
+            )
+          : Promise.resolve(null),
+        vidThumbFile
+          ? uploadStorageFile(
+              'scholar-images',
+              `video-thumbs/${Date.now()}_${vidThumbFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+              vidThumbFile,
+              !vidFile ? { onProgress: (pct) => setUploadProgress(pct) } : undefined
+            )
+          : Promise.resolve(null),
+      ]);
       setUploadProgress(null);
       setUploadLabel(null);
-      if (up.error || !up.publicUrl) {
-        setSaving(false);
-        showFeedback(up.error || 'Video upload failed', true);
-        return;
+      if (upVid) {
+        if (upVid.error || !upVid.publicUrl) {
+          setSaving(false);
+          showFeedback(upVid.error || 'Video upload failed', true);
+          return;
+        }
+        finalUrl = upVid.publicUrl;
       }
-      finalUrl = up.publicUrl;
-    }
-    let thumbUrl: string | null = null;
-    if (vidThumbFile) {
-      const upT = await uploadStorageFile(
-        'scholar-images',
-        `video-thumbs/${Date.now()}_${vidThumbFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-        vidThumbFile
-      );
-      if (upT.error) {
-        setSaving(false);
-        showFeedback(upT.error, true);
-        return;
+      if (upThumb) {
+        if (upThumb.error) {
+          setSaving(false);
+          showFeedback(upThumb.error, true);
+          return;
+        }
+        if (upThumb.publicUrl) thumbUrl = upThumb.publicUrl;
       }
-      if (upT.publicUrl) thumbUrl = upT.publicUrl;
     }
     const { data, error } = await supabase
       .from('videos')
@@ -679,34 +735,45 @@ export function AdminCmsTab({
     const sub = banSubEn.trim() || null;
 
     if (banFiles.length > 0) {
-      for (const file of banFiles) {
-        const up = await uploadStorageFile(
-          'homepage-banners',
-          `banners/${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-          file
-        );
-        if (up.error || !up.publicUrl) {
-          setSaving(false);
-          showFeedback(up.error || 'Banner image upload failed', true);
-          return;
-        }
-        const { data, error } = await supabase
-          .from('homepage_banners')
-          .insert({
-            title_en: headline,
-            subtitle_en: sub,
-            image_url: up.publicUrl,
-            is_active: true,
+      setUploadProgress(0);
+      setUploadLabel(`Uploading ${banFiles.length} banner photo(s)...`);
+      try {
+        const uploadedUrls = await Promise.all(
+          banFiles.map(async (file, i) => {
+            const up = await uploadStorageFile(
+              'homepage-banners',
+              `banners/${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+              file
+            );
+            if (up.error || !up.publicUrl) {
+              throw new Error(up.error || 'Banner image upload failed');
+            }
+            return up.publicUrl;
           })
-          .select('id')
-          .single();
-        if (error) {
-          setSaving(false);
-          showFeedback(error.message, true);
-          return;
+        );
+        for (const imageUrl of uploadedUrls) {
+          const { data, error } = await supabase
+            .from('homepage_banners')
+            .insert({
+              title_en: headline,
+              subtitle_en: sub,
+              image_url: imageUrl,
+              is_active: true,
+            })
+            .select('id')
+            .single();
+          if (error) throw new Error(error.message);
+          await onLogAction('create_banner', 'homepage_banner', data?.id);
         }
-        await onLogAction('create_banner', 'homepage_banner', data?.id);
+      } catch (err) {
+        setSaving(false);
+        setUploadProgress(null);
+        setUploadLabel(null);
+        showFeedback(err instanceof Error ? err.message : 'Banner image upload failed', true);
+        return;
       }
+      setUploadProgress(null);
+      setUploadLabel(null);
     } else if (banUrlInput.trim()) {
       const { data, error } = await supabase
         .from('homepage_banners')
@@ -1285,7 +1352,7 @@ export function AdminCmsTab({
               size={1}
               value={vidUrl}
               onChange={(e) => setVidUrl(e.target.value)}
-              placeholder="Or paste MP4, Archive.org, Dropbox, or YouTube URL"
+              placeholder="Or paste Social / Video Link (YouTube, TikTok, IG, FB, X, MP4)"
               className={INPUT_CLS}
             />
             <label className="block space-y-1">

@@ -5,8 +5,10 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Flag,
   Heart,
+  Link2,
   MessageCircle,
   Music2,
   Play,
@@ -22,7 +24,14 @@ import {
 import { AutoGrowTextarea } from '../components/AutoGrowTextarea';
 import { useAuth } from '../context/AuthContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
-import { formatCompactCount, supabase, uploadStorageFile } from '../lib/supabase';
+import { resolveSocialVideoUrl } from '../lib/socialMedia';
+import {
+  formatCompactCount,
+  formatFileSize,
+  isSafeHttpUrl,
+  supabase,
+  uploadStorageFile,
+} from '../lib/supabase';
 import type { Category, CommentReply, ReelComment, ReelItem } from '../types/database';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
@@ -51,6 +60,7 @@ export function UploadReelModal({
   const { user, t } = useAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoUrlInput, setVideoUrlInput] = useState(initialDraft?.video_url || '');
   const [thumbFile, setThumbFile] = useState<File | null>(null);
   const [caption, setCaption] = useState(initialDraft?.caption || '');
   const [audioTitle, setAudioTitle] = useState(initialDraft?.audio_title || 'Original Audio');
@@ -59,6 +69,7 @@ export function UploadReelModal({
     initialDraft?.visibility || 'public'
   );
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,39 +92,49 @@ export function UploadReelModal({
   const handleSave = async (asDraft: boolean) => {
     if (!user) return;
     setError(null);
-    if (!asDraft && !videoFile && !initialDraft?.video_url) {
-      setError('Please select a video file to publish your reel.');
+    const trimmedUrl = videoUrlInput.trim();
+    if (!asDraft && !videoFile && !trimmedUrl && !initialDraft?.video_url) {
+      setError('Please select a video file or paste a video / social media link.');
+      return;
+    }
+    if (!videoFile && trimmedUrl && !isSafeHttpUrl(trimmedUrl)) {
+      setError('Please enter a valid https:// video or social media link.');
       return;
     }
 
     setSubmitting(true);
+    setUploadProgress(videoFile ? 1 : null);
     try {
-      let videoUrl = initialDraft?.video_url || null;
+      let videoUrl = trimmedUrl || initialDraft?.video_url || null;
       let thumbUrl = initialDraft?.thumbnail_url || null;
 
-      if (videoFile) {
-        const cleanName = videoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const up = await uploadStorageFile(
-          'reel-videos',
-          `${user.id}/${Date.now()}_${cleanName}`,
-          videoFile
-        );
-        if (up.error || !up.publicUrl) {
-          throw new Error(up.error || 'Video upload failed');
+      const [upVideo, upThumb] = await Promise.all([
+        videoFile
+          ? uploadStorageFile(
+              'reel-videos',
+              `${user.id}/${Date.now()}_${videoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+              videoFile,
+              { onProgress: (pct) => setUploadProgress(pct) }
+            )
+          : Promise.resolve(null),
+        thumbFile
+          ? uploadStorageFile(
+              'reel-thumbnails',
+              `${user.id}/${Date.now()}_${thumbFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+              thumbFile
+            )
+          : Promise.resolve(null),
+      ]);
+
+      if (upVideo) {
+        if (upVideo.error || !upVideo.publicUrl) {
+          throw new Error(upVideo.error || 'Video upload failed');
         }
-        videoUrl = up.publicUrl;
+        videoUrl = upVideo.publicUrl;
       }
 
-      if (thumbFile) {
-        const cleanThumb = thumbFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const upThumb = await uploadStorageFile(
-          'reel-thumbnails',
-          `${user.id}/${Date.now()}_${cleanThumb}`,
-          thumbFile
-        );
-        if (!upThumb.error && upThumb.publicUrl) {
-          thumbUrl = upThumb.publicUrl;
-        }
+      if (upThumb && !upThumb.error && upThumb.publicUrl) {
+        thumbUrl = upThumb.publicUrl;
       }
 
       if (asDraft) {
@@ -191,6 +212,7 @@ export function UploadReelModal({
       setError(err instanceof Error ? err.message : 'Unable to save reel.');
     } finally {
       setSubmitting(false);
+      setUploadProgress(null);
     }
   };
 
@@ -221,6 +243,26 @@ export function UploadReelModal({
               accept="video/*"
               onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
               className="block w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#FFFFFF]"
+            />
+            {videoFile && (
+              <p className="text-[11px] font-medium text-[#2563EB] dark:text-[#FFA500] tabular-nums">
+                {videoFile.name} · {formatFileSize(videoFile.size)}
+              </p>
+            )}
+          </label>
+
+          <label className="block space-y-1">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+              <Link2 className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+              <span>Or paste Video / Social Link (TikTok, YouTube, IG, Facebook, X, MP4)</span>
+            </span>
+            <input
+              type="url"
+              size={1}
+              value={videoUrlInput}
+              onChange={(e) => setVideoUrlInput(e.target.value)}
+              placeholder="https://www.tiktok.com/... or YouTube / IG / FB / MP4 link"
+              className="w-full max-w-full min-w-0 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
             />
           </label>
 
@@ -300,6 +342,23 @@ export function UploadReelModal({
           )}
         </div>
 
+        {uploadProgress !== null && (
+          <div className="space-y-1.5 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-3">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#0F172A] dark:text-[#FFFFFF]">
+              <span>Uploading video...</span>
+              <span className="font-mono tabular-nums text-[#2563EB] dark:text-[#FFA500]">
+                {uploadProgress}%
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[#DBEAFE] dark:bg-[#222222]">
+              <div
+                className="h-full bg-[#2563EB] dark:bg-[#FFA500] transition-all duration-150"
+                style={{ width: `${uploadProgress}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {error && <p className="text-xs font-medium text-[#2563EB] dark:text-[#FFA500]">{error}</p>}
 
         <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
@@ -318,7 +377,13 @@ export function UploadReelModal({
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-5 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] disabled:opacity-50 cursor-pointer"
           >
             <Upload className="h-4 w-4" />
-            <span>{submitting ? 'Uploading...' : t.reels.publish}</span>
+            <span>
+              {submitting
+                ? uploadProgress !== null
+                  ? `Uploading ${uploadProgress}%`
+                  : 'Publishing...'
+                : t.reels.publish}
+            </span>
           </button>
         </div>
       </div>
@@ -942,6 +1007,7 @@ export function ReelsPage({
               const isFollowed = followedAuthorIds.has(reel.author_id);
               const isActive = activeReelId === reel.id;
               const isNearActive = Math.abs(index - (activeIndex >= 0 ? activeIndex : 0)) <= 2;
+              const resolvedMedia = resolveSocialVideoUrl(reel.video_url);
 
               return (
                 <article
@@ -950,41 +1016,80 @@ export function ReelsPage({
                   ref={(el) => registerCardRef(reel.id, el)}
                   className="relative h-full w-full shrink-0 snap-start snap-always overflow-hidden bg-[#0B0B0B] text-[#FFFFFF] flex flex-col justify-end select-none"
                 >
-                  <video
-                    ref={(el) => registerVideoRef(reel.id, el)}
-                    src={reel.video_url}
-                    poster={reel.thumbnail_url || undefined}
-                    preload={isNearActive ? 'auto' : 'metadata'}
-                    autoPlay={isActive && !isPausedByUser}
-                    loop
-                    playsInline
-                    muted={isMuted}
-                    onLoadedData={(e) => {
-                      if (reel.id === activeReelIdRef.current) attemptPlayVideo(e.currentTarget);
-                    }}
-                    onCanPlay={(e) => {
-                      if (reel.id === activeReelIdRef.current) attemptPlayVideo(e.currentTarget);
-                    }}
-                    onClick={() => {
-                      if (isActive) {
-                        setIsPausedByUser((prev) => !prev);
-                      } else {
-                        setActiveReelId(reel.id);
-                        setIsPausedByUser(false);
-                      }
-                    }}
-                    onTimeUpdate={(e) => {
-                      if (!isActive) return;
-                      const vid = e.currentTarget;
-                      if (vid.duration > 0) {
-                        setActiveProgress((vid.currentTime / vid.duration) * 100);
-                      }
-                    }}
-                    className="absolute inset-0 h-full w-full object-cover cursor-pointer"
-                  />
+                  {resolvedMedia.kind === 'direct' ? (
+                    <video
+                      ref={(el) => registerVideoRef(reel.id, el)}
+                      src={resolvedMedia.src}
+                      poster={reel.thumbnail_url || undefined}
+                      preload={isNearActive ? 'auto' : 'metadata'}
+                      autoPlay={isActive && !isPausedByUser}
+                      loop
+                      playsInline
+                      muted={isMuted}
+                      onLoadedData={(e) => {
+                        if (reel.id === activeReelIdRef.current) attemptPlayVideo(e.currentTarget);
+                      }}
+                      onCanPlay={(e) => {
+                        if (reel.id === activeReelIdRef.current) attemptPlayVideo(e.currentTarget);
+                      }}
+                      onClick={() => {
+                        if (isActive) {
+                          setIsPausedByUser((prev) => !prev);
+                        } else {
+                          setActiveReelId(reel.id);
+                          setIsPausedByUser(false);
+                        }
+                      }}
+                      onTimeUpdate={(e) => {
+                        if (!isActive) return;
+                        const vid = e.currentTarget;
+                        if (vid.duration > 0) {
+                          setActiveProgress((vid.currentTime / vid.duration) * 100);
+                        }
+                      }}
+                      className="absolute inset-0 h-full w-full object-cover cursor-pointer"
+                    />
+                  ) : resolvedMedia.kind === 'iframe' ? (
+                    <div className="absolute inset-0 bg-[#0B0B0B]">
+                      {isNearActive && (
+                        <iframe
+                          src={resolvedMedia.embedUrl}
+                          title={reel.caption || `${resolvedMedia.platform} Reel`}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                          allowFullScreen
+                          className="h-full w-full border-0 bg-[#0B0B0B]"
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-[#0F172A] via-[#0B0B0B] to-[#0B0B0B] p-6 text-center">
+                      {reel.thumbnail_url && (
+                        <img
+                          src={reel.thumbnail_url}
+                          alt={reel.caption || 'Social Video'}
+                          className="absolute inset-0 h-full w-full object-cover opacity-35"
+                        />
+                      )}
+                      <div className="relative z-10 flex flex-col items-center gap-3">
+                        <span className="text-xs font-bold uppercase tracking-widest text-[#93C5FD] dark:text-[#FFA500]">
+                          {resolvedMedia.platform}
+                        </span>
+                        <a
+                          href={resolvedMedia.originalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-5 py-3 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-xl"
+                        >
+                          <Play className="h-4 w-4 fill-current" />
+                          <span>Watch {resolvedMedia.platform} Video</span>
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+                    </div>
+                  )}
 
-                  {/* Centered Tap-to-Play Indicator */}
-                  {isActive && isPausedByUser && (
+                  {/* Centered Tap-to-Play Indicator (Direct videos only) */}
+                  {resolvedMedia.kind === 'direct' && isActive && isPausedByUser && (
                     <button
                       type="button"
                       onClick={() => setIsPausedByUser(false)}
@@ -995,30 +1100,46 @@ export function ReelsPage({
                     </button>
                   )}
 
-                  {/* Top Controls: Mute / Unmute */}
-                  <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsMuted((m) => {
-                          const next = !m;
-                          isMutedRef.current = next;
-                          return next;
-                        });
-                      }}
-                      aria-label={isMuted ? t.reels.unmute : t.reels.mute}
-                      className="min-h-[44px] px-3 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 flex items-center justify-center gap-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/70 cursor-pointer"
-                    >
-                      {isMuted ? (
-                        <>
-                          <VolumeX className="h-4 w-4 text-[#FFA500]" />
-                          <span>{t.reels.unmute}</span>
-                        </>
-                      ) : (
-                        <Volume2 className="h-5 w-5" />
-                      )}
-                    </button>
+                  {/* Top Controls: External Open Link (Social) or Mute / Unmute (Direct) */}
+                  <div className="absolute top-3 right-3 left-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+                    {resolvedMedia.kind !== 'direct' ? (
+                      <a
+                        href={resolvedMedia.originalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="pointer-events-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-black/60 backdrop-blur-sm border border-white/20 px-3 py-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/80"
+                      >
+                        <span>{resolvedMedia.platform}</span>
+                        <ExternalLink className="h-3.5 w-3.5 text-[#FFA500]" />
+                      </a>
+                    ) : (
+                      <span />
+                    )}
+
+                    {resolvedMedia.kind === 'direct' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsMuted((m) => {
+                            const next = !m;
+                            isMutedRef.current = next;
+                            return next;
+                          });
+                        }}
+                        aria-label={isMuted ? t.reels.unmute : t.reels.mute}
+                        className="pointer-events-auto min-h-[44px] px-3 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 flex items-center justify-center gap-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/70 cursor-pointer"
+                      >
+                        {isMuted ? (
+                          <>
+                            <VolumeX className="h-4 w-4 text-[#FFA500]" />
+                            <span>{t.reels.unmute}</span>
+                          </>
+                        ) : (
+                          <Volume2 className="h-5 w-5" />
+                        )}
+                      </button>
+                    )}
                   </div>
 
                   {/* Overlay Gradient + Bottom Info + Right Action Column */}
