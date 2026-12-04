@@ -979,6 +979,27 @@ export function PersistentAudioPlayer({
   );
 }
 
+function extractYouTubeEmbedUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    let videoId = '';
+    if (host === 'youtu.be') {
+      videoId = u.pathname.replace(/^\/+/, '').split('/')[0] || '';
+    } else if (host === 'youtube.com' || host === 'm.youtube.com') {
+      if (u.pathname === '/watch') {
+        videoId = u.searchParams.get('v') || '';
+      } else if (u.pathname.startsWith('/shorts/') || u.pathname.startsWith('/embed/') || u.pathname.startsWith('/live/')) {
+        videoId = u.pathname.split('/')[2] || '';
+      }
+    }
+    const cleanId = videoId.replace(/[^a-zA-Z0-9_-]/g, '');
+    return cleanId ? `https://www.youtube-nocookie.com/embed/${cleanId}?rel=0` : null;
+  } catch {
+    return null;
+  }
+}
+
 export function CustomVideoPlayer({
   src,
   poster,
@@ -998,6 +1019,21 @@ export function CustomVideoPlayer({
   const [duration, setDuration] = useState(0);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const youtubeEmbed = extractYouTubeEmbedUrl(src);
+  if (youtubeEmbed) {
+    return (
+      <div className="relative overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0B0B0B] shadow-md">
+        <iframe
+          src={youtubeEmbed}
+          title="Video Player"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+          allowFullScreen
+          className="aspect-video w-full border-0 bg-[#0B0B0B]"
+        />
+      </div>
+    );
+  }
 
   const togglePlay = () => {
     const v = videoRef.current;

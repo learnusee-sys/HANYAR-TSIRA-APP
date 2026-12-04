@@ -15,7 +15,15 @@ export function normalizeMediaUrl(raw: string | null | undefined): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
   try {
-    return new URL(trimmed, window.location.origin).href;
+    const parsed = new URL(trimmed, window.location.origin);
+    if (
+      parsed.hostname === 'dropbox.com' ||
+      parsed.hostname.endsWith('.dropbox.com')
+    ) {
+      parsed.searchParams.delete('dl');
+      parsed.searchParams.set('raw', '1');
+    }
+    return parsed.href;
   } catch {
     try {
       return encodeURI(trimmed);

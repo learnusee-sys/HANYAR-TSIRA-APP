@@ -1193,7 +1193,7 @@ export function AdminCmsTab({
                 size={1}
                 value={auUrl}
                 onChange={(e) => setAuUrl(e.target.value)}
-                placeholder="Or paste single audio URL (https://...)"
+                placeholder="Or paste Audio URL (Archive.org, Dropbox, MP3 link...)"
                 className={INPUT_CLS}
               />
 
@@ -1285,7 +1285,7 @@ export function AdminCmsTab({
               size={1}
               value={vidUrl}
               onChange={(e) => setVidUrl(e.target.value)}
-              placeholder="Or paste MP4 video URL"
+              placeholder="Or paste MP4, Archive.org, Dropbox, or YouTube URL"
               className={INPUT_CLS}
             />
             <label className="block space-y-1">
