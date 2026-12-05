@@ -576,9 +576,10 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Quick Navigation Row + Tasbih & Adhkar */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+      {/* Quick Navigation Row + Read Qur'an & Tasbih & Adhkar */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
         {[
+          { id: 'quran' as AppRoute, label: t.nav.quran, Icon: BookOpen },
           { id: 'audios' as AppRoute, label: t.nav.audios, Icon: Headphones },
           { id: 'videos' as AppRoute, label: t.nav.videos, Icon: PlaySquare },
           { id: 'reels' as AppRoute, label: t.nav.reels, Icon: Film },
@@ -589,9 +590,7 @@ export function HomePage({
             key={id}
             type="button"
             onClick={() => onNavigate(id)}
-            className={`ht-card-interactive ht-stagger-${Math.min(5, idx + 1)} flex items-center gap-2.5 sm:gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm ${
-              idx === 4 ? 'col-span-2 sm:col-span-1' : ''
-            }`}
+            className={`ht-card-interactive ht-stagger-${Math.min(6, idx + 1)} flex items-center gap-2.5 sm:gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm`}
           >
             <span className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#2563EB] dark:text-[#FFA500] border border-[#BFDBFE] dark:border-[#333333]">
               <Icon className="h-5 w-5" />

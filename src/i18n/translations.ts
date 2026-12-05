@@ -5,6 +5,7 @@ export interface Translations {
   tagline: string;
   nav: {
     home: string;
+    quran: string;
     scholars: string;
     audios: string;
     videos: string;
@@ -275,6 +276,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     tagline: 'Guidance for a Better Life',
     nav: {
       home: 'Home',
+      quran: "Read Qur'an",
       scholars: 'Scholars',
       audios: 'Audios',
       videos: 'Videos',
@@ -546,6 +548,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     tagline: 'Shiriya zuwa ga Rayuwa Mafi Kyau',
     nav: {
       home: 'Gida',
+      quran: "Karanta Al-Kur'ani",
       scholars: 'Malamai',
       audios: 'Sauti',
       videos: 'Bidiyo',
@@ -817,6 +820,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     tagline: 'الهداية لحياة أفضل',
     nav: {
       home: 'الرئيسية',
+      quran: 'قراءة القرآن',
       scholars: 'العلماء',
       audios: 'الصوتيات',
       videos: 'المرئيات',

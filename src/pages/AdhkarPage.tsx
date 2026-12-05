@@ -1378,7 +1378,7 @@ export function AdhkarPage({
                 </div>
               </div>
 
-              <div className="text-center space-y-2 max-w-full">
+              <div className="ht-glide-sway-a text-center space-y-2 max-w-full px-1">
                 <p
                   dir="rtl"
                   className="text-2xl sm:text-3xl font-bold leading-relaxed text-[#0F172A] dark:text-[#FFFFFF] break-words"
@@ -1475,19 +1475,22 @@ export function AdhkarPage({
             </div>
 
             {/* Dhikr Preset Selector */}
-            <div className="min-w-0 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-3 shadow-sm">
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-3 shadow-sm">
               <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {t.adhkar.selectDhikr}
               </h2>
-              <div className="space-y-2.5">
-                {DHIKR_PRESETS.map((preset) => {
+              <div className="space-y-2.5 px-1">
+                {DHIKR_PRESETS.map((preset, idx) => {
                   const active = !customDhikr && preset.id === activePreset.id;
                   return (
                     <button
                       key={preset.id}
                       type="button"
                       onClick={() => handleSelectPreset(preset)}
-                      className={`ht-card-interactive w-full rounded-xl border p-3.5 text-start cursor-pointer ${
+                      style={{ animationDelay: `${idx * 180}ms` }}
+                      className={`ht-card-interactive ${
+                        idx % 2 === 0 ? 'ht-glide-sway-a' : 'ht-glide-sway-b'
+                      } w-full rounded-xl border p-3.5 text-start cursor-pointer ${
                         active
                           ? 'border-[#2563EB] bg-[#EFF6FF] dark:border-[#FFA500] dark:bg-[#FFA500]/10'
                           : 'border-[#E2E8F0] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
@@ -1610,14 +1613,17 @@ export function AdhkarPage({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {ADHKAR_LIST.filter((a) => a.period === adhkarPeriod).map((item) => {
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 px-1 overflow-x-clip">
+              {ADHKAR_LIST.filter((a) => a.period === adhkarPeriod).map((item, idx) => {
                 const doneCount = adhkarProgress[item.id] || 0;
                 const completed = doneCount >= item.repeatTarget;
                 return (
                   <div
                     key={item.id}
-                    className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 shadow-sm transition-colors ${
+                    style={{ animationDelay: `${(idx % 5) * 220}ms` }}
+                    className={`${
+                      idx % 2 === 0 ? 'ht-glide-sway-a' : 'ht-glide-sway-b'
+                    } rounded-2xl border p-5 flex flex-col justify-between gap-4 shadow-sm transition-colors ${
                       completed
                         ? 'border-[#2563EB] bg-[#EFF6FF] dark:border-[#FFA500] dark:bg-[#FFA500]/10'
                         : 'border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]'

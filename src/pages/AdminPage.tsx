@@ -178,6 +178,7 @@ export function AdminPage() {
     website_url: '',
     youtube_url: '',
     telegram_url: '',
+    android_apk_url: '',
   });
   const [savingIdentity, setSavingIdentity] = useState(false);
   const [identityFeedback, setIdentityFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
@@ -330,6 +331,7 @@ export function AdminPage() {
         website_url: val.website_url || '',
         youtube_url: val.youtube_url || '',
         telegram_url: val.telegram_url || '',
+        android_apk_url: val.android_apk_url || '',
       });
     }
   }, []);
@@ -796,6 +798,7 @@ export function AdminPage() {
       website_url: identity.website_url.trim(),
       youtube_url: identity.youtube_url.trim(),
       telegram_url: identity.telegram_url.trim(),
+      android_apk_url: (identity.android_apk_url || '').trim(),
     };
 
     const { error } = await supabase.from('application_settings').upsert(
@@ -1886,6 +1889,19 @@ export function AdminPage() {
                   value={identity.telegram_url}
                   onChange={(e) => setIdentity((p) => ({ ...p, telegram_url: e.target.value }))}
                   placeholder="https://t.me/..."
+                  className={INPUT_CLS}
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  Direct Android APK Download URL (used in Invite Friends)
+                </span>
+                <input
+                  type="url"
+                  value={identity.android_apk_url || ''}
+                  onChange={(e) => setIdentity((p) => ({ ...p, android_apk_url: e.target.value }))}
+                  placeholder="https://www.dropbox.com/.../hanyar-tsira.apk?dl=1"
                   className={INPUT_CLS}
                 />
               </label>

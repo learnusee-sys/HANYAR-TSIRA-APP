@@ -234,6 +234,24 @@
   }
 }
 
+@keyframes htGlideSwayA {
+  0%, 100% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  50% {
+    transform: translate3d(5px, -3px, 0);
+  }
+}
+
+@keyframes htGlideSwayB {
+  0%, 100% {
+    transform: translate3d(5px, -2px, 0);
+  }
+  50% {
+    transform: translate3d(-4px, 2px, 0);
+  }
+}
+
 @keyframes htCalSlideNext {
   from {
     opacity: 0;
@@ -302,6 +320,25 @@
 
 .ht-float-gentle {
   animation: htFloatGentle 4.2s ease-in-out infinite;
+}
+
+.ht-glide-sway-a {
+  animation: htGlideSwayA 4.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ht-glide-sway-b {
+  animation: htGlideSwayB 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ht-glide-sway-a:hover,
+.ht-glide-sway-a:focus-within,
+.ht-glide-sway-a:active,
+.ht-glide-sway-b:hover,
+.ht-glide-sway-b:focus-within,
+.ht-glide-sway-b:active {
+  animation-play-state: paused;
 }
 
 .ht-cal-slide-next {
@@ -490,6 +527,8 @@
   .ht-pop,
   .ht-heart-burst,
   .ht-float-gentle,
+  .ht-glide-sway-a,
+  .ht-glide-sway-b,
   .ht-cal-slide-next,
   .ht-cal-slide-prev,
   .ht-stagger-1,

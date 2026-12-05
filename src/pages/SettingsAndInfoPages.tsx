@@ -2,13 +2,17 @@ import { useEffect, useState } from 'react';
 import {
   Bell,
   Bookmark,
+  BookOpen,
   Check,
   CheckCheck,
+  ChevronDown,
   Copy,
   Download,
   ExternalLink,
+  Film,
   Globe,
   HardDriveDownload,
+  Headphones,
   HelpCircle,
   Loader2,
   Lock,
@@ -18,6 +22,8 @@ import {
   RefreshCw,
   Send,
   Shield,
+  Smartphone,
+  Sparkles,
   Trash2,
   Unlock,
   Youtube,
@@ -1080,6 +1086,7 @@ export function BookmarksAndDownloadsPage({
 export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy' | 'terms' }) {
   const { lang, t } = useAuth();
   const [identity, setIdentity] = useState<PlatformIdentitySettings | null>(null);
+  const [openStep, setOpenStep] = useState<number | null>(0);
 
   useEffect(() => {
     if (mode !== 'about' && mode !== 'help') return;
@@ -1331,45 +1338,238 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy'
             </p>
           </div>
         ) : (
-          <div className="space-y-4 text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
-            <div className="flex items-start gap-2.5">
-              <HelpCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500] shrink-0 mt-1" />
-              <div>
-                <p className="font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                  {lang === 'ha'
-                    ? 'Yaya zan adana karatu, yin sharhi, ko dora Reels?'
-                    : lang === 'ar'
-                      ? 'كيف أحفظ الدروس أو أعلق أو أرفع المقاطع؟'
-                      : "How do I save lectures, comment, or upload Da'awah reels?"}
-                </p>
-                <p>
-                  {lang === 'ha'
-                    ? 'Kowa na iya kallo da sauraro ba tare da shiga asusu ba. Shiga da Google daga sama ko menu domin yin liking, comment, bin Malamai, aika sako, da dora Reels.'
-                    : lang === 'ar'
-                      ? 'التصفح والاستماع متاح للجميع بدون حساب. سجّل الدخول بحساب جوجل للإعجاب والتعليق ومتابعة المشايخ ورفع المقاطع.'
-                      : 'Public browsing is open without an account. Sign in with Google from the top bar or navigation drawer to like, comment, follow scholars, send messages, and upload reels.'}
-                </p>
-              </div>
+          <div className="space-y-4">
+            <div className="rounded-xl border border-[#BFDBFE] dark:border-[#FFA500]/30 bg-[#EFF6FF] dark:bg-[#FFA500]/10 p-4 space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                {lang === 'ha'
+                  ? 'Cikakken Jagorar Amfani da Hanyar Tsira'
+                  : lang === 'ar'
+                    ? 'الدليل الكامل لاستخدام تطبيق هانير تسيرا'
+                    : 'Complete Step-by-Step Guide to Hanyar Tsira'}
+              </p>
+              <p className="text-xs sm:text-sm text-[#334155] dark:text-[#D4D4D4] leading-relaxed">
+                {lang === 'ha'
+                  ? 'Danna kowane sashe a ƙasa domin ganin bayani dalla-dalla cikin sauƙi yadda kowa zai fahimci yadda ake amfani da app ɗin.'
+                  : lang === 'ar'
+                    ? 'اضغط على أي قسم أدناه لقراءة شرح مبسّط وواضح لكل ميزة في التطبيق.'
+                    : 'Tap any section below for simple, step-by-step instructions covering every part of the app.'}
+              </p>
             </div>
-            <div className="flex items-start gap-2.5">
-              <HelpCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500] shrink-0 mt-1" />
-              <div>
-                <p className="font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                  {lang === 'ha'
-                    ? 'Yaya zan kunna sanarwar saman waya ko Security PIN?'
-                    : lang === 'ar'
-                      ? 'كيف أفعل إشعارات الهاتف أو رمز الحماية PIN؟'
-                      : 'How do I enable Phone Upload Notifications or a Security PIN?'}
-                </p>
-                <p>
-                  {lang === 'ha'
-                    ? 'Bude Settings daga menu domin kunna Sanarwar Saman Waya da kuma sanya lambar sirri (PIN) mai lambobi 4–8.'
-                    : lang === 'ar'
-                      ? 'افتح الإعدادات لتفعيل إشعارات الهاتف وتعيين رمز PIN مكون من ٤ إلى ٨ أرقام لحماية حسابك.'
-                      : 'Open Settings from the menu to enable Top-of-Phone Upload Alerts or set a 4–8 digit PIN.'}
-                </p>
-              </div>
-            </div>
+
+            {(
+              [
+                {
+                  Icon: HelpCircle,
+                  title:
+                    lang === 'ha'
+                      ? '1. Fara Amfani & Shiga Asusu da Google'
+                      : lang === 'ar'
+                        ? '١. البداية وتسجيل الدخول بحساب Google'
+                        : '1. Getting Started & Signing In with Google',
+                  steps:
+                    lang === 'ha'
+                      ? [
+                          'Zaka iya sauraron karatuttuka, karanta Al-Kur’ani, duba Lokutan Sallah da Tasbihi kyauta ba tare da ka buɗe asusu ba.',
+                          'Domin yin Like, Comment, Ajiye Bookmarks, bin Malamai, aika saƙo (Messages), ko ɗora Reels: danna "Shiga / Sign In" a sama ka zaɓi Google.',
+                          'Za ka iya canza harshe (Hausa, English, العربية) da yanayin haske/duhu (Light/Dark) a cikin Menu -> Saituna (Settings).',
+                        ]
+                      : lang === 'ar'
+                        ? [
+                            'يمكنك تصفح الدروس وقراءة القرآن ومعرفة مواقيت الصلاة والتسبيح بدون تسجيل دخول.',
+                            'سجّل الدخول بحساب Google من أعلى الشاشة للتعليق والإعجاب ومتابعة العلماء وحفظ المفضلات وإرسال الرسائل ورفع المقاطع.',
+                            'يمكنك تغيير اللغة (العربية / Hausa / English) والمظهر (داكن / فاتح) من الإعدادات.',
+                          ]
+                        : [
+                            'Browse lectures, read the Qur’an, check Prayer Times, and use Tasbih immediately—no sign-in required.',
+                            'Tap Sign In (top bar or Menu) with Google to like, comment, follow scholars, bookmark, message members, or post Da’awah reels.',
+                            'Switch between English, Hausa, and Arabic or Light and Dark themes anytime in Menu -> Settings.',
+                          ],
+                },
+                {
+                  Icon: BookOpen,
+                  title:
+                    lang === 'ha'
+                      ? '2. Karanta Al-Kur’ani (30 Juz / 60 Hizb) & Binciken Aya ko Sura'
+                      : lang === 'ar'
+                        ? '٢. قراءة القرآن الكريم (٣٠ جزءاً / ٦٠ حزباً) والبحث عن السور والآيات'
+                        : '2. Reading the Full Qur’an (30 Juz / 60 Hizb) & Searching',
+                  steps:
+                    lang === 'ha'
+                      ? [
+                          'Danna "Karanta Al-Kur’ani" a saman shafi (Nav Bar) ko cikin Menu.',
+                          'Zaɓi tsakanin Juzu’ai 30 (30 Juz), Hizbobi 60 (60 Hizb), ko Surori 114 sannan ka karanta cikin sahihin rubutun Uthmani mai cikakkun wasulla.',
+                          'Don neman Sura ko Aya: rubuta sunan Sura (misali Bakara ko 36), ko lambar Sura da Aya (misali 2:255), ko kalmar da kake nema cikin akwatin bincike.',
+                          'Za ka iya kunna Fassarar Hausa (Abubakar Gumi) ko Turanci, ƙara girman rubutu, danna sauraron tilawar kowace aya, ko ajiye Bookmark.',
+                        ]
+                      : lang === 'ar'
+                        ? [
+                            'اختر "قراءة القرآن" من الشريط العلوي أو القائمة الجانبية.',
+                            'تنقّل بسهولة بين ٣٠ جزءاً أو ٦٠ حزباً أو ١١٤ سورة بالرسم العثماني الموثق بكامل الحركات.',
+                            'للبحث السريع: اكتب اسم السورة أو رقمها أو رقم السورة والآية (مثل 2:255) أو أي كلمة ثم اضغط بحث.',
+                            'يمكنك تكبير الخط أو إظهار الترجمة أو الاستماع لتلاوة الآيات آيةً بآية وحفظ المواضع في المفضلة.',
+                          ]
+                        : [
+                            'Tap "Read Qur’an" from the navigation bar, Home quick strip, or left menu drawer.',
+                            'Switch effortlessly between 30 Juz, 60 Hizb, or all 114 Surahs rendered in verified Uthmani script with complete vowel marks (Harakat).',
+                            'Search by Surah name/number, direct verse reference (e.g. 2:255), or keyword across Hausa, English, or Arabic.',
+                            'Toggle Hausa (Gumi) or English translation, switch to continuous Mushaf flow, resize Arabic text, bookmark Ayahs, or tap Listen to hear recitation.',
+                          ],
+                },
+                {
+                  Icon: Headphones,
+                  title:
+                    lang === 'ha'
+                      ? '3. Sauraron Karatun Malamai, Littattafai & Ajiya Offline'
+                      : lang === 'ar'
+                        ? '٣. الاستماع للعلماء والكتب والحفظ دون إنترنت'
+                        : '3. Listening to Scholars, Books & Offline Playback',
+                  steps:
+                    lang === 'ha'
+                      ? [
+                          'Buɗe "Malamai (Scholars)" ka zaɓi malami domin ganin dukkan Littattafai (Books) da lakcocinsa a tsare (1, 2, 3...).',
+                          'Yayin sauraron sauti, ka danna ƙasan player domin ƙara gudu (1.25x, 1.5x, 2x), saita Sleep Timer, ko rubuta Bayanan Karatu (Notes) tare da lokacin da kake ciki.',
+                          'Danna "Ajiye Offline" a jikin kowane karatu (ko ka kunna Auto-Save Offline a Settings) domin ka sake saurare ko da babu data/intanet.',
+                        ]
+                      : lang === 'ar'
+                        ? [
+                            'افتح قسم "العلماء" واختر الشيخ لتصفح الكتب والدروس الصوتية المرتبة بالتسلسل.',
+                            'استخدم المشغّل للتحكم في السرعة ومؤقت النوم وتدوين ملاحظات الدرس المرتبطة بالتوقيت.',
+                            'اضغط "حفظ بدون إنترنت" أو فعّل الحفظ التلقائي من الإعدادات للاستماع لاحقاً دون اتصال.',
+                          ]
+                        : [
+                            'Open Scholars to explore verified teachers and their ordered Book lecture series.',
+                            'Expand the audio player for speed controls (1.0x–2.0x), Sleep Timer, Queue, and timestamped Study Notes.',
+                            'Tap "Save Offline" on any lecture—or enable Auto-Save Offline in Settings—to listen without internet connection.',
+                          ],
+                },
+                {
+                  Icon: Film,
+                  title:
+                    lang === 'ha'
+                      ? '4. Kallon Bidiyo, Reels & Yadda Ake Ɗorawa (+ Button)'
+                      : lang === 'ar'
+                        ? '٤. مشاهدة المرئيات والمقاطع القصيرة ورفع مقاطعك (+)'
+                        : '4. Watching Videos, Reels & Uploading (+ Button)',
+                  steps:
+                    lang === 'ha'
+                      ? [
+                          'Buɗe "Reels" domin kallon gajerun bidiyoyin wa’azi. Za ka iya goge sama zuwa na gaba, yi Like, Comment, Share ko Save.',
+                          'Domin ɗora naka Reel ko ƙirƙirar Playlist: danna alamar "+" (Plus) da ke tsakiyar ƙasan waya ko sama a kwamfuta.',
+                          'Zaɓi "Ɗora Reel", sannan ka ɗora bidiyo daga wayarka ko ka liƙa link na TikTok, YouTube, Instagram, ko Dropbox.',
+                        ]
+                      : lang === 'ar'
+                        ? [
+                            'تصفح قسم "المقاطع" (Reels) لمشاهدة التذكيرات الدعوية القصيرة والإعجاب والتعليق والمشاركة.',
+                            'لرفع مقطع خاص بك أو إنشاء قائمة تشغيل، اضغط على زر "+" في أسفل الشاشة أو أعلاها.',
+                            'يمكنك رفع فيديو من جهازك أو لصق رابط من TikTok أو YouTube أو Instagram أو Dropbox.',
+                          ]
+                        : [
+                            'Swipe through the Reels feed to watch, like, comment on, share, or save short Da’awah reminders.',
+                            'Tap the "+" button (center bottom tab on mobile, top bar on desktop) to upload a Reel, start a Playlist, or open Tasbih/Qur’an quickly.',
+                            'Upload a local video file directly or paste a link from TikTok, YouTube, Instagram, or Dropbox.',
+                          ],
+                },
+                {
+                  Icon: Sparkles,
+                  title:
+                    lang === 'ha'
+                      ? '5. Tasbihi, Azkar, Hisnul Muslim, Lokutan Sallah, Kalanda & Quiz'
+                      : lang === 'ar'
+                        ? '٥. التسبيح والأذكار وحصن المسلم ومواقيت الصلاة والتقويم والاختبار'
+                        : '5. Tasbih, Adhkar, Du’as, Prayer Times, Calendar & Quiz',
+                  steps:
+                    lang === 'ha'
+                      ? [
+                          'Shiga "Tasbihi da Azkar": danna da’irar carbi don ƙidayawa (da zaɓin sautin chime da vibration) ko karanta Azkar na Safiya da Yamma.',
+                          'Duba sauran tabs a ciki: "Hisnul Muslim" don addu’o’in kullum, "Sunayen Allah 99" don hadda, da "Tambayoyin Ilimi (Quiz)".',
+                          'Buɗe "Lokutan Sallah & Alƙibla" ka danna "Sabunta GPS" ko ka zaɓi Jiha (ciki har da Zamfara, Kano, Sokoto, Abuja...) don sahihin lokaci da nuna Alƙibla.',
+                          'A cikin "Kayan Ibada (Tools)" za ka iya bibiyar Salloli 5 na rana, tsarin Khatmar Al-Kur’ani, da lissafin Zakkah.',
+                        ]
+                      : lang === 'ar'
+                        ? [
+                            'افتح "التسبيح والأذكار" لاستخدام المسبحة الرقمية وأذكار الصباح والمساء التي تعمل دون إنترنت.',
+                            'تصفح التبويبات المدمجة: أدعية حصن المسلم، أسماء الله الحسنى ٩٩، والاختبار الإسلامي.',
+                            'من "مواقيت الصلاة والقبلة" يمكنك تفعيل موقعك التلقائي GPS أو اختيار مدينتك لمعرفة الأوقات واتجاه القبلة.',
+                            'استخدم أدوات العبادة لمتابعة الصلوات الخمس وخطة ختم القرآن وحاسبة الزكاة والتقويم الهجري.',
+                          ]
+                        : [
+                            'Open Tasbih & Adhkar for the offline digital counter (with optional sound chime) and Morning/Evening supplications.',
+                            'Explore built-in tabs: Hisnul Muslim categorized Du’as, 99 Names of Allah, and the interactive Islamic Knowledge Quiz.',
+                            'Use Prayer Times & Qibla Compass with automatic GPS detection or state selection, plus the Animated Hijri Calendar.',
+                            'Track your 5 Daily Prayers, plan a Ramadan/yearly Khatmah, and compute Zakat inside the Ibadah Tools tab.',
+                          ],
+                },
+                {
+                  Icon: Smartphone,
+                  title:
+                    lang === 'ha'
+                      ? '6. Sanarwar Waya, Sauke APK, Gayyatar Abokai & Tsaron PIN'
+                      : lang === 'ar'
+                        ? '٦. الإشعارات، تحميل APK، دعوة الأصدقاء، وقفل PIN'
+                        : '6. Notifications, Direct APK, Inviting Friends & PIN Lock',
+                  steps:
+                    lang === 'ha'
+                      ? [
+                          'Kunna Sanarwa: buɗe Menu -> Saituna -> "Kunna Sanarwar Waya" domin sanarwa ta rinka shigowa a saman wayarka duk lokacin da aka ɗora sabon karatu ko bidiyo.',
+                          'Gayyata & Direct APK: buɗe Menu -> "Gayyaci Abokai" domin kwafar link na gayyata, QR code, ko danna "Sauke Direct APK" don sanya manhajar Android kai tsaye.',
+                          'Tsaron PIN: a cikin Settings, ka sanya lambar sirri (PIN) mai lambobi 4–8 domin kulle asusunka a wannan wayar.',
+                        ]
+                      : lang === 'ar'
+                        ? [
+                            'لتفعيل التنبيهات أعلى الشاشة: انتقل إلى الإعدادات واضغط "تفعيل إشعارات الهاتف" لتصلك إشعارات الدروس الجديدة فوراً.',
+                            'لدعوة أصدقائك أو تنزيل ملف APK: افتح القائمة -> دعوة الأصدقاء لمسح رمز QR أو نسخ الرابط أو الضغط على "تحميل APK مباشرة".',
+                            'لحماية حسابك على الجهاز: فعّل رمز الأمان PIN (٤ إلى ٨ أرقام) من صفحة الإعدادات.',
+                          ]
+                        : [
+                            'Enable Upload Alerts in Menu -> Settings -> Phone Upload Notifications so new lectures trigger top-of-phone banners.',
+                            'Open Menu -> Invite Friends to share your referral link, scan the QR code, or tap "Download Direct APK" for Android.',
+                            'Set a 4–8 digit Security PIN inside Settings to lock your profile and saved preferences on this device.',
+                          ],
+                },
+              ] as const
+            ).map((section, idx) => {
+              const Icon = section.Icon;
+              const isOpen = openStep === idx;
+              return (
+                <div
+                  key={section.title}
+                  className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenStep(isOpen ? null : idx)}
+                    aria-expanded={isOpen}
+                    className="w-full flex items-center justify-between gap-3 p-4 text-start cursor-pointer hover:bg-[#EFF6FF] dark:hover:bg-[#171717] transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span className="h-8 w-8 rounded-lg bg-[#EFF6FF] dark:bg-[#FFA500]/15 text-[#2563EB] dark:text-[#FFA500] flex items-center justify-center shrink-0">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="text-sm font-bold text-[#0F172A] dark:text-white">
+                        {section.title}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#475569] dark:text-[#BDBDBD] transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-[#2563EB] dark:text-[#FFA500]' : ''
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <ol className="px-4 pb-4 pt-1 space-y-2 border-t border-[#DBEAFE] dark:border-[#262626] text-xs sm:text-sm text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
+                      {section.steps.map((step, sIdx) => (
+                        <li key={sIdx} className="flex items-start gap-2.5 pt-1">
+                          <span className="h-5 w-5 rounded-full bg-[#2563EB]/10 dark:bg-[#FFA500]/15 text-[#2563EB] dark:text-[#FFA500] text-[11px] font-bold tabular-nums flex items-center justify-center shrink-0 mt-0.5">
+                            {sIdx + 1}
+                          </span>
+                          <span>{step}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

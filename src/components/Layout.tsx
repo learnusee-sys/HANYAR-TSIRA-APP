@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Bell,
   Bookmark,
+  BookOpen,
   ChevronRight,
   Compass,
   Download,
@@ -33,6 +34,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 export type AppRoute =
   | 'home'
+  | 'quran'
   | 'scholars'
   | 'audios'
   | 'videos'
@@ -239,6 +241,7 @@ export function Layout({
 
   const primaryNav: { id: AppRoute; label: string }[] = [
     { id: 'home', label: t.nav.home },
+    { id: 'quran', label: t.nav.quran },
     { id: 'scholars', label: t.nav.scholars },
     { id: 'audios', label: t.nav.audios },
     { id: 'videos', label: t.nav.videos },
@@ -255,6 +258,7 @@ export function Layout({
     adminOnly?: boolean;
   }[] = [
     { id: 'home', label: t.nav.home, Icon: Home },
+    { id: 'quran', label: t.nav.quran, Icon: BookOpen },
     { id: 'scholars', label: t.nav.scholars, Icon: Users },
     { id: 'audios', label: t.nav.audios, Icon: Headphones },
     { id: 'videos', label: t.nav.videos, Icon: PlaySquare },
@@ -321,7 +325,7 @@ export function Layout({
             </button>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-5 text-sm font-medium text-[#475569] dark:text-[#BDBDBD]">
+          <nav className="hidden lg:flex items-center gap-3.5 xl:gap-5 text-xs xl:text-sm font-medium text-[#475569] dark:text-[#BDBDBD]">
             {primaryNav.map((item) => (
               <button
                 key={item.id}
@@ -454,6 +458,13 @@ export function Layout({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-6 text-xs text-[#475569] dark:text-[#BDBDBD]">
+            <button
+              type="button"
+              onClick={() => onNavigate('quran')}
+              className="hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+            >
+              {t.nav.quran}
+            </button>
             <button
               type="button"
               onClick={() => onNavigate('scholars')}
@@ -859,7 +870,22 @@ export function Layout({
                 <ChevronRight className="h-4 w-4 shrink-0 text-[#475569] dark:text-[#BDBDBD]" />
               </button>
 
-              <div className="grid grid-cols-2 gap-2.5 ht-stagger-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 ht-stagger-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    setQuickMenuOpen(false);
+                    onNavigate('quran');
+                  }}
+                  className="ht-card-interactive col-span-2 sm:col-span-1 min-h-[54px] flex items-center gap-2.5 rounded-2xl border border-[#BFDBFE] dark:border-[#FFA500]/30 bg-[#EFF6FF] dark:bg-[#0B0B0B] px-3.5 py-2.5 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                >
+                  <BookOpen className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
+                  <span className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] truncate">
+                    {t.nav.quran}
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {

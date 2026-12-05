@@ -333,6 +333,7 @@ export interface PlatformIdentitySettings {
   website_url: string;
   youtube_url: string;
   telegram_url: string;
+  android_apk_url?: string;
 }
 
 

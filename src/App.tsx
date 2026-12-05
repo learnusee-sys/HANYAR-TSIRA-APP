@@ -13,6 +13,9 @@ import { isNativeMobileApp } from './lib/native';
 import { emitLiveAlert, startUploadRealtimeWatcher } from './lib/pushNotifications';
 import { HomePage } from './pages/HomePage';
 
+const QuranReaderPage = lazy(() =>
+  import('./pages/QuranReaderPage').then((m) => ({ default: m.QuranReaderPage }))
+);
 const ScholarsPage = lazy(() =>
   import('./pages/ScholarsPage').then((m) => ({ default: m.ScholarsPage }))
 );
@@ -72,6 +75,7 @@ interface NavSnapshot {
 
 const VALID_VIEWS = new Set<AppRoute>([
   'home',
+  'quran',
   'scholars',
   'audios',
   'videos',
@@ -421,6 +425,8 @@ function HanyarTsiraApp() {
               onGlobalSearch={handleGlobalSearch}
             />
           )}
+
+          {route === 'quran' && <QuranReaderPage />}
 
         {route === 'scholars' && (
           <ScholarsPage
