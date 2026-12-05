@@ -389,3 +389,132 @@ export async function clearAllOfflineAudios(): Promise<void> {
   }
   writeOfflineMetaMap({});
 }
+
+export interface ParsedBatchMediaLink {
+  rawUrl: string;
+  normalizedUrl: string;
+  error: string | null;
+}
+
+export function extractTitleFromMediaUrl(rawUrl: string): string {
+  const parsed = parseUrlSafe(rawUrl);
+  if (!parsed) return '';
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  const last = segments[segments.length - 1] || '';
+  if (!last) return '';
+  let decoded = last;
+  try {
+    decoded = decodeURIComponent(last);
+  } catch {
+    decoded = last;
+  }
+  const withoutExt = decoded.replace(/\.[^.]{1,6}$/, '').trim();
+  const normalized = withoutExt.replace(/\s+/g, ' ').trim();
+  const lower = normalized.toLowerCase();
+  const genericNames = new Set([
+    'watch',
+    'video',
+    'videos',
+    'reel',
+    'reels',
+    'share',
+    'dl',
+    'download',
+    'uc',
+    'open',
+    'view',
+    'file',
+    'media',
+    'videoplayback',
+    'index',
+  ]);
+  if (!normalized || genericNames.has(lower) || normalized.length < 2) {
+    return '';
+  }
+  return normalized;
+}
+
+export function parseBatchMediaLinks(rawText: string): ParsedBatchMediaLink[] {
+  if (!rawText || !rawText.trim()) return [];
+  const matches = Array.from(rawText.matchAll(/https?:\/\/[^\s<>"']+/gi)).map((m) =>
+    m[0].replace(/[),.;]+$/, '')
+  );
+
+  const rawTokens =
+    matches.length > 0
+      ? matches
+      : rawText
+          .split(/[\r\n]+/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+
+  const seen = new Set<string>();
+  const results: ParsedBatchMediaLink[] = [];
+
+  for (const token of rawTokens) {
+    const clean = extractCleanUrlString(token);
+    if (!clean) continue;
+    const parsed = parseUrlSafe(clean);
+    if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) {
+      results.push({
+        rawUrl: token,
+        normalizedUrl: '',
+        error: 'Invalid link format (must start with https:// or http://).',
+      });
+      continue;
+    }
+
+    const shareProblem = detectUnplayableShareLink(parsed.href);
+    const normalized = normalizeMediaUrl(parsed.href) || parsed.href;
+    const dedupeKey = normalized.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    results.push({
+      rawUrl: clean,
+      normalizedUrl: normalized,
+      error: shareProblem,
+    });
+  }
+
+  return results;
+}
+
+export function buildNumberedBatchTitle(opts: {
+  baseTitle: string;
+  startNumber: number;
+  index: number;
+  totalCount: number;
+  fallbackTitle?: string;
+  fallbackSeriesPrefix?: string;
+  forceNumberSingle?: boolean;
+}): string {
+  const safeStart =
+    Number.isFinite(opts.startNumber) && opts.startNumber >= 1
+      ? Math.floor(opts.startNumber)
+      : 1;
+  const seqNum = safeStart + opts.index;
+  const cleanBase = opts.baseTitle.trim().replace(/[_\-\s]+$/, '');
+
+  if (cleanBase) {
+    if (opts.totalCount > 1) {
+      return `${cleanBase}_${seqNum}`;
+    }
+    if (opts.forceNumberSingle && !/[_\s-]\d+$/.test(cleanBase)) {
+      return `${cleanBase}_${seqNum}`;
+    }
+    return opts.baseTitle.trim();
+  }
+
+  const cleanFallback = (opts.fallbackTitle || '').trim();
+  if (cleanFallback) {
+    if (opts.totalCount === 1 || /\d$/.test(cleanFallback)) {
+      return cleanFallback;
+    }
+    return `${cleanFallback.replace(/[_\-\s]+$/, '')}_${seqNum}`;
+  }
+
+  const series = (opts.fallbackSeriesPrefix || 'Track').trim().replace(/[_\-\s]+$/, '') || 'Track';
+  return `${series}_${seqNum}`;
+}
+

@@ -17,7 +17,13 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ASMA_UL_HUSNA, type AsmaName } from '../data/asmaUlHusna';
-import { ISLAMIC_QUIZ_QUESTIONS } from '../data/islamicQuiz';
+import {
+  ISLAMIC_QUIZ_QUESTIONS,
+  type IslamicQuizQuestion,
+  loadCustomQuizQuestions,
+  mergeQuizQuestions,
+  readCachedCustomQuizQuestions,
+} from '../data/islamicQuiz';
 import { triggerHaptic } from '../lib/native';
 import {
   calculatePrayerSchedule,
@@ -306,9 +312,12 @@ export function AdhkarPage({
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
   const [compassEnabled, setCompassEnabled] = useState(false);
 
-  // Islamic Quiz state
+  // Islamic Quiz state (built-in + Admin-added custom questions)
+  const [quizQuestions, setQuizQuestions] = useState<IslamicQuizQuestion[]>(() =>
+    mergeQuizQuestions(readCachedCustomQuizQuestions())
+  );
   const [quizOrder, setQuizOrder] = useState<number[]>(() =>
-    ISLAMIC_QUIZ_QUESTIONS.map((_, i) => i)
+    mergeQuizQuestions(readCachedCustomQuizQuestions()).map((_, i) => i)
   );
   const [quizIdx, setQuizIdx] = useState(0);
   const [quizSelected, setQuizSelected] = useState<number | null>(null);
@@ -317,6 +326,19 @@ export function AdhkarPage({
 
   const activePreset =
     customDhikr || DHIKR_PRESETS.find((d) => d.id === selectedId) || DHIKR_PRESETS[0];
+
+  useEffect(() => {
+    let active = true;
+    void loadCustomQuizQuestions().then((customList) => {
+      if (!active) return;
+      const merged = mergeQuizQuestions(customList);
+      setQuizQuestions(merged);
+      setQuizOrder((prev) => (prev.length === merged.length ? prev : merged.map((_, i) => i)));
+    });
+    return () => {
+      active = false;
+    };
+  }, [mode]);
 
   useEffect(() => {
     if (mode !== 'prayer') return;
@@ -820,8 +842,9 @@ export function AdhkarPage({
         })()
       ) : mode === 'quiz' ? (
         (() => {
-          const total = quizOrder.length;
-          const qItem = ISLAMIC_QUIZ_QUESTIONS[quizOrder[quizIdx] ?? 0];
+          const total = Math.max(1, quizOrder.length);
+          const qItem =
+            quizQuestions[quizOrder[quizIdx] ?? 0] || quizQuestions[0] || ISLAMIC_QUIZ_QUESTIONS[0];
           const qText = lang === 'ha' ? qItem.q_ha : lang === 'ar' ? qItem.q_ar : qItem.q_en;
           const opts =
             lang === 'ha' ? qItem.options_ha : lang === 'ar' ? qItem.options_ar : qItem.options_en;
@@ -829,7 +852,7 @@ export function AdhkarPage({
             lang === 'ha' ? qItem.note_ha : lang === 'ar' ? qItem.note_ar : qItem.note_en;
 
           const restartQuiz = () => {
-            const shuffled = [...ISLAMIC_QUIZ_QUESTIONS.map((_, i) => i)].sort(
+            const shuffled = [...quizQuestions.map((_, i) => i)].sort(
               () => Math.random() - 0.5
             );
             setQuizOrder(shuffled);

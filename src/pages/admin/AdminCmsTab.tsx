@@ -1,10 +1,37 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Clock, ImagePlus, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  HelpCircle,
+  ImagePlus,
+  Link2,
+  Pencil,
+  Pin,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  CUSTOM_REMINDERS_SETTINGS_KEY,
+  type DailyReminder,
+  normalizeCustomRemindersList,
+  writeCachedCustomReminders,
+} from '../../data/dailyReminders';
+import {
+  CUSTOM_QUIZ_SETTINGS_KEY,
+  type IslamicQuizQuestion,
+  normalizeCustomQuizList,
+  writeCachedCustomQuizQuestions,
+} from '../../data/islamicQuiz';
 import { detectLocalMediaDuration } from '../../lib/amrAudio';
 import {
-  detectUnplayableShareLink,
-  extractCleanUrlString,
-  normalizeMediaUrl,
+  buildNumberedBatchTitle,
+  extractTitleFromMediaUrl,
+  parseBatchMediaLinks,
 } from '../../lib/offlineAudio';
 import { formatFileSize, supabase, uploadStorageFile } from '../../lib/supabase';
 import type {
@@ -24,7 +51,9 @@ type CmsEntity =
   | 'categories'
   | 'playlists'
   | 'banners'
-  | 'announcements';
+  | 'announcements'
+  | 'quiz'
+  | 'reminders';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 
@@ -77,6 +106,8 @@ export function AdminCmsTab({
 
   // Audio + Book (Sunan Littafi) form
   const [auTitle, setAuTitle] = useState('');
+  const [auStartNum, setAuStartNum] = useState('1');
+  const [auForceNumberSingle, setAuForceNumberSingle] = useState(false);
   const [auScholarId, setAuScholarId] = useState('');
   const [auBookId, setAuBookId] = useState('__new__');
   const [auNewBookTitle, setAuNewBookTitle] = useState('');
@@ -88,9 +119,12 @@ export function AdminCmsTab({
   const [auFiles, setAuFiles] = useState<File[]>([]);
   const [audioBookMap, setAudioBookMap] = useState<Record<string, string>>({});
   const [bookItemCounts, setBookItemCounts] = useState<Record<string, number>>({});
+  const [bookMaxPositions, setBookMaxPositions] = useState<Record<string, number>>({});
 
   // Video form
   const [vidTitle, setVidTitle] = useState('');
+  const [vidStartNum, setVidStartNum] = useState('1');
+  const [vidForceNumberSingle, setVidForceNumberSingle] = useState(false);
   const [vidScholarId, setVidScholarId] = useState('');
   const [vidCategoryId, setVidCategoryId] = useState('');
   const [vidDuration, setVidDuration] = useState('900');
@@ -122,31 +156,65 @@ export function AdminCmsTab({
   const [annBodyEn, setAnnBodyEn] = useState('');
   const [annPriority, setAnnPriority] = useState<'low' | 'normal' | 'high' | 'urgent'>('normal');
 
+  // Custom Islamic Quiz state
+  const [customQuiz, setCustomQuiz] = useState<IslamicQuizQuestion[]>([]);
+  const [qTextHa, setQTextHa] = useState('');
+  const [qTextEn, setQTextEn] = useState('');
+  const [qTextAr, setQTextAr] = useState('');
+  const [qOpt0, setQOpt0] = useState('');
+  const [qOpt1, setQOpt1] = useState('');
+  const [qOpt2, setQOpt2] = useState('');
+  const [qOpt3, setQOpt3] = useState('');
+  const [qCorrectIdx, setQCorrectIdx] = useState(0);
+  const [qNoteHa, setQNoteHa] = useState('');
+  const [qNoteEn, setQNoteEn] = useState('');
+  const [qShowTranslations, setQShowTranslations] = useState(false);
+
+  // Custom Daily Reminders state
+  const [customReminders, setCustomReminders] = useState<DailyReminder[]>([]);
+  const [remArabic, setRemArabic] = useState('');
+  const [remHa, setRemHa] = useState('');
+  const [remEn, setRemEn] = useState('');
+  const [remSource, setRemSource] = useState('');
+  const [remPinned, setRemPinned] = useState(true);
+
   const showFeedback = (msg: string, isError = false) => {
     setStatusMsg(msg);
     setStatusIsError(isError);
   };
 
   const loadAll = useCallback(async () => {
-    const [scRes, catRes, auRes, vidRes, plRes, plItemsRes, banRes, intervalRes, annRes] = await Promise.all([
+    const [
+      scRes,
+      catRes,
+      auRes,
+      vidRes,
+      plRes,
+      plItemsRes,
+      banRes,
+      intervalRes,
+      annRes,
+      quizRes,
+      remRes,
+    ] = await Promise.all([
       supabase.from('scholars').select('*').order('created_at', { ascending: false }),
       supabase.from('categories').select('*').order('sort_order', { ascending: true }),
       supabase
         .from('audios')
         .select('*, scholar:scholars(*)')
         .order('created_at', { ascending: false })
-        .limit(60),
+        .limit(120),
       supabase
         .from('videos')
         .select('*, scholar:scholars(*)')
         .order('created_at', { ascending: false })
-        .limit(40),
+        .limit(80),
       supabase
         .from('playlists')
         .select('*, scholar:scholars(*)')
         .order('created_at', { ascending: false })
         .limit(100),
-      supabase.from('playlist_items').select('playlist_id, audio_id'),
+      supabase.from('playlist_items').select('playlist_id, audio_id, position'),
       supabase
         .from('homepage_banners')
         .select('*')
@@ -158,6 +226,16 @@ export function AdminCmsTab({
         .eq('key', 'hero_slide_interval_seconds')
         .maybeSingle(),
       supabase.from('announcements').select('*').order('created_at', { ascending: false }),
+      supabase
+        .from('application_settings')
+        .select('value')
+        .eq('key', CUSTOM_QUIZ_SETTINGS_KEY)
+        .maybeSingle(),
+      supabase
+        .from('application_settings')
+        .select('value')
+        .eq('key', CUSTOM_REMINDERS_SETTINGS_KEY)
+        .maybeSingle(),
     ]);
     const loadedPlaylists = (plRes.data as Playlist[]) || [];
     const plNameById: Record<string, string> = {};
@@ -166,12 +244,17 @@ export function AdminCmsTab({
     });
     const nextAudioBookMap: Record<string, string> = {};
     const nextCounts: Record<string, number> = {};
-    ((plItemsRes.data || []) as { playlist_id: string; audio_id: string | null }[]).forEach((row) => {
-      nextCounts[row.playlist_id] = (nextCounts[row.playlist_id] || 0) + 1;
-      if (row.audio_id && plNameById[row.playlist_id]) {
-        nextAudioBookMap[row.audio_id] = plNameById[row.playlist_id];
+    const nextMaxPos: Record<string, number> = {};
+    ((plItemsRes.data || []) as { playlist_id: string; audio_id: string | null; position: number | null }[]).forEach(
+      (row) => {
+        nextCounts[row.playlist_id] = (nextCounts[row.playlist_id] || 0) + 1;
+        const pos = Number(row.position || 0);
+        nextMaxPos[row.playlist_id] = Math.max(nextMaxPos[row.playlist_id] || 0, pos);
+        if (row.audio_id && plNameById[row.playlist_id]) {
+          nextAudioBookMap[row.audio_id] = plNameById[row.playlist_id];
+        }
       }
-    });
+    );
 
     setScholars((scRes.data as Scholar[]) || []);
     setCategories((catRes.data as Category[]) || []);
@@ -180,12 +263,21 @@ export function AdminCmsTab({
     setPlaylists(loadedPlaylists);
     setAudioBookMap(nextAudioBookMap);
     setBookItemCounts(nextCounts);
+    setBookMaxPositions(nextMaxPos);
     setBanners((banRes.data as HomepageBanner[]) || []);
     const rawInterval = Number(intervalRes.data?.value);
     if (Number.isFinite(rawInterval) && rawInterval >= 2 && rawInterval <= 60) {
       setSlideIntervalSec(String(rawInterval));
     }
     setAnnouncements((annRes.data as Announcement[]) || []);
+
+    const parsedQuiz = normalizeCustomQuizList(quizRes.data?.value);
+    setCustomQuiz(parsedQuiz);
+    writeCachedCustomQuizQuestions(parsedQuiz);
+
+    const parsedReminders = normalizeCustomRemindersList(remRes.data?.value);
+    setCustomReminders(parsedReminders);
+    writeCachedCustomReminders(parsedReminders);
   }, []);
 
   useEffect(() => {
@@ -354,6 +446,17 @@ export function AdminCmsTab({
     }
   };
 
+  const parsedAuLinks = useMemo(() => parseBatchMediaLinks(auUrl), [auUrl]);
+  const parsedVidLinks = useMemo(() => parseBatchMediaLinks(vidUrl), [vidUrl]);
+
+  const activeBookLabel = useMemo(() => {
+    if (auBookId === '__new__') return auNewBookTitle.trim();
+    return playlists.find((p) => p.id === auBookId)?.title || '';
+  }, [auBookId, auNewBookTitle, playlists]);
+
+  const parsedAuStartNum = Math.max(1, Math.floor(Number(auStartNum) || 1));
+  const parsedVidStartNum = Math.max(1, Math.floor(Number(vidStartNum) || 1));
+
   const cleanFileTitle = (filename: string) =>
     filename
       .replace(/\.[^.]+$/, '')
@@ -376,18 +479,22 @@ export function AdminCmsTab({
       showFeedback('Please select or create a Book (Sunan Littafi).', true);
       return;
     }
-    if (auFiles.length === 0 && !auUrl.trim()) {
-      showFeedback('Please select audio file(s) or paste an audio URL.', true);
+    if (auFiles.length === 0 && parsedAuLinks.length === 0) {
+      showFeedback('Please select audio file(s) or paste one or more audio links.', true);
       return;
     }
-    if (auFiles.length === 0 && auUrl.trim()) {
-      const linkProblem = detectUnplayableShareLink(auUrl);
-      if (linkProblem) {
-        showFeedback(linkProblem, true);
+    if (auFiles.length === 0 && parsedAuLinks.length > 0) {
+      const badIdx = parsedAuLinks.findIndex((item) => item.error);
+      if (badIdx >= 0) {
+        showFeedback(`Link #${badIdx + 1}: ${parsedAuLinks[badIdx].error}`, true);
+        return;
+      }
+      if (parsedAuLinks.length === 1 && !auTitle.trim() && !extractTitleFromMediaUrl(parsedAuLinks[0].rawUrl)) {
+        showFeedback('Please enter an Audio Title.', true);
         return;
       }
     }
-    if (auFiles.length <= 1 && !auTitle.trim() && !auFiles[0]) {
+    if (auFiles.length === 1 && !auTitle.trim() && !auFiles[0]) {
       showFeedback('Please enter an Audio Title.', true);
       return;
     }
@@ -398,7 +505,7 @@ export function AdminCmsTab({
     try {
       // Step 1: Resolve or create the Book (playlists row linked to scholar_id)
       let targetBookId = auBookId;
-      let startPos = bookItemCounts[targetBookId] || 0;
+      let startPos = bookMaxPositions[targetBookId] ?? bookItemCounts[targetBookId] ?? 0;
 
       if (isCreatingNewBook) {
         const cleanBookName = auNewBookTitle.trim();
@@ -409,7 +516,7 @@ export function AdminCmsTab({
         );
         if (existingMatch) {
           targetBookId = existingMatch.id;
-          startPos = bookItemCounts[targetBookId] || 0;
+          startPos = bookMaxPositions[targetBookId] ?? bookItemCounts[targetBookId] ?? 0;
         } else {
           const { data: createdBook, error: bookErr } = await supabase
             .from('playlists')
@@ -431,11 +538,26 @@ export function AdminCmsTab({
           startPos = 0;
           await onLogAction('create_book', 'playlist', targetBookId);
         }
+      } else {
+        const { data: maxRow } = await supabase
+          .from('playlist_items')
+          .select('position')
+          .eq('playlist_id', targetBookId)
+          .order('position', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (maxRow && typeof maxRow.position === 'number') {
+          startPos = Math.max(startPos, maxRow.position);
+        }
       }
 
-      // Step 2: Upload single/multiple audio files or URL and attach under the Book
+      const bookSeriesPrefix =
+        (isCreatingNewBook ? auNewBookTitle.trim() : activeBookLabel) || 'Lesson';
+
+      // Step 2: Upload local audio files OR batch-insert all pasted audio links
       let publishedCount = 0;
       const succeededIndices = new Set<number>();
+      const batchBaseTime = Date.now();
 
       if (auFiles.length > 0) {
         const totalSize = auFiles.reduce((sum, f) => sum + f.size, 0);
@@ -487,15 +609,17 @@ export function AdminCmsTab({
               throw new Error(up.error || `Audio upload failed (${file.name})`);
             }
 
-            const derivedTitle =
-              auFiles.length === 1
-                ? auTitle.trim() || cleanFileTitle(file.name)
-                : auTitle.trim()
-                  ? `${auTitle.trim()} - ${String(idx + 1).padStart(2, '0')}`
-                  : cleanFileTitle(file.name);
+            const derivedTitle = buildNumberedBatchTitle({
+              baseTitle: auTitle,
+              startNumber: parsedAuStartNum,
+              index: idx,
+              totalCount: auFiles.length,
+              fallbackTitle: cleanFileTitle(file.name),
+              fallbackSeriesPrefix: bookSeriesPrefix,
+              forceNumberSingle: auForceNumberSingle,
+            });
 
-            const finalDur =
-              detectedDur > 0 ? detectedDur : auDurationManual ? Number(auDuration) || 0 : Number(auDuration) || 0;
+            const finalDur = detectedDur > 0 ? detectedDur : Number(auDuration) || 0;
 
             const { data: createdAudio, error: auErr } = await supabase
               .from('audios')
@@ -509,6 +633,7 @@ export function AdminCmsTab({
                 is_featured: true,
                 is_downloadable: true,
                 is_published: true,
+                published_at: new Date(batchBaseTime + (auFiles.length - idx) * 1000).toISOString(),
                 created_by: adminUserId,
               })
               .select('id')
@@ -553,54 +678,97 @@ export function AdminCmsTab({
           throw batchErr;
         }
       } else {
-        const cleanAudioUrl = extractCleanUrlString(auUrl);
-        const normalizedAudioUrl = normalizeMediaUrl(cleanAudioUrl);
-        if (!normalizedAudioUrl) {
-          throw new Error('Please paste a valid audio URL.');
+        const totalLinks = parsedAuLinks.length;
+        const CHUNK_SIZE = 25;
+        setUploadProgress(0);
+        setUploadLabel(`Publishing ${totalLinks} audio link(s)...`);
+
+        for (let offset = 0; offset < totalLinks; offset += CHUNK_SIZE) {
+          const slice = parsedAuLinks.slice(offset, offset + CHUNK_SIZE);
+          const audioRows = slice.map((item, localIdx) => {
+            const globalIdx = offset + localIdx;
+            const title = buildNumberedBatchTitle({
+              baseTitle: auTitle,
+              startNumber: parsedAuStartNum,
+              index: globalIdx,
+              totalCount: totalLinks,
+              fallbackTitle: extractTitleFromMediaUrl(item.rawUrl),
+              fallbackSeriesPrefix: bookSeriesPrefix,
+              forceNumberSingle: auForceNumberSingle,
+            });
+            return {
+              title,
+              scholar_id: auScholarId,
+              category_id: auCategoryId || null,
+              audio_url: item.normalizedUrl,
+              duration_seconds: Number(auDuration) || 0,
+              language: auLang,
+              is_featured: true,
+              is_downloadable: true,
+              is_published: true,
+              published_at: new Date(batchBaseTime + (totalLinks - globalIdx) * 1000).toISOString(),
+              created_by: adminUserId,
+            };
+          });
+
+          const { data: insertedAudios, error: batchAuErr } = await supabase
+            .from('audios')
+            .insert(audioRows)
+            .select('id');
+
+          if (batchAuErr || !insertedAudios || insertedAudios.length === 0) {
+            if (publishedCount > 0) {
+              const remainingText = parsedAuLinks
+                .slice(offset)
+                .map((l) => l.rawUrl)
+                .join('\n');
+              setAuUrl(remainingText);
+              setAuStartNum(String(parsedAuStartNum + publishedCount));
+              setAuBookId(targetBookId);
+              await loadAll();
+              throw new Error(
+                `${publishedCount} audio(s) published, remaining failed: ${
+                  batchAuErr?.message || 'Save failed'
+                }`
+              );
+            }
+            throw new Error(batchAuErr?.message || 'Failed to save audio links.');
+          }
+
+          const playlistRows = insertedAudios.map((row, localIdx) => ({
+            playlist_id: targetBookId,
+            audio_id: row.id,
+            position: startPos + offset + localIdx + 1,
+            added_by: adminUserId,
+          }));
+
+          const { error: plItemsErr } = await supabase.from('playlist_items').insert(playlistRows);
+          if (plItemsErr) {
+            throw new Error(plItemsErr.message);
+          }
+
+          publishedCount += insertedAudios.length;
+          setUploadProgress(Math.round((publishedCount / totalLinks) * 100));
         }
-        const { data: createdAudio, error: auErr } = await supabase
-          .from('audios')
-          .insert({
-            title: auTitle.trim(),
-            scholar_id: auScholarId,
-            category_id: auCategoryId || null,
-            audio_url: normalizedAudioUrl,
-            duration_seconds: Number(auDuration) || 0,
-            language: auLang,
-            is_featured: true,
-            is_downloadable: true,
-            is_published: true,
-            created_by: adminUserId,
-          })
-          .select('id')
-          .single();
 
-        if (auErr || !createdAudio) {
-          throw new Error(auErr?.message || 'Failed to save audio.');
-        }
-
-        const { error: itemErr } = await supabase.from('playlist_items').insert({
-          playlist_id: targetBookId,
-          audio_id: createdAudio.id,
-          position: startPos + 1,
-          added_by: adminUserId,
-        });
-        if (itemErr) throw new Error(itemErr.message);
-
-        await onLogAction('create_audio', 'audio', createdAudio.id);
-        publishedCount = 1;
+        await onLogAction(
+          publishedCount > 1 ? 'batch_create_audios' : 'create_audio',
+          'playlist',
+          targetBookId
+        );
       }
 
       setAuTitle('');
       setAuUrl('');
       setAuFiles([]);
+      setAuStartNum(String(startPos + publishedCount + 1));
       setAuDuration('600');
       setAuDurationManual(false);
       setAuNewBookTitle('');
       setAuBookId(targetBookId);
       showFeedback(
         publishedCount > 1
-          ? `${publishedCount} audios published under Book.`
+          ? `${publishedCount} audios published under Book in numbered order.`
           : 'Audio published under Book.'
       );
       await loadAll();
@@ -615,108 +783,188 @@ export function AdminCmsTab({
 
   const handleCreateVideo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vidFile && !vidUrl.trim()) {
-      showFeedback('Please select a video file or paste a video link.', true);
+    if (!vidFile && parsedVidLinks.length === 0) {
+      showFeedback('Please select a video file or paste one or more video links.', true);
       return;
     }
-    const cleanVidUrl = vidUrl.trim() ? extractCleanUrlString(vidUrl) : '';
-    if (!vidFile && cleanVidUrl) {
-      const linkProblem = detectUnplayableShareLink(cleanVidUrl);
-      if (linkProblem) {
-        showFeedback(linkProblem, true);
+
+    if (!vidFile && parsedVidLinks.length > 0) {
+      const badIdx = parsedVidLinks.findIndex((item) => item.error);
+      if (badIdx >= 0) {
+        showFeedback(`Video Link #${badIdx + 1}: ${parsedVidLinks[badIdx].error}`, true);
         return;
       }
-    }
-    const resolvedTitle = vidTitle.trim() || (vidFile ? cleanFileTitle(vidFile.name) : '');
-    if (!resolvedTitle) {
-      showFeedback('Please enter a Video Title.', true);
-      return;
+      if (
+        parsedVidLinks.length === 1 &&
+        !vidTitle.trim() &&
+        !extractTitleFromMediaUrl(parsedVidLinks[0].rawUrl)
+      ) {
+        showFeedback('Please enter a Video Title.', true);
+        return;
+      }
     }
 
     setSaving(true);
     setStatusMsg(null);
-    let finalUrl = cleanVidUrl ? normalizeMediaUrl(cleanVidUrl) || cleanVidUrl : '';
-    let thumbUrl: string | null = null;
-    let detectedVideoDur = 0;
 
-    if (vidFile || vidThumbFile) {
-      setUploadProgress(0);
-      setUploadLabel(
-        vidFile
-          ? `${vidFile.name} (${formatFileSize(vidFile.size)})`
-          : `Uploading thumbnail (${formatFileSize(vidThumbFile!.size)})`
-      );
-      const [probeDur, upVid, upThumb] = await Promise.all([
-        vidFile ? detectLocalMediaDuration(vidFile, 'video') : Promise.resolve(0),
-        vidFile
-          ? uploadStorageFile(
-              'video-files',
-              `videos/${Date.now()}_${vidFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-              vidFile,
-              { onProgress: (pct) => setUploadProgress(pct) }
-            )
-          : Promise.resolve(null),
-        vidThumbFile
-          ? uploadStorageFile(
-              'scholar-images',
-              `video-thumbs/${Date.now()}_${vidThumbFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-              vidThumbFile,
-              !vidFile ? { onProgress: (pct) => setUploadProgress(pct) } : undefined
-            )
-          : Promise.resolve(null),
-      ]);
-      detectedVideoDur = probeDur;
-      setUploadProgress(null);
-      setUploadLabel(null);
-      if (upVid) {
-        if (upVid.error || !upVid.publicUrl) {
-          setSaving(false);
-          showFeedback(upVid.error || 'Video upload failed', true);
-          return;
-        }
-        finalUrl = upVid.publicUrl;
-      }
-      if (upThumb) {
+    try {
+      let thumbUrl: string | null = null;
+      if (vidThumbFile) {
+        setUploadProgress(0);
+        setUploadLabel(`Uploading thumbnail (${formatFileSize(vidThumbFile.size)})`);
+        const upThumb = await uploadStorageFile(
+          'scholar-images',
+          `video-thumbs/${Date.now()}_${vidThumbFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+          vidThumbFile,
+          !vidFile ? { onProgress: (pct) => setUploadProgress(pct) } : undefined
+        );
         if (upThumb.error) {
-          setSaving(false);
-          showFeedback(upThumb.error, true);
-          return;
+          throw new Error(upThumb.error);
         }
-        if (upThumb.publicUrl) thumbUrl = upThumb.publicUrl;
+        thumbUrl = upThumb.publicUrl || null;
       }
-    }
 
-    const finalVidDuration =
-      detectedVideoDur > 0 && !vidDurationManual ? detectedVideoDur : Number(vidDuration) || 0;
+      const batchBaseTime = Date.now();
+      const selectedScholarName =
+        scholars.find((s) => s.id === vidScholarId)?.full_name || 'Video';
 
-    const { data, error } = await supabase
-      .from('videos')
-      .insert({
-        title: resolvedTitle,
-        scholar_id: vidScholarId || null,
-        category_id: vidCategoryId || null,
-        video_url: finalUrl,
-        thumbnail_url: thumbUrl,
-        duration_seconds: finalVidDuration,
-        resolution: 'HD',
-        is_featured: true,
-        is_published: true,
-        created_by: adminUserId,
-      })
-      .select('id')
-      .single();
-    setSaving(false);
-    if (error) showFeedback(error.message, true);
-    else {
-      await onLogAction('create_video', 'video', data?.id);
+      if (vidFile) {
+        setUploadProgress(0);
+        setUploadLabel(`${vidFile.name} (${formatFileSize(vidFile.size)})`);
+        const [probeDur, upVid] = await Promise.all([
+          detectLocalMediaDuration(vidFile, 'video'),
+          uploadStorageFile(
+            'video-files',
+            `videos/${Date.now()}_${vidFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+            vidFile,
+            { onProgress: (pct) => setUploadProgress(pct) }
+          ),
+        ]);
+        if (upVid.error || !upVid.publicUrl) {
+          throw new Error(upVid.error || 'Video upload failed.');
+        }
+
+        const resolvedTitle = buildNumberedBatchTitle({
+          baseTitle: vidTitle,
+          startNumber: parsedVidStartNum,
+          index: 0,
+          totalCount: 1,
+          fallbackTitle: cleanFileTitle(vidFile.name),
+          fallbackSeriesPrefix: selectedScholarName,
+          forceNumberSingle: vidForceNumberSingle,
+        });
+
+        const finalVidDuration =
+          probeDur > 0 && !vidDurationManual ? probeDur : Number(vidDuration) || 0;
+
+        const { data, error } = await supabase
+          .from('videos')
+          .insert({
+            title: resolvedTitle,
+            scholar_id: vidScholarId || null,
+            category_id: vidCategoryId || null,
+            video_url: upVid.publicUrl,
+            thumbnail_url: thumbUrl,
+            duration_seconds: finalVidDuration,
+            resolution: 'HD',
+            is_featured: true,
+            is_published: true,
+            created_by: adminUserId,
+          })
+          .select('id')
+          .single();
+
+        if (error) throw new Error(error.message);
+        await onLogAction('create_video', 'video', data?.id);
+        showFeedback('Video published.');
+      } else {
+        const totalLinks = parsedVidLinks.length;
+        const CHUNK_SIZE = 25;
+        let publishedCount = 0;
+        setUploadProgress(0);
+        setUploadLabel(`Publishing ${totalLinks} video link(s)...`);
+
+        for (let offset = 0; offset < totalLinks; offset += CHUNK_SIZE) {
+          const slice = parsedVidLinks.slice(offset, offset + CHUNK_SIZE);
+          const videoRows = slice.map((item, localIdx) => {
+            const globalIdx = offset + localIdx;
+            const resolvedTitle = buildNumberedBatchTitle({
+              baseTitle: vidTitle,
+              startNumber: parsedVidStartNum,
+              index: globalIdx,
+              totalCount: totalLinks,
+              fallbackTitle: extractTitleFromMediaUrl(item.rawUrl),
+              fallbackSeriesPrefix: selectedScholarName,
+              forceNumberSingle: vidForceNumberSingle,
+            });
+            return {
+              title: resolvedTitle,
+              scholar_id: vidScholarId || null,
+              category_id: vidCategoryId || null,
+              video_url: item.normalizedUrl,
+              thumbnail_url: thumbUrl,
+              duration_seconds: Number(vidDuration) || 0,
+              resolution: 'HD',
+              is_featured: true,
+              is_published: true,
+              published_at: new Date(batchBaseTime + (totalLinks - globalIdx) * 1000).toISOString(),
+              created_by: adminUserId,
+            };
+          });
+
+          const { data: insertedVideos, error: batchVidErr } = await supabase
+            .from('videos')
+            .insert(videoRows)
+            .select('id');
+
+          if (batchVidErr || !insertedVideos || insertedVideos.length === 0) {
+            if (publishedCount > 0) {
+              const remainingText = parsedVidLinks
+                .slice(offset)
+                .map((l) => l.rawUrl)
+                .join('\n');
+              setVidUrl(remainingText);
+              setVidStartNum(String(parsedVidStartNum + publishedCount));
+              await loadAll();
+              throw new Error(
+                `${publishedCount} video(s) published, remaining failed: ${
+                  batchVidErr?.message || 'Save failed'
+                }`
+              );
+            }
+            throw new Error(batchVidErr?.message || 'Failed to save video links.');
+          }
+
+          publishedCount += insertedVideos.length;
+          setUploadProgress(Math.round((publishedCount / totalLinks) * 100));
+        }
+
+        await onLogAction(
+          publishedCount > 1 ? 'batch_create_videos' : 'create_video',
+          'video',
+          undefined
+        );
+        setVidStartNum(String(parsedVidStartNum + publishedCount));
+        showFeedback(
+          publishedCount > 1
+            ? `${publishedCount} videos published in numbered order.`
+            : 'Video published.'
+        );
+      }
+
       setVidTitle('');
       setVidUrl('');
       setVidFile(null);
       setVidThumbFile(null);
       setVidDuration('900');
       setVidDurationManual(false);
-      showFeedback('Video published.');
       await loadAll();
+    } catch (err) {
+      showFeedback(err instanceof Error ? err.message : 'Unable to publish video.', true);
+    } finally {
+      setSaving(false);
+      setUploadProgress(null);
+      setUploadLabel(null);
     }
   };
 
@@ -909,6 +1157,173 @@ export function AdminCmsTab({
     }
   };
 
+  const persistCustomQuiz = async (nextList: IslamicQuizQuestion[], logAction: string) => {
+    setSaving(true);
+    setStatusMsg(null);
+    const { error } = await supabase.from('application_settings').upsert(
+      {
+        key: CUSTOM_QUIZ_SETTINGS_KEY,
+        value: nextList,
+        description: 'Admin-managed Islamic Quiz questions',
+        is_public: true,
+        updated_by: adminUserId,
+      },
+      { onConflict: 'key' }
+    );
+    setSaving(false);
+    if (error) {
+      showFeedback(error.message, true);
+      return false;
+    }
+    setCustomQuiz(nextList);
+    writeCachedCustomQuizQuestions(nextList);
+    await onLogAction(logAction, 'application_settings');
+    return true;
+  };
+
+  const handleAddQuizQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const haQ = qTextHa.trim();
+    const enQ = qTextEn.trim();
+    const arQ = qTextAr.trim();
+    const primaryQ = haQ || enQ || arQ;
+    if (!primaryQ) {
+      showFeedback('Please enter the Quiz Question.', true);
+      return;
+    }
+    const opts = [qOpt0.trim(), qOpt1.trim(), qOpt2.trim(), qOpt3.trim()];
+    if (opts.some((o) => !o)) {
+      showFeedback('Please fill all 4 Answer Options.', true);
+      return;
+    }
+    const tuple: [string, string, string, string] = [opts[0], opts[1], opts[2], opts[3]];
+    const noteHaClean = qNoteHa.trim();
+    const noteEnClean = qNoteEn.trim();
+    const primaryNote = noteHaClean || noteEnClean;
+
+    const newItem: IslamicQuizQuestion = {
+      id: `custom-q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      q_ha: haQ || primaryQ,
+      q_en: enQ || primaryQ,
+      q_ar: arQ || primaryQ,
+      options_ha: tuple,
+      options_en: tuple,
+      options_ar: tuple,
+      correctIndex: qCorrectIdx,
+      note_ha: noteHaClean || primaryNote,
+      note_en: noteEnClean || primaryNote,
+      note_ar: primaryNote,
+      createdAt: new Date().toISOString(),
+    };
+
+    const ok = await persistCustomQuiz([newItem, ...customQuiz], 'create_quiz_question');
+    if (ok) {
+      setQTextHa('');
+      setQTextEn('');
+      setQTextAr('');
+      setQOpt0('');
+      setQOpt1('');
+      setQOpt2('');
+      setQOpt3('');
+      setQCorrectIdx(0);
+      setQNoteHa('');
+      setQNoteEn('');
+      showFeedback('Quiz question published! Users will see it in Islamic Quiz.');
+    }
+  };
+
+  const handleDeleteQuizQuestion = async (id: string) => {
+    const nextList = customQuiz.filter((item) => item.id !== id);
+    const ok = await persistCustomQuiz(nextList, 'delete_quiz_question');
+    if (ok) {
+      showFeedback('Quiz question removed.');
+    }
+  };
+
+  const persistCustomReminders = async (nextList: DailyReminder[], logAction: string) => {
+    setSaving(true);
+    setStatusMsg(null);
+    const { error } = await supabase.from('application_settings').upsert(
+      {
+        key: CUSTOM_REMINDERS_SETTINGS_KEY,
+        value: nextList,
+        description: 'Admin-managed Daily Islamic Reminders (Faidar Yau)',
+        is_public: true,
+        updated_by: adminUserId,
+      },
+      { onConflict: 'key' }
+    );
+    setSaving(false);
+    if (error) {
+      showFeedback(error.message, true);
+      return false;
+    }
+    setCustomReminders(nextList);
+    writeCachedCustomReminders(nextList);
+    await onLogAction(logAction, 'application_settings');
+    return true;
+  };
+
+  const handleAddDailyReminder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const arabicClean = remArabic.trim();
+    const haClean = remHa.trim();
+    const enClean = remEn.trim();
+    if (!arabicClean && !haClean && !enClean) {
+      showFeedback('Please enter a Daily Reminder message (or Arabic text).', true);
+      return;
+    }
+    const sourceClean = remSource.trim() || 'Hanyar Tsira';
+    const newItem: DailyReminder = {
+      id: `custom-rem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      arabic: arabicClean,
+      ha: haClean || enClean,
+      en: enClean || haClean,
+      source_ha: sourceClean,
+      source_en: sourceClean,
+      source_ar: sourceClean,
+      isPinned: remPinned,
+      createdAt: new Date().toISOString(),
+    };
+
+    const baseList = remPinned
+      ? customReminders.map((r) => ({ ...r, isPinned: false }))
+      : customReminders;
+    const ok = await persistCustomReminders([newItem, ...baseList], 'create_daily_reminder');
+    if (ok) {
+      setRemArabic('');
+      setRemHa('');
+      setRemEn('');
+      setRemSource('');
+      setRemPinned(true);
+      showFeedback('Daily Reminder published to Home screen!');
+    }
+  };
+
+  const handleTogglePinReminder = async (id: string) => {
+    const target = customReminders.find((r) => r.id === id);
+    if (!target) return;
+    const nextPinnedState = !target.isPinned;
+    const nextList = customReminders.map((r) => ({
+      ...r,
+      isPinned: r.id === id ? nextPinnedState : nextPinnedState ? false : r.isPinned,
+    }));
+    const ok = await persistCustomReminders(nextList, 'toggle_pin_daily_reminder');
+    if (ok) {
+      showFeedback(
+        nextPinnedState ? 'Reminder pinned as today’s top reminder.' : 'Reminder unpinned.'
+      );
+    }
+  };
+
+  const handleDeleteReminder = async (id: string) => {
+    const nextList = customReminders.filter((r) => r.id !== id);
+    const ok = await persistCustomReminders(nextList, 'delete_daily_reminder');
+    if (ok) {
+      showFeedback('Daily Reminder removed.');
+    }
+  };
+
   const deleteRow = async (
     table:
       | 'scholars'
@@ -932,6 +1347,18 @@ export function AdminCmsTab({
   const activeBannerPreview =
     scBannerPreview || (scBannerUrlInput.trim() ? scBannerUrlInput.trim() : null);
 
+  const entityLabels: Record<CmsEntity, string> = {
+    scholars: 'Scholars',
+    audios: 'Audios',
+    videos: 'Videos',
+    categories: 'Categories',
+    playlists: 'Books / Playlists',
+    banners: 'Hero Banners',
+    announcements: 'Announcements',
+    quiz: 'Quiz',
+    reminders: 'Daily Reminders',
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
@@ -944,6 +1371,8 @@ export function AdminCmsTab({
             'playlists',
             'banners',
             'announcements',
+            'quiz',
+            'reminders',
           ] as CmsEntity[]
         ).map((item) => (
           <button
@@ -953,13 +1382,13 @@ export function AdminCmsTab({
               setEntity(item);
               setStatusMsg(null);
             }}
-            className={`rounded-lg px-3.5 py-2 text-xs font-bold capitalize cursor-pointer transition-colors ${
+            className={`rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors ${
               entity === item
                 ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
                 : 'border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
             }`}
           >
-            {item}
+            {entityLabels[item]}
           </button>
         ))}
       </div>
@@ -1188,11 +1617,15 @@ export function AdminCmsTab({
             p.scholar_id === auScholarId &&
             (p.media_type === 'audio' || p.media_type === 'mixed')
         );
+        const batchCount = auFiles.length > 0 ? auFiles.length : parsedAuLinks.length;
+        const previewSeriesPrefix =
+          (auBookId === '__new__' ? auNewBookTitle.trim() : activeBookLabel) || 'Lesson';
+
         return (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_1fr] min-w-0">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[420px_1fr] min-w-0">
             <form onSubmit={handleCreateAudio} className={CARD_CLS}>
               <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                Publish Audio Under Scholar Book
+                Publish Single or Batch Audios Under Book
               </h3>
 
               {/* Step 1: Select Scholar */}
@@ -1211,7 +1644,13 @@ export function AdminCmsTab({
                         p.scholar_id === nextId &&
                         (p.media_type === 'audio' || p.media_type === 'mixed')
                     );
-                    setAuBookId(matching[0]?.id || '__new__');
+                    const nextBook = matching[0]?.id || '__new__';
+                    setAuBookId(nextBook);
+                    setAuStartNum(
+                      nextBook !== '__new__'
+                        ? String((bookMaxPositions[nextBook] ?? bookItemCounts[nextBook] ?? 0) + 1)
+                        : '1'
+                    );
                   }}
                   className={INPUT_CLS}
                 >
@@ -1233,7 +1672,15 @@ export function AdminCmsTab({
                 </label>
                 <select
                   value={auBookId}
-                  onChange={(e) => setAuBookId(e.target.value)}
+                  onChange={(e) => {
+                    const nextBook = e.target.value;
+                    setAuBookId(nextBook);
+                    setAuStartNum(
+                      nextBook !== '__new__'
+                        ? String((bookMaxPositions[nextBook] ?? bookItemCounts[nextBook] ?? 0) + 1)
+                        : '1'
+                    );
+                  }}
                   disabled={!auScholarId}
                   className={INPUT_CLS}
                 >
@@ -1252,26 +1699,49 @@ export function AdminCmsTab({
                     required
                     value={auNewBookTitle}
                     onChange={(e) => setAuNewBookTitle(e.target.value)}
-                    placeholder="Enter Book Name (e.g. Kitab At-Tauhid / Tafsir)"
+                    placeholder="Enter Book Name (e.g. Baqara / Kitab At-Tauhid)"
                     className={INPUT_CLS}
                   />
                 )}
               </div>
 
-              {/* Step 3: Audio Details & Files */}
-              <input
-                type="text"
-                size={1}
-                required={auFiles.length <= 1 && !auFiles[0]}
-                value={auTitle}
-                onChange={(e) => setAuTitle(e.target.value)}
-                placeholder={
-                  auFiles.length > 1
-                    ? 'Series Title Prefix (Optional for batch)'
-                    : 'Audio / Lesson Title (e.g. Darasi na 1)'
-                }
-                className={INPUT_CLS}
-              />
+              {/* Step 3: Base Title + Sequential Start Number */}
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-[1fr_92px] gap-2 min-w-0">
+                  <input
+                    type="text"
+                    size={1}
+                    required={batchCount <= 1 && auFiles.length === 0 && parsedAuLinks.length <= 1 && !(parsedAuLinks[0] && extractTitleFromMediaUrl(parsedAuLinks[0].rawUrl))}
+                    value={auTitle}
+                    onChange={(e) => setAuTitle(e.target.value)}
+                    placeholder="Base Title (e.g. Baqara → Baqara_1, Baqara_2)"
+                    className={INPUT_CLS}
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={auStartNum}
+                    onChange={(e) => setAuStartNum(e.target.value)}
+                    title="Starting lesson number (e.g. 1 for _1, _2, _3)"
+                    aria-label="Starting number"
+                    placeholder="Start #"
+                    className={INPUT_CLS}
+                  />
+                </div>
+                {batchCount === 1 && auTitle.trim() && (
+                  <label className="inline-flex items-center gap-2 text-[11px] font-medium text-[#475569] dark:text-[#BDBDBD] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={auForceNumberSingle}
+                      onChange={(e) => setAuForceNumberSingle(e.target.checked)}
+                      className="rounded border-[#93C5FD]"
+                    />
+                    <span>
+                      Append number ({auTitle.trim().replace(/[_\-\s]+$/, '')}_{parsedAuStartNum})
+                    </span>
+                  </label>
+                )}
+              </div>
 
               <select
                 value={auCategoryId}
@@ -1311,7 +1781,7 @@ export function AdminCmsTab({
 
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                  3. Select 1 or Multiple Audio Files (MP3 / M4A / AMR)
+                  3. Select 1 or Many Audio Files (MP3 / M4A / AMR)
                 </span>
                 <input
                   type="file"
@@ -1336,30 +1806,104 @@ export function AdminCmsTab({
                     </p>
                     {auFiles.some((f) => f.size > 50 * 1024 * 1024) && (
                       <p className="text-[11px] text-amber-600 dark:text-[#FFA500] leading-snug">
-                        Warning: File exceeds 50 MB Supabase Free Plan limit. Upload it to Dropbox or Archive.org and paste the link below instead.
+                        Warning: File exceeds 50 MB Supabase Free Plan limit. Upload it to Dropbox or Archive.org and paste the links below instead.
                       </p>
                     )}
                   </div>
                 )}
               </label>
 
-              <input
-                type="text"
-                inputMode="url"
-                size={1}
-                value={auUrl}
-                onChange={(e) => setAuUrl(e.target.value)}
-                placeholder="Or paste Audio URL (Dropbox, Archive.org, MP3, AMR link...)"
-                className={INPUT_CLS}
-              />
+              {/* Batch Audio Links Input */}
+              <div className="space-y-1.5">
+                <label className="flex items-center justify-between gap-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                  <span className="inline-flex items-center gap-1">
+                    <Link2 className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                    <span>Or Paste 1 or MANY Audio Links (One per line)</span>
+                  </span>
+                  {parsedAuLinks.length > 0 && (
+                    <span className="font-mono text-[11px] font-bold text-[#2563EB] dark:text-[#FFA500]">
+                      {parsedAuLinks.length} link(s)
+                    </span>
+                  )}
+                </label>
+                <textarea
+                  rows={4}
+                  value={auUrl}
+                  onChange={(e) => setAuUrl(e.target.value)}
+                  placeholder={`Paste 1 or 50+ Dropbox / Archive.org / MP3 / AMR links (one per line):\nhttps://www.dropbox.com/.../Baqara_1.amr\nhttps://www.dropbox.com/.../Baqara_2.amr`}
+                  className={INPUT_CLS}
+                />
+              </div>
+
+              {/* Live Numbered Preview */}
+              {(parsedAuLinks.length > 0 || auFiles.length > 1) && (
+                <div className="rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF]/60 dark:bg-[#0B0B0B] p-3 space-y-1.5">
+                  <p className="text-[11px] font-bold text-[#1D4ED8] dark:text-[#FFA500]">
+                    Numbered Publish Preview ({auFiles.length > 0 ? auFiles.length : parsedAuLinks.length} tracks)
+                  </p>
+                  <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                    {auFiles.length > 0
+                      ? auFiles.map((file, idx) => {
+                          const previewTitle = buildNumberedBatchTitle({
+                            baseTitle: auTitle,
+                            startNumber: parsedAuStartNum,
+                            index: idx,
+                            totalCount: auFiles.length,
+                            fallbackTitle: cleanFileTitle(file.name),
+                            fallbackSeriesPrefix: previewSeriesPrefix,
+                            forceNumberSingle: auForceNumberSingle,
+                          });
+                          return (
+                            <div key={`${file.name}-${idx}`} className="flex items-center gap-1.5 text-[11px] text-[#0F172A] dark:text-[#E5E5E5]">
+                              <CheckCircle2 className="h-3 w-3 shrink-0 text-[#16A34A] dark:text-[#4ADE80]" />
+                              <span className="font-bold truncate">{previewTitle}</span>
+                            </div>
+                          );
+                        })
+                      : parsedAuLinks.map((item, idx) => {
+                          const previewTitle = buildNumberedBatchTitle({
+                            baseTitle: auTitle,
+                            startNumber: parsedAuStartNum,
+                            index: idx,
+                            totalCount: parsedAuLinks.length,
+                            fallbackTitle: extractTitleFromMediaUrl(item.rawUrl),
+                            fallbackSeriesPrefix: previewSeriesPrefix,
+                            forceNumberSingle: auForceNumberSingle,
+                          });
+                          return (
+                            <div
+                              key={`${item.rawUrl}-${idx}`}
+                              className={`flex items-start gap-1.5 text-[11px] ${
+                                item.error
+                                  ? 'text-red-600 dark:text-red-400'
+                                  : 'text-[#0F172A] dark:text-[#E5E5E5]'
+                              }`}
+                            >
+                              {item.error ? (
+                                <AlertCircle className="h-3 w-3 mt-0.5 shrink-0" />
+                              ) : (
+                                <CheckCircle2 className="h-3 w-3 mt-0.5 shrink-0 text-[#16A34A] dark:text-[#4ADE80]" />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <span className="font-bold">{previewTitle}</span>
+                                {item.error && (
+                                  <span className="block text-[10px] leading-tight">{item.error}</span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                  </div>
+                </div>
+              )}
 
               <button type="submit" disabled={saving} className={PRIMARY_BTN_CLS}>
                 <Upload className="h-4 w-4 shrink-0" />
                 <span>
                   {saving
-                    ? 'Uploading...'
-                    : auFiles.length > 1
-                      ? `Publish ${auFiles.length} Audios Under Book`
+                    ? 'Publishing...'
+                    : batchCount > 1
+                      ? `Publish ${batchCount} Numbered Audios Under Book`
                       : 'Publish Audio Under Book'}
                 </span>
               </button>
@@ -1392,18 +1936,53 @@ export function AdminCmsTab({
       })()}
 
       {entity === 'videos' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_1fr] min-w-0">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[420px_1fr] min-w-0">
           <form onSubmit={handleCreateVideo} className={CARD_CLS}>
-            <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">Publish Video</h3>
-            <input
-              type="text"
-              size={1}
-              required={!vidFile}
-              value={vidTitle}
-              onChange={(e) => setVidTitle(e.target.value)}
-              placeholder={vidFile ? 'Video Title (Optional, uses filename)' : 'Video Title'}
-              className={INPUT_CLS}
-            />
+            <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+              Publish Single or Batch Videos
+            </h3>
+
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-[1fr_92px] gap-2 min-w-0">
+                <input
+                  type="text"
+                  size={1}
+                  required={
+                    !vidFile &&
+                    parsedVidLinks.length <= 1 &&
+                    !(parsedVidLinks[0] && extractTitleFromMediaUrl(parsedVidLinks[0].rawUrl))
+                  }
+                  value={vidTitle}
+                  onChange={(e) => setVidTitle(e.target.value)}
+                  placeholder="Base Title (e.g. Baqara → Baqara_1, Baqara_2)"
+                  className={INPUT_CLS}
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={vidStartNum}
+                  onChange={(e) => setVidStartNum(e.target.value)}
+                  title="Starting video number (e.g. 1 for _1, _2, _3)"
+                  aria-label="Starting video number"
+                  placeholder="Start #"
+                  className={INPUT_CLS}
+                />
+              </div>
+              {!vidFile && parsedVidLinks.length === 1 && vidTitle.trim() && (
+                <label className="inline-flex items-center gap-2 text-[11px] font-medium text-[#475569] dark:text-[#BDBDBD] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={vidForceNumberSingle}
+                    onChange={(e) => setVidForceNumberSingle(e.target.checked)}
+                    className="rounded border-[#93C5FD]"
+                  />
+                  <span>
+                    Append number ({vidTitle.trim().replace(/[_\-\s]+$/, '')}_{parsedVidStartNum})
+                  </span>
+                </label>
+              )}
+            </div>
+
             <select
               value={vidScholarId}
               onChange={(e) => setVidScholarId(e.target.value)}
@@ -1439,18 +2018,75 @@ export function AdminCmsTab({
               placeholder="Duration (seconds)"
               className={INPUT_CLS}
             />
-            <input
-              type="text"
-              inputMode="url"
-              size={1}
-              value={vidUrl}
-              onChange={(e) => setVidUrl(e.target.value)}
-              placeholder="Or paste Social / Video Link (YouTube, TikTok, IG, FB, Dropbox, MP4)"
-              className={INPUT_CLS}
-            />
+
+            <div className="space-y-1.5">
+              <label className="flex items-center justify-between gap-2 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                <span className="inline-flex items-center gap-1">
+                  <Link2 className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                  <span>Paste 1 or MANY Video Links (One per line)</span>
+                </span>
+                {parsedVidLinks.length > 0 && (
+                  <span className="font-mono text-[11px] font-bold text-[#2563EB] dark:text-[#FFA500]">
+                    {parsedVidLinks.length} link(s)
+                  </span>
+                )}
+              </label>
+              <textarea
+                rows={4}
+                value={vidUrl}
+                onChange={(e) => setVidUrl(e.target.value)}
+                placeholder={`Paste 1 or many links (Dropbox, YouTube, TikTok, IG, FB, MP4):\nhttps://www.dropbox.com/.../Baqara_1.mp4\nhttps://www.dropbox.com/.../Baqara_2.mp4`}
+                className={INPUT_CLS}
+              />
+            </div>
+
+            {!vidFile && parsedVidLinks.length > 0 && (
+              <div className="rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF]/60 dark:bg-[#0B0B0B] p-3 space-y-1.5">
+                <p className="text-[11px] font-bold text-[#1D4ED8] dark:text-[#FFA500]">
+                  Numbered Video Preview ({parsedVidLinks.length} video{parsedVidLinks.length > 1 ? 's' : ''})
+                </p>
+                <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                  {parsedVidLinks.map((item, idx) => {
+                    const previewTitle = buildNumberedBatchTitle({
+                      baseTitle: vidTitle,
+                      startNumber: parsedVidStartNum,
+                      index: idx,
+                      totalCount: parsedVidLinks.length,
+                      fallbackTitle: extractTitleFromMediaUrl(item.rawUrl),
+                      fallbackSeriesPrefix:
+                        scholars.find((s) => s.id === vidScholarId)?.full_name || 'Video',
+                      forceNumberSingle: vidForceNumberSingle,
+                    });
+                    return (
+                      <div
+                        key={`${item.rawUrl}-${idx}`}
+                        className={`flex items-start gap-1.5 text-[11px] ${
+                          item.error
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-[#0F172A] dark:text-[#E5E5E5]'
+                        }`}
+                      >
+                        {item.error ? (
+                          <AlertCircle className="h-3 w-3 mt-0.5 shrink-0" />
+                        ) : (
+                          <CheckCircle2 className="h-3 w-3 mt-0.5 shrink-0 text-[#16A34A] dark:text-[#4ADE80]" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="font-bold">{previewTitle}</span>
+                          {item.error && (
+                            <span className="block text-[10px] leading-tight">{item.error}</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                Video File (MP4 / WebM / MOV)
+                Or Upload Local Video File (MP4 / WebM / MOV)
               </span>
               <input
                 type="file"
@@ -1473,7 +2109,7 @@ export function AdminCmsTab({
                   </p>
                   {vidFile.size > 50 * 1024 * 1024 && (
                     <p className="text-[11px] text-amber-600 dark:text-[#FFA500] leading-snug">
-                      Warning: Video exceeds 50 MB Supabase Free Plan limit. Upload to Dropbox/YouTube and paste link above.
+                      Warning: Video exceeds 50 MB Supabase Free Plan limit. Upload to Dropbox/YouTube and paste links above.
                     </p>
                   )}
                 </div>
@@ -1491,7 +2127,11 @@ export function AdminCmsTab({
               />
             </label>
             <button type="submit" disabled={saving} className={PRIMARY_BTN_CLS}>
-              {saving ? 'Uploading...' : 'Publish Video'}
+              {saving
+                ? 'Publishing...'
+                : !vidFile && parsedVidLinks.length > 1
+                  ? `Publish ${parsedVidLinks.length} Numbered Videos`
+                  : 'Publish Video'}
             </button>
           </form>
 
@@ -1844,6 +2484,280 @@ export function AdminCmsTab({
                 </button>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {entity === 'quiz' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[420px_1fr] min-w-0">
+          <form onSubmit={handleAddQuizQuestion} className={CARD_CLS}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                <HelpCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+                <span>Add Islamic Quiz Question</span>
+              </h3>
+            </div>
+
+            <textarea
+              rows={2}
+              value={qTextHa}
+              onChange={(e) => setQTextHa(e.target.value)}
+              placeholder="Question (Hausa — e.g. Wace Sura ce Ummul Kitab?)"
+              className={INPUT_CLS}
+            />
+
+            <button
+              type="button"
+              onClick={() => setQShowTranslations((v) => !v)}
+              className="text-left text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500] hover:underline cursor-pointer"
+            >
+              {qShowTranslations
+                ? 'Hide English / Arabic question fields'
+                : '+ Add English / Arabic translation (Optional)'}
+            </button>
+
+            {qShowTranslations && (
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  size={1}
+                  value={qTextEn}
+                  onChange={(e) => setQTextEn(e.target.value)}
+                  placeholder="Question in English (Optional)"
+                  className={INPUT_CLS}
+                />
+                <input
+                  type="text"
+                  size={1}
+                  dir="rtl"
+                  value={qTextAr}
+                  onChange={(e) => setQTextAr(e.target.value)}
+                  placeholder="السؤال بالعربية (اختياري)"
+                  className={INPUT_CLS}
+                />
+              </div>
+            )}
+
+            <div className="space-y-2 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3">
+              <p className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                4 Answer Options (Select Correct Answer)
+              </p>
+              {[
+                { idx: 0, val: qOpt0, set: setQOpt0, label: 'Option A' },
+                { idx: 1, val: qOpt1, set: setQOpt1, label: 'Option B' },
+                { idx: 2, val: qOpt2, set: setQOpt2, label: 'Option C' },
+                { idx: 3, val: qOpt3, set: setQOpt3, label: 'Option D' },
+              ].map((opt) => (
+                <div key={opt.idx} className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setQCorrectIdx(opt.idx)}
+                    title="Mark as correct answer"
+                    className={`h-8 w-8 shrink-0 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                      qCorrectIdx === opt.idx
+                        ? 'border-[#16A34A] bg-[#DCFCE7] text-[#14532D] dark:border-[#4ADE80] dark:bg-[#14532D]/50 dark:text-[#86EFAC]'
+                        : 'border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#64748B] dark:text-[#BDBDBD]'
+                    }`}
+                  >
+                    {['A', 'B', 'C', 'D'][opt.idx]}
+                  </button>
+                  <input
+                    type="text"
+                    size={1}
+                    required
+                    value={opt.val}
+                    onChange={(e) => opt.set(e.target.value)}
+                    placeholder={`${opt.label}${qCorrectIdx === opt.idx ? ' (Correct ✓)' : ''}`}
+                    className={INPUT_CLS}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <textarea
+              rows={2}
+              value={qNoteHa}
+              onChange={(e) => setQNoteHa(e.target.value)}
+              placeholder="Explanation / Dalili shown after answering (Optional)"
+              className={INPUT_CLS}
+            />
+
+            {qShowTranslations && (
+              <input
+                type="text"
+                size={1}
+                value={qNoteEn}
+                onChange={(e) => setQNoteEn(e.target.value)}
+                placeholder="English explanation note (Optional)"
+                className={INPUT_CLS}
+              />
+            )}
+
+            <button type="submit" disabled={saving} className={PRIMARY_BTN_CLS}>
+              <Plus className="h-4 w-4 shrink-0" />
+              <span>{saving ? 'Saving...' : 'Publish Quiz Question'}</span>
+            </button>
+          </form>
+
+          <div className="space-y-2.5 min-w-0">
+            <div className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF]/60 dark:bg-[#171717] px-3.5 py-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-[#FFA500]">
+              {customQuiz.length} custom admin question(s) active (+ 10 built-in Islamic Quiz questions).
+            </div>
+            {customQuiz.length === 0 ? (
+              <div className={ROW_CLS}>
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  No custom quiz questions added yet. Add your first question on the left and it will immediately appear in Tambayoyin Ilimi (Islamic Quiz).
+                </p>
+              </div>
+            ) : (
+              customQuiz.map((q) => (
+                <div key={q.id} className={ROW_CLS}>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] break-words">
+                      {q.q_ha || q.q_en}
+                    </p>
+                    <p className="text-xs text-[#16A34A] dark:text-[#4ADE80] font-semibold">
+                      Answer: {q.options_ha[q.correctIndex] || q.options_en[q.correctIndex]}
+                    </p>
+                    {q.note_ha && (
+                      <p className="text-[11px] text-[#475569] dark:text-[#BDBDBD] line-clamp-2">
+                        {q.note_ha}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleDeleteQuizQuestion(q.id)}
+                    aria-label="Delete quiz question"
+                    className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {entity === 'reminders' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[420px_1fr] min-w-0">
+          <form onSubmit={handleAddDailyReminder} className={CARD_CLS}>
+            <h3 className="flex items-center gap-2 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+              <Sparkles className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+              <span>Add Daily Reminder (Fa&apos;idar Yau)</span>
+            </h3>
+
+            <textarea
+              rows={2}
+              dir="rtl"
+              value={remArabic}
+              onChange={(e) => setRemArabic(e.target.value)}
+              placeholder="Arabic Ayah or Hadith (Optional — e.g. أَلَا بِذِكْرِ اللَّهِ...)"
+              className={INPUT_CLS}
+            />
+
+            <textarea
+              rows={3}
+              value={remHa}
+              onChange={(e) => setRemHa(e.target.value)}
+              placeholder="Daily Reminder in Hausa (e.g. Ku saurara! Da ambaton Allah...)"
+              className={INPUT_CLS}
+            />
+
+            <textarea
+              rows={2}
+              value={remEn}
+              onChange={(e) => setRemEn(e.target.value)}
+              placeholder="English Translation (Optional — uses Hausa text if blank)"
+              className={INPUT_CLS}
+            />
+
+            <input
+              type="text"
+              size={1}
+              value={remSource}
+              onChange={(e) => setRemSource(e.target.value)}
+              placeholder="Source / Reference (e.g. Suratul Baqarah / Sahihul Bukhari)"
+              className={INPUT_CLS}
+            />
+
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#FFFFFF] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={remPinned}
+                onChange={(e) => setRemPinned(e.target.checked)}
+                className="rounded border-[#93C5FD]"
+              />
+              <span>Pin as Today&apos;s Featured Reminder on Home Screen</span>
+            </label>
+
+            <button type="submit" disabled={saving} className={PRIMARY_BTN_CLS}>
+              <Plus className="h-4 w-4 shrink-0" />
+              <span>{saving ? 'Publishing...' : 'Publish Daily Reminder'}</span>
+            </button>
+          </form>
+
+          <div className="space-y-2.5 min-w-0">
+            <div className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF]/60 dark:bg-[#171717] px-3.5 py-2.5 text-xs font-semibold text-[#1D4ED8] dark:text-[#FFA500]">
+              {customReminders.length} custom admin reminder(s) active (+ 14 built-in Quran/Hadith reminders).
+            </div>
+            {customReminders.length === 0 ? (
+              <div className={ROW_CLS}>
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  No custom reminders added yet. Publish one on the left to feature it on the Home screen under Fa&apos;idar Yau.
+                </p>
+              </div>
+            ) : (
+              customReminders.map((r) => (
+                <div key={r.id} className={ROW_CLS}>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    {r.isPinned && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#EFF6FF] dark:bg-[#FFA500]/15 px-2 py-0.5 text-[10px] font-bold text-[#2563EB] dark:text-[#FFA500]">
+                        <Pin className="h-2.5 w-2.5" />
+                        Pinned Today
+                      </span>
+                    )}
+                    {r.arabic && (
+                      <p dir="rtl" className="text-right text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                        {r.arabic}
+                      </p>
+                    )}
+                    <p className="text-xs font-semibold text-[#0F172A] dark:text-[#E5E5E5] break-words">
+                      {r.ha || r.en}
+                    </p>
+                    <p className="text-[11px] text-[#64748B] dark:text-[#BDBDBD]">
+                      {r.source_ha || r.source_en}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleTogglePinReminder(r.id)}
+                      title={r.isPinned ? 'Unpin' : 'Pin as today reminder'}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                        r.isPinned
+                          ? 'border-[#2563EB] bg-[#EFF6FF] text-[#2563EB] dark:border-[#FFA500] dark:bg-[#FFA500]/15 dark:text-[#FFA500]'
+                          : 'border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD]'
+                      }`}
+                    >
+                      {r.isPinned ? 'Unpin' : 'Pin'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleDeleteReminder(r.id)}
+                      aria-label="Delete reminder"
+                      className="p-1 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}

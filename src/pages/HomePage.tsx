@@ -27,7 +27,15 @@ import { AudioEqualizer } from '../components/MediaPlayers';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
-import { DAILY_REMINDERS, getDailyReminderIndex } from '../data/dailyReminders';
+import {
+  CUSTOM_REMINDERS_SETTINGS_KEY,
+  type DailyReminder,
+  getDefaultReminderIndex,
+  mergeDailyReminders,
+  normalizeCustomRemindersList,
+  readCachedCustomReminders,
+  writeCachedCustomReminders,
+} from '../data/dailyReminders';
 import { nativeShare, triggerHaptic } from '../lib/native';
 import {
   calculatePrayerSchedule,
@@ -101,7 +109,12 @@ export function HomePage({
   const [videos, setVideos] = useState<VideoItem[]>(initialCache?.videos || []);
   const [reels, setReels] = useState<ReelItem[]>(initialCache?.reels || []);
   const [playlists, setPlaylists] = useState<Playlist[]>(initialCache?.playlists || []);
-  const [reminderIdx, setReminderIdx] = useState<number>(() => getDailyReminderIndex());
+  const [remindersList, setRemindersList] = useState<DailyReminder[]>(() =>
+    mergeDailyReminders(readCachedCustomReminders())
+  );
+  const [reminderIdx, setReminderIdx] = useState<number>(() =>
+    getDefaultReminderIndex(mergeDailyReminders(readCachedCustomReminders()))
+  );
   const [copiedReminder, setCopiedReminder] = useState(false);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
 
@@ -116,6 +129,7 @@ export function HomePage({
       const [
         bannerRes,
         intervalRes,
+        customRemRes,
         annRes,
         catRes,
         scholarRes,
@@ -135,6 +149,11 @@ export function HomePage({
           .from('application_settings')
           .select('value')
           .eq('key', 'hero_slide_interval_seconds')
+          .maybeSingle(),
+        supabase
+          .from('application_settings')
+          .select('value')
+          .eq('key', CUSTOM_REMINDERS_SETTINGS_KEY)
           .maybeSingle(),
         supabase
           .from('announcements')
@@ -195,6 +214,15 @@ export function HomePage({
       const nextInterval =
         Number.isFinite(rawInterval) && rawInterval >= 2 && rawInterval <= 60 ? rawInterval : 5;
       setSlideIntervalSec(nextInterval);
+
+      if (customRemRes.data) {
+        const customList = normalizeCustomRemindersList(customRemRes.data.value);
+        writeCachedCustomReminders(customList);
+        const mergedReminders = mergeDailyReminders(customList);
+        setRemindersList(mergedReminders);
+        setReminderIdx(getDefaultReminderIndex(mergedReminders));
+      }
+
       const nextAnn = (annRes.data as Announcement[]) || [];
       const nextCat = (catRes.data as Category[]) || [];
       const nextScholars = (scholarRes.data as Scholar[]) || [];
@@ -613,8 +641,15 @@ export function HomePage({
 
       {/* Daily Islamic Reminder ("Fa'idar Yau") */}
       {(() => {
-        const reminder = DAILY_REMINDERS[reminderIdx % DAILY_REMINDERS.length];
-        const reminderText = lang === 'ha' ? reminder.ha : lang === 'ar' ? '' : reminder.en;
+        const reminder = remindersList[reminderIdx % remindersList.length];
+        const reminderText =
+          lang === 'ha'
+            ? reminder.ha || reminder.en
+            : lang === 'ar'
+              ? reminder.arabic
+                ? ''
+                : reminder.ha || reminder.en
+              : reminder.en || reminder.ha;
         const reminderSource =
           lang === 'ha' ? reminder.source_ha : lang === 'ar' ? reminder.source_ar : reminder.source_en;
         const reminderHeading =
@@ -622,7 +657,7 @@ export function HomePage({
         const copyLabel = lang === 'ha' ? 'Kwafi' : lang === 'ar' ? 'نسخ' : 'Copy';
         const copiedLabel = lang === 'ha' ? 'An Kwafi' : lang === 'ar' ? 'تم النسخ' : 'Copied';
         const shareLabel = lang === 'ha' ? 'Raba' : lang === 'ar' ? 'مشاركة' : 'Share';
-        const sharePayload = `${reminder.arabic}\n\n${reminderText ? `${reminderText}\n` : ''}— ${reminderSource}\n\nHanyar Tsira`;
+        const sharePayload = `${reminder.arabic ? `${reminder.arabic}\n\n` : ''}${reminderText ? `${reminderText}\n` : ''}— ${reminderSource}\n\nHanyar Tsira`;
 
         return (
           <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 shadow-sm space-y-3">
@@ -642,7 +677,7 @@ export function HomePage({
                   onClick={() => {
                     triggerHaptic('light');
                     setReminderIdx(
-                      (prev) => (prev - 1 + DAILY_REMINDERS.length) % DAILY_REMINDERS.length
+                      (prev) => (prev - 1 + remindersList.length) % remindersList.length
                     );
                   }}
                   aria-label="Previous reminder"
@@ -654,7 +689,7 @@ export function HomePage({
                   type="button"
                   onClick={() => {
                     triggerHaptic('light');
-                    setReminderIdx((prev) => (prev + 1) % DAILY_REMINDERS.length);
+                    setReminderIdx((prev) => (prev + 1) % remindersList.length);
                   }}
                   aria-label="Next reminder"
                   className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
@@ -700,12 +735,14 @@ export function HomePage({
               </div>
             </div>
 
-            <p
-              dir="rtl"
-              className="text-right font-semibold text-base sm:text-lg leading-relaxed text-[#0F172A] dark:text-[#FFFFFF]"
-            >
-              {reminder.arabic}
-            </p>
+            {reminder.arabic && (
+              <p
+                dir="rtl"
+                className="text-right font-semibold text-base sm:text-lg leading-relaxed text-[#0F172A] dark:text-[#FFFFFF]"
+              >
+                {reminder.arabic}
+              </p>
+            )}
             {reminderText && (
               <p className="text-xs sm:text-sm leading-relaxed text-[#475569] dark:text-[#D4D4D4]">
                 {reminderText}

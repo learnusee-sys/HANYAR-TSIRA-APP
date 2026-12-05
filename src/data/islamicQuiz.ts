@@ -1,3 +1,5 @@
+import { supabase } from '../lib/supabase';
+
 export interface IslamicQuizQuestion {
   id: string;
   q_en: string;
@@ -10,7 +12,11 @@ export interface IslamicQuizQuestion {
   note_en: string;
   note_ha: string;
   note_ar: string;
+  createdAt?: string;
 }
+
+export const CUSTOM_QUIZ_SETTINGS_KEY = 'custom_islamic_quiz';
+export const CUSTOM_QUIZ_CACHE_KEY = 'ht_custom_quiz_cache_v1';
 
 export const ISLAMIC_QUIZ_QUESTIONS: IslamicQuizQuestion[] = [
   {
@@ -154,3 +160,116 @@ export const ISLAMIC_QUIZ_QUESTIONS: IslamicQuizQuestion[] = [
     note_ar: 'من قرأ سورة الكهف يوم الجمعة أضاء له من النور ما بين الجمعتين.',
   },
 ];
+
+function cleanQuizStr(val: unknown, maxLen = 500): string {
+  return typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
+}
+
+function normalizeOptionsTuple(
+  primary: unknown,
+  fallbackA: unknown,
+  fallbackB: unknown
+): [string, string, string, string] | null {
+  const pickList = (src: unknown) =>
+    Array.isArray(src) ? src.slice(0, 4).map((o) => cleanQuizStr(o, 220)) : [];
+
+  const p = pickList(primary);
+  const a = pickList(fallbackA);
+  const b = pickList(fallbackB);
+
+  const merged: string[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    const val = p[i] || a[i] || b[i] || '';
+    if (!val) return null;
+    merged.push(val);
+  }
+  return [merged[0], merged[1], merged[2], merged[3]];
+}
+
+export function normalizeCustomQuizList(raw: unknown): IslamicQuizQuestion[] {
+  if (!Array.isArray(raw)) return [];
+  const normalized: IslamicQuizQuestion[] = [];
+
+  for (let i = 0; i < raw.length && normalized.length < 200; i += 1) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+
+    const rawEn = cleanQuizStr(rec.q_en, 500);
+    const rawHa = cleanQuizStr(rec.q_ha, 500);
+    const rawAr = cleanQuizStr(rec.q_ar, 500);
+    const qFallback = rawHa || rawEn || rawAr;
+    if (!qFallback) continue;
+
+    const optsEn = normalizeOptionsTuple(rec.options_en, rec.options_ha, rec.options_ar);
+    const optsHa = normalizeOptionsTuple(rec.options_ha, rec.options_en, rec.options_ar);
+    const optsAr = normalizeOptionsTuple(rec.options_ar, rec.options_ha, rec.options_en);
+    if (!optsEn || !optsHa || !optsAr) continue;
+
+    const rawIdx = Number(rec.correctIndex);
+    const correctIndex =
+      Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx <= 3 ? rawIdx : 0;
+
+    const noteEnRaw = cleanQuizStr(rec.note_en, 600);
+    const noteHaRaw = cleanQuizStr(rec.note_ha, 600);
+    const noteArRaw = cleanQuizStr(rec.note_ar, 600);
+    const noteFallback = noteHaRaw || noteEnRaw || noteArRaw || '';
+
+    normalized.push({
+      id: cleanQuizStr(rec.id, 80) || `custom-q-${i + 1}`,
+      q_en: rawEn || qFallback,
+      q_ha: rawHa || qFallback,
+      q_ar: rawAr || qFallback,
+      options_en: optsEn,
+      options_ha: optsHa,
+      options_ar: optsAr,
+      correctIndex,
+      note_en: noteEnRaw || noteFallback,
+      note_ha: noteHaRaw || noteFallback,
+      note_ar: noteArRaw || noteFallback,
+      createdAt: cleanQuizStr(rec.createdAt, 40) || undefined,
+    });
+  }
+
+  return normalized;
+}
+
+export function readCachedCustomQuizQuestions(): IslamicQuizQuestion[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_QUIZ_CACHE_KEY);
+    if (!raw) return [];
+    return normalizeCustomQuizList(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function writeCachedCustomQuizQuestions(list: IslamicQuizQuestion[]): void {
+  try {
+    localStorage.setItem(CUSTOM_QUIZ_CACHE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function loadCustomQuizQuestions(): Promise<IslamicQuizQuestion[]> {
+  try {
+    const { data, error } = await supabase
+      .from('application_settings')
+      .select('value')
+      .eq('key', CUSTOM_QUIZ_SETTINGS_KEY)
+      .maybeSingle();
+    if (error || !data) return readCachedCustomQuizQuestions();
+    const list = normalizeCustomQuizList(data.value);
+    writeCachedCustomQuizQuestions(list);
+    return list;
+  } catch {
+    return readCachedCustomQuizQuestions();
+  }
+}
+
+export function mergeQuizQuestions(customList: IslamicQuizQuestion[]): IslamicQuizQuestion[] {
+  if (!customList.length) return ISLAMIC_QUIZ_QUESTIONS;
+  return [...customList, ...ISLAMIC_QUIZ_QUESTIONS];
+}
+

@@ -1,3 +1,5 @@
+import { supabase } from '../lib/supabase';
+
 export interface DailyReminder {
   id: string;
   arabic: string;
@@ -6,7 +8,12 @@ export interface DailyReminder {
   source_ha: string;
   source_en: string;
   source_ar: string;
+  isPinned?: boolean;
+  createdAt?: string;
 }
+
+export const CUSTOM_REMINDERS_SETTINGS_KEY = 'custom_daily_reminders';
+export const CUSTOM_REMINDERS_CACHE_KEY = 'ht_custom_reminders_cache_v1';
 
 export const DAILY_REMINDERS: DailyReminder[] = [
   {
@@ -137,10 +144,100 @@ export const DAILY_REMINDERS: DailyReminder[] = [
   },
 ];
 
-export function getDailyReminderIndex(date = new Date()): number {
+function cleanShortString(val: unknown, maxLen = 600): string {
+  return typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
+}
+
+export function normalizeCustomRemindersList(raw: unknown): DailyReminder[] {
+  if (!Array.isArray(raw)) return [];
+  const normalized: DailyReminder[] = [];
+
+  for (let i = 0; i < raw.length && normalized.length < 150; i += 1) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const arabic = cleanShortString(rec.arabic, 600);
+    const rawHa = cleanShortString(rec.ha, 800);
+    const rawEn = cleanShortString(rec.en, 800);
+    if (!arabic && !rawHa && !rawEn) continue;
+
+    const ha = rawHa || rawEn;
+    const en = rawEn || rawHa;
+    const rawSourceHa = cleanShortString(rec.source_ha, 160);
+    const rawSourceEn = cleanShortString(rec.source_en, 160);
+    const rawSourceAr = cleanShortString(rec.source_ar, 160);
+    const fallbackSource = rawSourceHa || rawSourceEn || rawSourceAr || 'Hanyar Tsira';
+
+    normalized.push({
+      id: cleanShortString(rec.id, 80) || `custom-rem-${i + 1}`,
+      arabic,
+      ha,
+      en,
+      source_ha: rawSourceHa || fallbackSource,
+      source_en: rawSourceEn || fallbackSource,
+      source_ar: rawSourceAr || fallbackSource,
+      isPinned: Boolean(rec.isPinned),
+      createdAt: cleanShortString(rec.createdAt, 40) || undefined,
+    });
+  }
+
+  return normalized;
+}
+
+export function readCachedCustomReminders(): DailyReminder[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_REMINDERS_CACHE_KEY);
+    if (!raw) return [];
+    return normalizeCustomRemindersList(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function writeCachedCustomReminders(list: DailyReminder[]): void {
+  try {
+    localStorage.setItem(CUSTOM_REMINDERS_CACHE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function loadCustomDailyReminders(): Promise<DailyReminder[]> {
+  try {
+    const { data, error } = await supabase
+      .from('application_settings')
+      .select('value')
+      .eq('key', CUSTOM_REMINDERS_SETTINGS_KEY)
+      .maybeSingle();
+    if (error || !data) return readCachedCustomReminders();
+    const list = normalizeCustomRemindersList(data.value);
+    writeCachedCustomReminders(list);
+    return list;
+  } catch {
+    return readCachedCustomReminders();
+  }
+}
+
+export function mergeDailyReminders(customList: DailyReminder[]): DailyReminder[] {
+  if (!customList.length) return DAILY_REMINDERS;
+  const pinned = customList.filter((r) => r.isPinned);
+  const unpinned = customList.filter((r) => !r.isPinned);
+  return [...pinned, ...unpinned, ...DAILY_REMINDERS];
+}
+
+export function getDailyReminderIndex(date = new Date(), total = DAILY_REMINDERS.length): number {
+  const safeTotal = Math.max(1, total);
   const start = new Date(date.getFullYear(), 0, 0);
   const diff = date.getTime() - start.getTime();
   const oneDay = 1000 * 60 * 60 * 24;
   const dayOfYear = Math.floor(diff / oneDay);
-  return Math.abs(dayOfYear) % DAILY_REMINDERS.length;
+  return Math.abs(dayOfYear) % safeTotal;
 }
+
+export function getDefaultReminderIndex(list: DailyReminder[], date = new Date()): number {
+  if (!list.length) return 0;
+  const pinnedIdx = list.findIndex((r) => r.isPinned);
+  if (pinnedIdx >= 0) return pinnedIdx;
+  return getDailyReminderIndex(date, list.length);
+}
+
