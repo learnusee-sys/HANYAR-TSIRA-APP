@@ -14,6 +14,7 @@ export type CmsEntity =
 export type AdminTabKey =
   | 'dashboard'
   | 'content'
+  | 'prayer'
   | 'users'
   | 'admins'
   | 'moderation'
@@ -32,6 +33,7 @@ export type AdminPermissionKey =
   | 'cms_announcements'
   | 'cms_quiz'
   | 'cms_reminders'
+  | 'prayer_times'
   | 'users'
   | 'moderation'
   | 'broadcasts'
@@ -65,6 +67,7 @@ export const ALL_CMS_PERMISSIONS: AdminPermissionKey[] = [
 
 export const ALL_OPS_PERMISSIONS: AdminPermissionKey[] = [
   'dashboard',
+  'prayer_times',
   'users',
   'moderation',
   'broadcasts',
@@ -155,6 +158,13 @@ export const ADMIN_PERMISSION_META: AdminPermissionMeta[] = [
     label: 'Dashboard Overview',
     shortLabel: 'Dashboard',
     description: 'View platform totals and summary metrics',
+  },
+  {
+    key: 'prayer_times',
+    group: 'operations',
+    label: 'Prayer Times & Calendar',
+    shortLabel: 'Prayer Times',
+    description: 'Edit calculation method, prayer offsets, fixed times, and Hijri adjustment',
   },
   {
     key: 'users',
@@ -312,6 +322,7 @@ export function getAllowedAdminTabs(
 
   if (isSuperAdmin || permSet.has('dashboard')) tabs.push('dashboard');
   if (isSuperAdmin || hasAnyCms) tabs.push('content');
+  if (isSuperAdmin || permSet.has('prayer_times')) tabs.push('prayer');
   if (isSuperAdmin || permSet.has('users')) tabs.push('users');
   if (isSuperAdmin) tabs.push('admins');
   if (isSuperAdmin || permSet.has('moderation')) tabs.push('moderation');

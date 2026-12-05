@@ -59,6 +59,7 @@ export function Layout({
   onOpenUploadReel,
   onOpenCreatePlaylist,
   onOpenAdhkarTab,
+  onOpenInvite,
   onSelectScholar,
   children,
 }: {
@@ -66,7 +67,10 @@ export function Layout({
   onNavigate: (next: AppRoute) => void;
   onOpenUploadReel: () => void;
   onOpenCreatePlaylist: () => void;
-  onOpenAdhkarTab?: (tab: 'tasbih' | 'asma' | 'prayer' | 'quiz') => void;
+  onOpenAdhkarTab?: (
+    tab: 'tasbih' | 'duas' | 'prayer' | 'calendar' | 'tools' | 'quiz' | 'asma'
+  ) => void;
+  onOpenInvite?: () => void;
   onSelectScholar?: (scholarId: string) => void;
   children: React.ReactNode;
 }) {
@@ -667,6 +671,27 @@ export function Layout({
             </div>
 
             <div className="pt-4 mt-4 border-t border-[#DBEAFE] dark:border-[#333333] space-y-2.5">
+              {onOpenInvite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    setDrawerOpen(false);
+                    onOpenInvite();
+                  }}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#BFDBFE] dark:border-[#FFA500]/40 bg-[#EFF6FF] dark:bg-[#FFA500]/10 py-2.5 text-sm font-bold text-[#2563EB] dark:text-[#FFA500] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                >
+                  <Users className="h-4 w-4 shrink-0" />
+                  <span>
+                    {lang === 'ha'
+                      ? 'Gayyaci Abokai'
+                      : lang === 'ar'
+                        ? 'دعوة الأصدقاء'
+                        : 'Invite Friends'}
+                  </span>
+                </button>
+              )}
+
               <PWAInstallButton />
 
               {user ? (
@@ -871,6 +896,30 @@ export function Layout({
                   </span>
                 </button>
               </div>
+
+              {onOpenInvite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    setQuickMenuOpen(false);
+                    onOpenInvite();
+                  }}
+                  className="ht-card-interactive ht-stagger-4 w-full min-h-[48px] flex items-center justify-between rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-4 py-2.5 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                    <Users className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+                    <span>
+                      {lang === 'ha'
+                        ? 'Gayyaci Abokai (Invite & QR)'
+                        : lang === 'ar'
+                          ? 'دعوة الأصدقاء (QR)'
+                          : 'Invite Friends (Share & QR)'}
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[#475569] dark:text-[#BDBDBD]" />
+                </button>
+              )}
 
               {isAdmin && (
                 <button

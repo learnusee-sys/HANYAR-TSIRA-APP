@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   Bell,
   BookOpen,
+  Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   Flame,
   Headphones,
   HelpCircle,
+  Image as ImageIcon,
   ListMusic,
   Pause,
   Play,
@@ -22,12 +24,20 @@ import {
   Share2,
   Shield,
   Sparkles,
+  Users,
+  Wrench,
 } from 'lucide-react';
 import type { AppRoute } from '../components/Layout';
 import { AudioEqualizer } from '../components/MediaPlayers';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { QuotePosterModal, type QuotePosterSeed } from '../components/QuotePosterModal';
 import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
+import {
+  getTodaysSunnahChallenge,
+  isTodaysSunnahCompleted,
+  toggleTodaysSunnahCompleted,
+} from '../lib/communityTools';
 import {
   CUSTOM_REMINDERS_SETTINGS_KEY,
   type DailyReminder,
@@ -48,6 +58,9 @@ import {
   formatCountdownHMS,
   getHijriDateFormatted,
   getSavedPrayerLocation,
+  loadPrayerTimeSettings,
+  type PrayerTimeSettings,
+  readCachedPrayerTimeSettings,
 } from '../lib/prayerTimes';
 import { formatCompactCount, formatDuration, isSafeHttpUrl, supabase } from '../lib/supabase';
 import { resolveSocialVideoUrl } from '../lib/socialMedia';
@@ -89,12 +102,16 @@ function readHomeCache(): HomeFeedCache | null {
 export function HomePage({
   onNavigate,
   onOpenAdhkarTab,
+  onOpenInvite,
   onSelectScholar,
   onSelectVideo,
   onGlobalSearch,
 }: {
   onNavigate: (route: AppRoute) => void;
-  onOpenAdhkarTab?: (tab: 'tasbih' | 'asma' | 'prayer' | 'quiz') => void;
+  onOpenAdhkarTab?: (
+    tab: 'tasbih' | 'duas' | 'prayer' | 'calendar' | 'tools' | 'quiz' | 'asma'
+  ) => void;
+  onOpenInvite?: () => void;
   onSelectScholar: (scholarId: string) => void;
   onSelectVideo: (videoId: string) => void;
   onGlobalSearch: (query: string) => void;
@@ -122,7 +139,12 @@ export function HomePage({
     getDefaultReminderIndex(mergeDailyReminders(readCachedCustomReminders()))
   );
   const [copiedReminder, setCopiedReminder] = useState(false);
+  const [posterSeed, setPosterSeed] = useState<QuotePosterSeed | null>(null);
+  const [sunnahDone, setSunnahDone] = useState(() => isTodaysSunnahCompleted());
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
+  const [prayerSettings, setPrayerSettings] = useState<PrayerTimeSettings>(() =>
+    readCachedPrayerTimeSettings()
+  );
   const [ibadahStats, setIbadahStats] = useState<DailyIbadahSnapshot>(() =>
     getDailyIbadahSnapshot()
   );
@@ -130,6 +152,21 @@ export function HomePage({
   useEffect(() => {
     const timer = window.setInterval(() => setNowTick(new Date()), 1000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void loadPrayerTimeSettings().then((loaded) => {
+      if (active) setPrayerSettings(loaded);
+    });
+    const refreshPrayer = () => setPrayerSettings(readCachedPrayerTimeSettings());
+    window.addEventListener('ht-prayer-settings-updated', refreshPrayer);
+    window.addEventListener('ht-prayer-location-updated', refreshPrayer);
+    return () => {
+      active = false;
+      window.removeEventListener('ht-prayer-settings-updated', refreshPrayer);
+      window.removeEventListener('ht-prayer-location-updated', refreshPrayer);
+    };
   }, []);
 
   useEffect(() => {
@@ -369,6 +406,9 @@ export function HomePage({
           placeholder={t.home.searchPlaceholder}
           className="w-0 min-w-0 flex-1 bg-transparent py-1.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] placeholder:text-[#64748B] dark:placeholder:text-[#BDBDBD] focus:outline-none"
         />
+        <kbd className="hidden md:inline-flex items-center rounded border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-1.5 py-0.5 text-[10px] font-mono text-[#64748B] dark:text-[#BDBDBD]">
+          /
+        </kbd>
         <button
           type="submit"
           className="rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 sm:px-4 py-2 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
@@ -435,7 +475,7 @@ export function HomePage({
               {t.brandName} · {t.tagline}
             </p>
             <h1 className="font-display text-2xl sm:text-4xl font-bold leading-tight text-[#FFFFFF]">
-              {t.home.welcomeHeadline}
+              {isCustomSlideHeadline ? localizedBannerTitle : t.home.welcomeHeadline}
             </h1>
             <p className="max-w-xl text-sm sm:text-base text-[#E0E7FF] dark:text-[#BDBDBD] leading-relaxed">
               {localizedBannerSub || t.home.welcomeSub}
@@ -566,11 +606,11 @@ export function HomePage({
         ))}
       </section>
 
-      {/* Hijri Date, Next Prayer Countdown & Quiz Strip */}
+      {/* Hijri Date, Next Prayer Countdown, Islamic Calendar & Quiz Strip */}
       {(() => {
         const prayerLoc = getSavedPrayerLocation();
-        const schedule = calculatePrayerSchedule(prayerLoc, nowTick);
-        const hijriText = getHijriDateFormatted(lang, nowTick);
+        const schedule = calculatePrayerSchedule(prayerLoc, nowTick, prayerSettings);
+        const hijriText = getHijriDateFormatted(lang, nowTick, prayerSettings.hijriDayOffset);
         const prayerNames: Record<string, string> =
           lang === 'ha'
             ? {
@@ -601,6 +641,8 @@ export function HomePage({
         const nextLabel = prayerNames[schedule.nextPrayer.key] || schedule.nextPrayer.key;
         const prayerBtnLabel =
           lang === 'ha' ? 'Lokutan Sallah & Alƙibla' : lang === 'ar' ? 'المواقيت والقبلة' : 'Prayer & Qibla';
+        const calendarBtnLabel =
+          lang === 'ha' ? 'Kalanda' : lang === 'ar' ? 'التقويم' : 'Calendar';
         const quizBtnLabel =
           lang === 'ha' ? 'Tambayoyin Ilimi' : lang === 'ar' ? 'اختبار إسلامي' : 'Islamic Quiz';
 
@@ -612,9 +654,17 @@ export function HomePage({
                   <Clock className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#64748B] dark:text-[#BDBDBD] truncate">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void triggerHaptic('light');
+                      if (onOpenAdhkarTab) onOpenAdhkarTab('calendar');
+                      else onNavigate('adhkar');
+                    }}
+                    className="block max-w-full truncate text-xs font-medium text-[#64748B] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer text-start"
+                  >
                     {hijriText} · {prayerLoc.name}
-                  </p>
+                  </button>
                   <p className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FFFFFF] tabular-nums">
                     {nextLabel} · {schedule.nextPrayer.timeStr}{' '}
                     <span className="text-xs font-mono font-semibold text-[#2563EB] dark:text-[#FFA500]">
@@ -641,6 +691,42 @@ export function HomePage({
                   type="button"
                   onClick={() => {
                     void triggerHaptic('light');
+                    if (onOpenAdhkarTab) onOpenAdhkarTab('calendar');
+                    else onNavigate('adhkar');
+                  }}
+                  className="ht-card-interactive min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer whitespace-nowrap"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                  <span>{calendarBtnLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    if (onOpenAdhkarTab) onOpenAdhkarTab('duas');
+                    else onNavigate('adhkar');
+                  }}
+                  className="ht-card-interactive min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer whitespace-nowrap"
+                >
+                  <BookOpen className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                  <span>{lang === 'ha' ? 'Addu’o’i' : lang === 'ar' ? 'الأدعية' : 'Hisnul Muslim'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    if (onOpenAdhkarTab) onOpenAdhkarTab('tools');
+                    else onNavigate('adhkar');
+                  }}
+                  className="ht-card-interactive min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer whitespace-nowrap"
+                >
+                  <Wrench className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                  <span>{lang === 'ha' ? 'Khatmah & Zakkah' : lang === 'ar' ? 'الختمة والزكاة' : 'Khatmah & Zakat'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
                     if (onOpenAdhkarTab) onOpenAdhkarTab('quiz');
                     else onNavigate('adhkar');
                   }}
@@ -649,6 +735,19 @@ export function HomePage({
                   <HelpCircle className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
                   <span>{quizBtnLabel}</span>
                 </button>
+                {onOpenInvite && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void triggerHaptic('light');
+                      onOpenInvite();
+                    }}
+                    className="ht-card-interactive min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#FFA500]/40 bg-[#EFF6FF] dark:bg-[#FFA500]/10 px-3.5 py-2 text-xs font-bold text-[#2563EB] dark:text-[#FFA500] cursor-pointer whitespace-nowrap"
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>{lang === 'ha' ? 'Gayyaci Wani' : lang === 'ar' ? 'ادعُ صديقاً' : 'Invite'}</span>
+                  </button>
+                )}
               </div>
             </div>
           </section>
@@ -762,6 +861,56 @@ export function HomePage({
         );
       })()}
 
+      {/* Interactive Daily Sunnah Challenge Card */}
+      {(() => {
+        const challenge = getTodaysSunnahChallenge();
+        const text = lang === 'ha' ? challenge.ha : lang === 'ar' ? challenge.ar : challenge.en;
+        return (
+          <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB] dark:text-[#FFA500]">
+                {lang === 'ha'
+                  ? 'Kalubalen Sunnah na Yau'
+                  : lang === 'ar'
+                    ? 'تحدي السنة اليومي'
+                    : "Today's Sunnah Challenge"}
+              </p>
+              <p className="text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-white leading-relaxed">
+                {text}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = toggleTodaysSunnahCompleted();
+                setSunnahDone(next);
+                void triggerHaptic(next ? 'success' : 'light');
+              }}
+              className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition ${
+                sunnahDone
+                  ? 'bg-[#2563EB] dark:bg-[#FFA500] text-white dark:text-[#0B0B0B] ht-pop'
+                  : 'border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#2563EB] dark:text-[#FFA500]'
+              }`}
+            >
+              <Check className="w-4 h-4" />
+              <span>
+                {sunnahDone
+                  ? lang === 'ha'
+                    ? 'An Aikata!'
+                    : lang === 'ar'
+                      ? 'تم الإنجاز'
+                      : 'Completed!'
+                  : lang === 'ha'
+                    ? 'Na Aikata'
+                    : lang === 'ar'
+                      ? 'أتممت السنة'
+                      : 'Mark Done'}
+              </span>
+            </button>
+          </section>
+        );
+      })()}
+
       {/* PWA Install Card */}
       <PWAInstallButton variant="card" />
 
@@ -845,6 +994,22 @@ export function HomePage({
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setPosterSeed({
+                      title: reminderHeading,
+                      arabic: reminder.arabic || undefined,
+                      body: reminderText || reminder.en || reminder.ha || '',
+                      author: reminderSource,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#DBEAFE] dark:border-[#333333] px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                >
+                  <ImageIcon className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                  <span>Poster</span>
+                </button>
+                <button
+                  type="button"
                   onClick={async () => {
                     triggerHaptic('medium');
                     await nativeShare({
@@ -877,6 +1042,8 @@ export function HomePage({
           </section>
         );
       })()}
+
+      {posterSeed && <QuotePosterModal seed={posterSeed} onClose={() => setPosterSeed(null)} />}
 
       {/* Announcements */}
       {announcements.length > 0 && (

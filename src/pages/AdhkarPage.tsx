@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
+  BookOpen,
+  Calendar,
   Check,
   Clock,
   Compass,
   Flame,
   HelpCircle,
+  Loader2,
   MapPin,
   Moon,
   Navigation,
@@ -14,7 +17,12 @@ import {
   Search,
   Sparkles,
   Sun,
+  Volume2,
+  VolumeX,
+  Wrench,
 } from 'lucide-react';
+import { IslamicCalendar } from '../components/IslamicCalendar';
+import { HisnulMuslimSection, IslamicToolsSuite } from '../components/IslamicToolsSuite';
 import { useAuth } from '../context/AuthContext';
 import { ASMA_UL_HUSNA, type AsmaName } from '../data/asmaUlHusna';
 import {
@@ -24,17 +32,27 @@ import {
   mergeQuizQuestions,
   readCachedCustomQuizQuestions,
 } from '../data/islamicQuiz';
-import { recordQuizAnswered } from '../lib/ibadahTracker';
+import {
+  getTasbihSoundEnabled,
+  playTasbihTone,
+  setTasbihSoundEnabled,
+} from '../lib/communityTools';
+import { getLocalDayKey, recordQuizAnswered } from '../lib/ibadahTracker';
 import { triggerHaptic } from '../lib/native';
 import {
   calculatePrayerSchedule,
   calculateQiblaBearing,
+  detectBestUserLocation,
   formatCountdownHMS,
   getCardinalDirection,
   getHijriDateFormatted,
   getSavedPrayerLocation,
+  loadPrayerTimeSettings,
+  PRAYER_CALCULATION_METHODS,
   PRAYER_CITY_PRESETS,
   type PrayerLocationPreset,
+  type PrayerTimeSettings,
+  readCachedPrayerTimeSettings,
   savePrayerLocation,
 } from '../lib/prayerTimes';
 
@@ -203,12 +221,10 @@ const ADHKAR_LIST: AdhkarItem[] = [
 const TARGET_OPTIONS = [33, 99, 100, 1000];
 
 function getDateOffsetKey(daysAgo: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  return d.toISOString().slice(0, 10);
+  return getLocalDayKey(-daysAgo);
 }
 
-export type AdhkarMode = 'tasbih' | 'prayer' | 'quiz' | 'asma';
+export type AdhkarMode = 'tasbih' | 'duas' | 'prayer' | 'calendar' | 'tools' | 'quiz' | 'asma';
 
 export function AdhkarPage({
   activeMode,
@@ -218,7 +234,7 @@ export function AdhkarPage({
   onModeChange?: (mode: AdhkarMode) => void;
 }) {
   const { lang, t } = useAuth();
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = getLocalDayKey();
   const yesterdayKey = getDateOffsetKey(1);
 
   const [internalMode, setInternalMode] = useState<AdhkarMode>(activeMode || 'tasbih');
@@ -235,6 +251,7 @@ export function AdhkarPage({
   const [selectedId, setSelectedId] = useState<string>('subhanallah');
   const [customDhikr, setCustomDhikr] = useState<DhikrPreset | null>(null);
   const [tapRippleKey, setTapRippleKey] = useState(0);
+  const [tasbihSound, setTasbihSound] = useState<boolean>(() => getTasbihSoundEnabled());
   const [count, setCount] = useState<number>(() => {
     const raw = localStorage.getItem('ht_tasbih_count');
     return raw ? Number(raw) || 0 : 0;
@@ -307,11 +324,17 @@ export function AdhkarPage({
 
   // Prayer Times & Qibla state
   const [prayerLoc, setPrayerLoc] = useState<PrayerLocationPreset>(() => getSavedPrayerLocation());
+  const [prayerSettings, setPrayerSettings] = useState<PrayerTimeSettings>(() =>
+    readCachedPrayerTimeSettings()
+  );
+  const [cityFilter, setCityFilter] = useState('');
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
   const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
   const [compassEnabled, setCompassEnabled] = useState(false);
+  const [compassHasSensor, setCompassHasSensor] = useState(true);
+  const smoothAngleRef = useRef<number | null>(null);
 
   // Islamic Quiz state (built-in + Admin-added custom questions)
   const [quizQuestions, setQuizQuestions] = useState<IslamicQuizQuestion[]>(() =>
@@ -342,23 +365,80 @@ export function AdhkarPage({
   }, [mode]);
 
   useEffect(() => {
-    if (mode !== 'prayer') return;
+    let active = true;
+    void loadPrayerTimeSettings().then((loaded) => {
+      if (active) {
+        setPrayerSettings(loaded);
+        setPrayerLoc(getSavedPrayerLocation());
+      }
+    });
+    const onSettingsSync = () => {
+      setPrayerSettings(readCachedPrayerTimeSettings());
+      setPrayerLoc(getSavedPrayerLocation());
+    };
+    window.addEventListener('ht-prayer-settings-updated', onSettingsSync);
+    window.addEventListener('ht-prayer-location-updated', onSettingsSync);
+    return () => {
+      active = false;
+      window.removeEventListener('ht-prayer-settings-updated', onSettingsSync);
+      window.removeEventListener('ht-prayer-location-updated', onSettingsSync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mode !== 'prayer' && mode !== 'calendar') return;
     const timer = window.setInterval(() => setNowTick(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, [mode]);
 
   useEffect(() => {
-    if (!compassEnabled) return;
-    const handleOrientation = (e: DeviceOrientationEvent) => {
+    if (!compassEnabled) {
+      smoothAngleRef.current = null;
+      return;
+    }
+    let receivedAnyReading = false;
+    let receivedAbsolute = false;
+
+    const handleOrientation = (e: DeviceOrientationEvent, isAbsoluteEvt: boolean) => {
       const webkitEvt = e as DeviceOrientationEvent & { webkitCompassHeading?: number };
-      if (typeof webkitEvt.webkitCompassHeading === 'number') {
-        setCompassHeading(Math.round(webkitEvt.webkitCompassHeading));
+      let heading: number | null = null;
+
+      if (typeof webkitEvt.webkitCompassHeading === 'number' && !Number.isNaN(webkitEvt.webkitCompassHeading)) {
+        heading = Math.round(webkitEvt.webkitCompassHeading);
+        receivedAbsolute = true;
       } else if (typeof e.alpha === 'number') {
-        setCompassHeading(Math.round((360 - e.alpha) % 360));
+        if (isAbsoluteEvt || e.absolute) {
+          receivedAbsolute = true;
+          heading = Math.round((360 - e.alpha) % 360);
+        } else if (!receivedAbsolute) {
+          heading = Math.round((360 - e.alpha) % 360);
+        }
+      }
+
+      if (heading !== null) {
+        receivedAnyReading = true;
+        setCompassHasSensor(true);
+        setCompassHeading((heading + 360) % 360);
       }
     };
-    window.addEventListener('deviceorientation', handleOrientation, true);
-    return () => window.removeEventListener('deviceorientation', handleOrientation, true);
+
+    const onAbs = (e: Event) => handleOrientation(e as DeviceOrientationEvent, true);
+    const onRel = (e: Event) => handleOrientation(e as DeviceOrientationEvent, false);
+
+    window.addEventListener('deviceorientationabsolute', onAbs, true);
+    window.addEventListener('deviceorientation', onRel, true);
+
+    const sensorCheckTimer = window.setTimeout(() => {
+      if (!receivedAnyReading) {
+        setCompassHasSensor(false);
+      }
+    }, 1800);
+
+    return () => {
+      window.clearTimeout(sensorCheckTimer);
+      window.removeEventListener('deviceorientationabsolute', onAbs, true);
+      window.removeEventListener('deviceorientation', onRel, true);
+    };
   }, [compassEnabled]);
 
   useEffect(() => {
@@ -415,44 +495,46 @@ export function AdhkarPage({
     setDailyTotal((prev) => prev + 1);
     setTapRippleKey((k) => k + 1);
     bumpStreakForToday();
-    void triggerHaptic(next % target === 0 ? 'heavy' : 'light');
+    const isRoundDone = next % target === 0;
+    void triggerHaptic(isRoundDone ? 'heavy' : 'light');
+    if (tasbihSound) {
+      playTasbihTone(isRoundDone);
+    }
   };
 
-  const handleDetectGps = () => {
-    if (!navigator.geolocation) {
-      setGpsError('Geolocation is not supported on this browser.');
-      return;
-    }
+  const handleDetectGps = async () => {
+    if (gpsLoading) return;
+    void triggerHaptic('light');
     setGpsLoading(true);
-    setGpsError(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const tzOffsetHours = -new Date().getTimezoneOffset() / 60;
-        const custom: PrayerLocationPreset = {
-          id: 'gps',
-          name: lang === 'ha' ? 'Wurina (GPS)' : lang === 'ar' ? 'موقعي الحالي' : 'My Location (GPS)',
-          country: `${pos.coords.latitude.toFixed(2)}°, ${pos.coords.longitude.toFixed(2)}°`,
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          tzOffsetHours,
-        };
-        setPrayerLoc(custom);
-        savePrayerLocation(custom);
-        setGpsLoading(false);
-      },
-      (err) => {
-        setGpsLoading(false);
-        setGpsError(err.message || 'Unable to detect GPS location.');
-      },
-      { enableHighAccuracy: false, timeout: 8000 }
-    );
+    setGpsStatus(null);
+    const res = await detectBestUserLocation(lang);
+    setGpsLoading(false);
+    if (res.ok && res.location) {
+      setPrayerLoc(res.location);
+      savePrayerLocation(res.location);
+      setGpsStatus({
+        type: 'ok',
+        text: res.message || res.location.name,
+      });
+    } else {
+      setGpsStatus({
+        type: 'err',
+        text:
+          res.error ||
+          (lang === 'ha'
+            ? 'Ba a iya gano GPS ba. Zaɓi jiharka daga jerin jihohi.'
+            : 'Unable to detect location. Choose your State from the list.'),
+      });
+    }
   };
 
   const toggleLiveCompass = async () => {
     if (compassEnabled) {
       setCompassEnabled(false);
+      setCompassHeading(null);
       return;
     }
+    setCompassHasSensor(true);
     const devOri = window.DeviceOrientationEvent as unknown as {
       requestPermission?: () => Promise<'granted' | 'denied'>;
     };
@@ -461,9 +543,12 @@ export function AdhkarPage({
         const res = await devOri.requestPermission();
         if (res === 'granted') {
           setCompassEnabled(true);
+        } else {
+          setCompassHasSensor(false);
         }
       } catch {
         setCompassEnabled(false);
+        setCompassHasSensor(false);
       }
     } else {
       setCompassEnabled(true);
@@ -559,7 +644,7 @@ export function AdhkarPage({
         </div>
       </div>
 
-      {/* Mode Switcher: Tasbih & Adhkar, Prayer & Qibla, Islamic Quiz, 99 Names */}
+      {/* Mode Switcher: Tasbih & Adhkar, Prayer & Qibla, Islamic Calendar, Islamic Quiz, 99 Names */}
       <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1">
         <button
           type="button"
@@ -572,6 +657,25 @@ export function AdhkarPage({
         >
           <Sparkles className="h-3.5 w-3.5" />
           <span>{t.adhkar.tasbihMode}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMode('duas')}
+          className={`whitespace-nowrap shrink-0 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+            mode === 'duas'
+              ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+              : 'border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD]'
+          }`}
+        >
+          <BookOpen className="h-3.5 w-3.5" />
+          <span>
+            {lang === 'ha'
+              ? 'Hisnul Muslim'
+              : lang === 'ar'
+                ? 'حصن المسلم'
+                : 'Hisnul Muslim'}
+          </span>
         </button>
 
         <button
@@ -590,6 +694,44 @@ export function AdhkarPage({
               : lang === 'ar'
                 ? 'المواقيت والقبلة'
                 : 'Prayer & Qibla'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMode('calendar')}
+          className={`whitespace-nowrap shrink-0 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+            mode === 'calendar'
+              ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+              : 'border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD]'
+          }`}
+        >
+          <Calendar className="h-3.5 w-3.5" />
+          <span>
+            {lang === 'ha'
+              ? 'Kalanda ta Hijira'
+              : lang === 'ar'
+                ? 'التقويم الهجري'
+                : 'Islamic Calendar'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMode('tools')}
+          className={`whitespace-nowrap shrink-0 min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-colors ${
+            mode === 'tools'
+              ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+              : 'border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD]'
+          }`}
+        >
+          <Wrench className="h-3.5 w-3.5" />
+          <span>
+            {lang === 'ha'
+              ? 'Kayan Ibada & Zakkah'
+              : lang === 'ar'
+                ? 'أدوات العبادة والزكاة'
+                : 'Salah · Khatmah · Zakat'}
           </span>
         </button>
 
@@ -625,14 +767,53 @@ export function AdhkarPage({
         </button>
       </div>
 
-      {mode === 'prayer' ? (
+      {mode === 'duas' ? (
+        <HisnulMuslimSection />
+      ) : mode === 'tools' ? (
+        <IslamicToolsSuite />
+      ) : mode === 'calendar' ? (
+        <IslamicCalendar
+          lang={lang}
+          prayerLoc={prayerLoc}
+          prayerSettings={prayerSettings}
+        />
+      ) : mode === 'prayer' ? (
         (() => {
-          const schedule = calculatePrayerSchedule(prayerLoc, nowTick);
+          const schedule = calculatePrayerSchedule(prayerLoc, nowTick, prayerSettings);
           const qiblaDeg = calculateQiblaBearing(prayerLoc.lat, prayerLoc.lng);
           const cardinal = getCardinalDirection(qiblaDeg);
-          const hijri = getHijriDateFormatted(lang, nowTick);
-          const needleRotation =
+          const hijri = getHijriDateFormatted(lang, nowTick, prayerSettings.hijriDayOffset);
+          const rawTargetDeg =
             compassHeading !== null ? (qiblaDeg - compassHeading + 360) % 360 : qiblaDeg;
+
+          // Shortest-arc cumulative rotation prevents 359° -> 0° wraparound snap
+          let displayRotation = rawTargetDeg;
+          if (smoothAngleRef.current !== null) {
+            const currentMod = ((smoothAngleRef.current % 360) + 360) % 360;
+            let delta = rawTargetDeg - currentMod;
+            if (delta > 180) delta -= 360;
+            if (delta < -180) delta += 360;
+            displayRotation = smoothAngleRef.current + delta;
+          }
+          smoothAngleRef.current = displayRotation;
+
+          const qiblaDeltaAbs =
+            compassHeading !== null
+              ? Math.min(rawTargetDeg, 360 - rawTargetDeg)
+              : 999;
+          const isQiblaAligned = compassEnabled && compassHeading !== null && qiblaDeltaAbs <= 6;
+
+          const filteredCities = cityFilter.trim()
+            ? PRAYER_CITY_PRESETS.filter(
+                (c) =>
+                  c.name.toLowerCase().includes(cityFilter.trim().toLowerCase()) ||
+                  c.country.toLowerCase().includes(cityFilter.trim().toLowerCase())
+              )
+            : PRAYER_CITY_PRESETS;
+
+          const activeMethodSpec = PRAYER_CALCULATION_METHODS.find(
+            (m) => m.id === prayerSettings.method
+          );
 
           const prayerNames: Record<string, string> =
             lang === 'ha'
@@ -664,37 +845,64 @@ export function AdhkarPage({
 
           return (
             <section className="ht-page-enter space-y-5 min-w-0">
-              {/* City Selector & GPS Row */}
-              <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 shadow-sm space-y-3">
+              {/* City / State Selector & Resilient GPS Row */}
+              <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 shadow-sm space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-[#2563EB] dark:text-[#FFA500]">
-                      {hijri}
-                    </p>
-                    <h2 className="font-display text-lg font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setMode('calendar')}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500] hover:underline cursor-pointer"
+                    >
+                      <Calendar className="h-3.5 w-3.5" />
+                      <span>{hijri}</span>
+                    </button>
+                    <h2 className="font-display text-lg font-bold text-[#0F172A] dark:text-[#FFFFFF] truncate">
                       {prayerLoc.name}
                       {prayerLoc.country ? ` · ${prayerLoc.country}` : ''}
                     </h2>
+                    {activeMethodSpec && (
+                      <p className="text-[11px] text-[#64748B] dark:text-[#BDBDBD]">
+                        {activeMethodSpec.label}
+                        {prayerSettings.asrJuristic === 'hanafi' ? ' · Hanafi Asr' : ''}
+                      </p>
+                    )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0 w-full sm:w-auto">
+                    <div className="relative min-w-0 flex-1 sm:w-44 sm:flex-none">
+                      <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B] dark:text-[#BDBDBD]" />
+                      <input
+                        type="search"
+                        size={1}
+                        value={cityFilter}
+                        onChange={(e) => setCityFilter(e.target.value)}
+                        placeholder={
+                          lang === 'ha'
+                            ? 'Nemi Jiha (e.g. Zamfara)...'
+                            : 'Filter State (e.g. Zamfara)...'
+                        }
+                        className="w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] py-2 ps-8 pe-2.5 text-xs text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+                      />
+                    </div>
+
                     <select
+                      aria-label="Select State or City"
                       value={prayerLoc.id === 'gps' ? '' : prayerLoc.id}
                       onChange={(e) => {
                         const found = PRAYER_CITY_PRESETS.find((c) => c.id === e.target.value);
                         if (found) {
                           setPrayerLoc(found);
                           savePrayerLocation(found);
+                          setGpsStatus(null);
                         }
                       }}
-                      className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs font-semibold text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
+                      className="min-w-0 flex-1 sm:flex-none rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs font-semibold text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
                     >
                       {prayerLoc.id === 'gps' && (
-                        <option value="">
-                          {prayerLoc.name}
-                        </option>
+                        <option value="">{prayerLoc.name}</option>
                       )}
-                      {PRAYER_CITY_PRESETS.map((city) => (
+                      {filteredCities.map((city) => (
                         <option key={city.id} value={city.id}>
                           {city.name} ({city.country})
                         </option>
@@ -704,13 +912,19 @@ export function AdhkarPage({
                     <button
                       type="button"
                       disabled={gpsLoading}
-                      onClick={handleDetectGps}
-                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 py-2 text-xs font-bold disabled:opacity-60 cursor-pointer"
+                      onClick={() => void handleDetectGps()}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 py-2 text-xs font-bold disabled:opacity-60 cursor-pointer shrink-0"
                     >
-                      <MapPin className="h-3.5 w-3.5" />
+                      {gpsLoading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <MapPin className="h-3.5 w-3.5" />
+                      )}
                       <span>
                         {gpsLoading
-                          ? '...'
+                          ? lang === 'ha'
+                            ? 'Ana Bincike...'
+                            : 'Detecting...'
                           : lang === 'ha'
                             ? 'Gano Wurina (GPS)'
                             : lang === 'ar'
@@ -720,8 +934,23 @@ export function AdhkarPage({
                     </button>
                   </div>
                 </div>
-                {gpsError && (
-                  <p className="text-xs font-medium text-[#2563EB] dark:text-[#FFA500]">{gpsError}</p>
+
+                {gpsStatus && (
+                  <p
+                    className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+                      gpsStatus.type === 'err'
+                        ? 'border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300'
+                        : 'border-[#BFDBFE] dark:border-[#FFA500]/40 bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#1D4ED8] dark:text-[#FFA500]'
+                    }`}
+                  >
+                    {gpsStatus.text}
+                  </p>
+                )}
+
+                {prayerSettings.communityNotice && (
+                  <p className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2 text-xs font-medium text-[#0F172A] dark:text-[#E5E5E5]">
+                    {prayerSettings.communityNotice}
+                  </p>
                 )}
               </div>
 
@@ -767,9 +996,16 @@ export function AdhkarPage({
                               : 'border-[#E2E8F0] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B]'
                           }`}
                         >
-                          <span className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                            {prayerNames[item.key]}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                              {prayerNames[item.key]}
+                            </span>
+                            {item.isFixedOverride && (
+                              <span className="text-[10px] font-mono font-bold text-[#2563EB] dark:text-[#FFA500]">
+                                FIXED
+                              </span>
+                            )}
+                          </div>
                           <span className="font-mono text-sm font-bold tabular-nums text-[#2563EB] dark:text-[#FFA500]">
                             {item.timeStr}
                           </span>
@@ -791,10 +1027,19 @@ export function AdhkarPage({
                     </h3>
                     <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-0.5 tabular-nums">
                       {qiblaDeg}° {cardinal}
+                      {compassEnabled && compassHeading !== null
+                        ? ` · Heading ${compassHeading}°`
+                        : ''}
                     </p>
                   </div>
 
-                  <div className="relative flex h-48 w-48 items-center justify-center rounded-full border-2 border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B]">
+                  <div
+                    className={`relative flex h-48 w-48 items-center justify-center rounded-full border-2 transition-colors ${
+                      isQiblaAligned
+                        ? 'border-[#16A34A] dark:border-[#4ADE80] bg-[#DCFCE7]/40 dark:bg-[#14532D]/20'
+                        : 'border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B]'
+                    }`}
+                  >
                     <span className="absolute top-2 text-[11px] font-bold text-[#64748B] dark:text-[#BDBDBD]">
                       N
                     </span>
@@ -809,12 +1054,36 @@ export function AdhkarPage({
                     </span>
 
                     <div
-                      className="flex h-36 w-36 items-center justify-center transition-transform duration-300 ease-out"
-                      style={{ transform: `rotate(${needleRotation}deg)` }}
+                      className="flex h-36 w-36 items-center justify-center transition-transform duration-200 ease-out"
+                      style={{ transform: `rotate(${displayRotation}deg)` }}
                     >
-                      <Navigation className="h-14 w-14 text-[#2563EB] dark:text-[#FFA500] fill-current -rotate-45" />
+                      <Navigation
+                        className={`h-14 w-14 fill-current -rotate-45 transition-colors ${
+                          isQiblaAligned
+                            ? 'text-[#16A34A] dark:text-[#4ADE80]'
+                            : 'text-[#2563EB] dark:text-[#FFA500]'
+                        }`}
+                      />
                     </div>
                   </div>
+
+                  {isQiblaAligned && (
+                    <p className="ht-pop text-xs font-bold text-[#16A34A] dark:text-[#4ADE80]">
+                      {lang === 'ha'
+                        ? 'An daidaita da Alƙibla!'
+                        : lang === 'ar'
+                          ? 'أنت متجه نحو القبلة تماماً'
+                          : 'Aligned with Qibla!'}
+                    </p>
+                  )}
+
+                  {compassEnabled && !compassHasSensor && (
+                    <p className="text-[11px] text-[#64748B] dark:text-[#BDBDBD]">
+                      {lang === 'ha'
+                        ? `Wannan na'urar ba ta da kamfas na kai tsaye. Kalli maki ${qiblaDeg}° ${cardinal}.`
+                        : `Static bearing shown (${qiblaDeg}° ${cardinal}) — device compass sensor unavailable.`}
+                    </p>
+                  )}
 
                   <button
                     type="button"
@@ -1074,6 +1343,24 @@ export function AdhkarPage({
                 </span>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !tasbihSound;
+                      setTasbihSound(next);
+                      setTasbihSoundEnabled(next);
+                      if (next) playTasbihTone(false);
+                    }}
+                    aria-label={tasbihSound ? 'Mute Tasbih Chime' : 'Enable Tasbih Chime'}
+                    title={tasbihSound ? 'Sound On' : 'Sound Off'}
+                    className={`rounded-lg p-1.5 border cursor-pointer transition-colors ${
+                      tasbihSound
+                        ? 'border-[#2563EB] text-[#2563EB] bg-[#EFF6FF] dark:border-[#FFA500] dark:text-[#FFA500] dark:bg-[#FFA500]/15'
+                        : 'border-[#DBEAFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD]'
+                    }`}
+                  >
+                    {tasbihSound ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                  </button>
                   {TARGET_OPTIONS.map((opt) => (
                     <button
                       key={opt}
@@ -1232,7 +1519,7 @@ export function AdhkarPage({
           {(() => {
             const days = Array.from({ length: 7 }, (_, i) => {
               const key = getDateOffsetKey(6 - i);
-              const dt = new Date(key);
+              const dt = new Date(`${key}T12:00:00`);
               const label = dt.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2);
               const val = tasbihHistory[key] || 0;
               return { key, label, val };

@@ -36,10 +36,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { type PlaybackSpeed, usePlayer } from '../context/PlayerContext';
+import { addStudyNote } from '../lib/communityTools';
 import { nativeShare, triggerHaptic } from '../lib/native';
 import { getMediaUrlCandidates, normalizeMediaUrl } from '../lib/offlineAudio';
 import { resolveSocialVideoUrl } from '../lib/socialMedia';
-import { formatDuration, supabase } from '../lib/supabase';
+import { formatDuration, isSafeHttpUrl, supabase } from '../lib/supabase';
 import type { Playlist } from '../types/database';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
@@ -584,13 +585,36 @@ export function PersistentAudioPlayer({
               </div>
             ) : showNotes ? (
               <div className="flex-1 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 space-y-3 shadow-sm">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-[#2563EB] dark:text-[#FFA500]">
                     {t.media.studyNotes}
                   </h3>
-                  <span className="text-[11px] text-[#475569] dark:text-[#BDBDBD]">
-                    {t.media.notesSaved}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const stamp = formatDuration(currentTime);
+                        const prefix = noteText.trim() ? `${noteText}\n` : '';
+                        const nextText = `${prefix}[${stamp}] `;
+                        setNoteText(nextText);
+                        localStorage.setItem(`ht_notes_audio_${currentAudio.id}`, nextText);
+                        addStudyNote({
+                          title: currentAudio.title,
+                          body: `Timestamp bookmark captured at ${stamp}`,
+                          sourceTitle: currentAudio.scholar?.full_name || t.brandName,
+                          timestampLabel: stamp,
+                        });
+                        void triggerHaptic('light');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#EFF6FF] dark:bg-[#FFA500]/15 px-2.5 py-1 text-[11px] font-mono font-bold text-[#2563EB] dark:text-[#FFA500] cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>{formatDuration(currentTime)}</span>
+                    </button>
+                    <span className="text-[11px] text-[#475569] dark:text-[#BDBDBD]">
+                      {t.media.notesSaved}
+                    </span>
+                  </div>
                 </div>
                 <textarea
                   rows={8}
@@ -983,7 +1007,7 @@ export function PersistentAudioPlayer({
                     <span>{copiedShare ? t.media.linkCopied : t.media.share}</span>
                   </button>
 
-                  {currentAudio.is_downloadable && (
+                  {currentAudio.is_downloadable && isSafeHttpUrl(normalizeMediaUrl(currentAudio.audio_url)) && (
                     <a
                       href={normalizeMediaUrl(currentAudio.audio_url)}
                       download

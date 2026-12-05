@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   Bell,
   ChevronRight,
+  Clock,
   Film,
   Flag,
   Globe,
@@ -50,6 +51,7 @@ import type {
   Profile,
 } from '../types/database';
 import { AdminCmsTab } from './admin/AdminCmsTab';
+import { AdminPrayerTab } from './admin/AdminPrayerTab';
 import { AdminTaskPermissionsPicker } from './admin/AdminTaskPermissionsPicker';
 
 interface DashboardStats {
@@ -829,6 +831,7 @@ export function AdminPage() {
   }[] = [
     { id: 'dashboard', group: 'Overview & Content', label: t.admin.dashboard, Icon: LayoutDashboard },
     { id: 'content', group: 'Overview & Content', label: t.admin.content, Icon: Film },
+    { id: 'prayer', group: 'Overview & Content', label: 'Prayer & Calendar', Icon: Clock },
     { id: 'users', group: 'Community', label: t.admin.users, Icon: Users },
     {
       id: 'moderation',
@@ -1144,6 +1147,11 @@ export function AdminPage() {
             allowedEntities={allowedCmsEntities}
             onLogAction={logAction}
           />
+        )}
+
+        {/* PRAYER TIMES & HIJRI CALENDAR EDITOR */}
+        {tab === 'prayer' && (
+          <AdminPrayerTab adminUserId={user.id} onLogAction={logAction} />
         )}
 
         {/* USERS MANAGEMENT */}

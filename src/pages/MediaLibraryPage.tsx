@@ -25,7 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePlayer } from '../context/PlayerContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
 import { normalizeMediaUrl } from '../lib/offlineAudio';
-import { formatCompactCount, formatDuration, supabase } from '../lib/supabase';
+import { formatCompactCount, formatDuration, isSafeHttpUrl, supabase } from '../lib/supabase';
 import type { AudioItem, Category, Playlist, VideoItem } from '../types/database';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
@@ -486,10 +486,12 @@ export function MediaLibraryPage({
     setPlaylistAudios(
       rows
         .map((r) => r.audio)
-        .filter(Boolean)
-        .map((a) => ({ ...(a as AudioItem), scholar: a!.scholar || pl.scholar || null }))
+        .filter((a): a is AudioItem => Boolean(a && a.is_published !== false))
+        .map((a) => ({ ...a, scholar: a.scholar || pl.scholar || null }))
     );
-    setPlaylistVideos(rows.map((r) => r.video).filter(Boolean) as VideoItem[]);
+    setPlaylistVideos(
+      rows.map((r) => r.video).filter((v): v is VideoItem => Boolean(v && v.is_published !== false))
+    );
   };
 
   const toggleVideoFav = async () => {
@@ -685,7 +687,7 @@ export function MediaLibraryPage({
           >
             <Plus className="h-4 w-4" />
           </button>
-          {audio.is_downloadable && (
+          {audio.is_downloadable && isSafeHttpUrl(normalizeMediaUrl(audio.audio_url)) && (
             <a
               href={normalizeMediaUrl(audio.audio_url)}
               download

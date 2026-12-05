@@ -29,6 +29,7 @@ import { resolveSocialVideoUrl } from '../lib/socialMedia';
 import {
   deleteStorageFileByPublicUrl,
   formatCompactCount,
+  isSafeHttpUrl,
   supabase,
 } from '../lib/supabase';
 import type { CommentReply, ReelComment, ReelItem } from '../types/database';
@@ -852,16 +853,18 @@ export function ReelsPage({
                           <span className="text-xs font-bold uppercase tracking-widest text-[#93C5FD] dark:text-[#FFA500]">
                             {resolvedMedia.platform}
                           </span>
-                          <a
-                            href={resolvedMedia.originalUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-4 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-xl"
-                          >
-                            <Play className="h-4 w-4 fill-current" />
-                            <span>Watch on {resolvedMedia.platform}</span>
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
+                          {isSafeHttpUrl(resolvedMedia.originalUrl) && (
+                            <a
+                              href={resolvedMedia.originalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-4 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-xl"
+                            >
+                              <Play className="h-4 w-4 fill-current" />
+                              <span>Watch on {resolvedMedia.platform}</span>
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          )}
                         </div>
                       )}
                       {isActive && (
@@ -892,16 +895,18 @@ export function ReelsPage({
                         <span className="text-xs font-bold uppercase tracking-widest text-[#93C5FD] dark:text-[#FFA500]">
                           {resolvedMedia.platform}
                         </span>
-                        <a
-                          href={resolvedMedia.originalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-5 py-3 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-xl"
-                        >
-                          <Play className="h-4 w-4 fill-current" />
-                          <span>Watch {resolvedMedia.platform} Video</span>
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
+                        {isSafeHttpUrl(resolvedMedia.originalUrl) && (
+                          <a
+                            href={resolvedMedia.originalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-5 py-3 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-xl"
+                          >
+                            <Play className="h-4 w-4 fill-current" />
+                            <span>Watch {resolvedMedia.platform} Video</span>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
                       </div>
                     </div>
                   )}
@@ -933,15 +938,17 @@ export function ReelsPage({
                   <div className="absolute top-3 right-3 left-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
                     {resolvedMedia.kind !== 'direct' ? (
                       <div className="pointer-events-auto flex items-center gap-2">
-                        <a
-                          href={resolvedMedia.originalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-black/65 backdrop-blur-sm border border-white/20 px-3 py-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/85"
-                        >
-                          <span>{resolvedMedia.platform} · Open</span>
-                          <ExternalLink className="h-3.5 w-3.5 text-[#FFA500]" />
-                        </a>
+                        {isSafeHttpUrl(resolvedMedia.originalUrl) && (
+                          <a
+                            href={resolvedMedia.originalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-black/65 backdrop-blur-sm border border-white/20 px-3 py-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/85"
+                          >
+                            <span>{resolvedMedia.platform} · Open</span>
+                            <ExternalLink className="h-3.5 w-3.5 text-[#FFA500]" />
+                          </a>
+                        )}
                         {resolvedMedia.kind === 'iframe' && resolvedMedia.altEmbedUrl && (
                           <button
                             type="button"

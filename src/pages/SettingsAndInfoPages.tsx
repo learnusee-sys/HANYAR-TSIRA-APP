@@ -22,6 +22,10 @@ import {
   Unlock,
   Youtube,
 } from 'lucide-react';
+import {
+  getSplashSkippedPreference,
+  setSplashSkippedPreference,
+} from '../components/BismillahSplash';
 import type { AppRoute } from '../components/Layout';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useAuth } from '../context/AuthContext';
@@ -30,8 +34,17 @@ import {
   clearAllOfflineAudios,
   getSavedOfflineAudios,
   getTotalOfflineBytes,
+  normalizeMediaUrl,
   type OfflineAudioEntry,
 } from '../lib/offlineAudio';
+import {
+  emitLiveAlert,
+  getPhoneNotificationPermission,
+  isPhoneAlertsEnabled,
+  isPhoneNotificationSupported,
+  requestPhoneAlertPermission,
+  setPhoneAlertsEnabledPreference,
+} from '../lib/pushNotifications';
 import { formatDuration, formatFileSize, isSafeHttpUrl, supabase } from '../lib/supabase';
 import { resolveSocialVideoUrl } from '../lib/socialMedia';
 import type {
@@ -71,6 +84,9 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
   const [offlineCount, setOfflineCount] = useState(() => getSavedOfflineAudios().length);
   const [offlineBytes, setOfflineBytes] = useState(() => getTotalOfflineBytes());
   const [clearingOffline, setClearingOffline] = useState(false);
+  const [phoneAlertsOn, setPhoneAlertsOn] = useState(() => isPhoneAlertsEnabled());
+  const [notifPerm, setNotifPerm] = useState(() => getPhoneNotificationPermission());
+  const [splashOnStartup, setSplashOnStartup] = useState(() => !getSplashSkippedPreference());
 
   useEffect(() => {
     setOfflineCount(getSavedOfflineAudios().length);
@@ -188,6 +204,149 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
                 {opt.label}
               </button>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Top-of-Phone Upload Notifications & Calligraphic Bismillah Intro */}
+      <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Bell className="h-5 w-5 text-[#2563EB] dark:text-[#FFA500] shrink-0 mt-0.5" />
+            <div className="space-y-1 min-w-0">
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                {lang === 'ha'
+                  ? 'Sanarwar Saman Waya (Upload Alerts)'
+                  : lang === 'ar'
+                    ? 'تنبيهات الإشعارات أعلى الهاتف'
+                    : 'Phone Upload Notifications'}
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-[#BDBDBD] leading-relaxed">
+                {lang === 'ha'
+                  ? 'Karbi sanarwa a saman wayarka kai tsaye duk lokacin da aka saka sabon karatu, bidiyo, ko tunatarwa.'
+                  : lang === 'ar'
+                    ? 'تلقَّ إشعارات فورية في أعلى هاتفك عند رفع أي درس أو فيديو جديد.'
+                    : 'Receive top-of-phone notifications whenever new lectures, videos, reels, or reminders are uploaded.'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {notifPerm === 'granted' ? (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !phoneAlertsOn;
+                setPhoneAlertsEnabledPreference(next);
+                setPhoneAlertsOn(next);
+              }}
+              className={`min-h-[40px] rounded-xl px-4 py-2 text-xs font-bold cursor-pointer ${
+                phoneAlertsOn
+                  ? 'bg-[#2563EB] dark:bg-[#FFA500] text-white dark:text-[#0B0B0B]'
+                  : 'border border-[#BFDBFE] dark:border-[#333333] text-[#475569] dark:text-[#BDBDBD]'
+              }`}
+            >
+              {phoneAlertsOn
+                ? lang === 'ha'
+                  ? 'An Kunna Sanarwa ✓'
+                  : 'Alerts Active ✓'
+                : lang === 'ha'
+                  ? 'Kunna Sanarwa'
+                  : 'Enable Alerts'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await requestPhoneAlertPermission(lang);
+                setNotifPerm(res.permission);
+                setPhoneAlertsOn(res.granted);
+              }}
+              className="min-h-[40px] rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-white dark:text-[#0B0B0B] cursor-pointer"
+            >
+              {lang === 'ha'
+                ? 'Kunna Sanarwar Waya'
+                : lang === 'ar'
+                  ? 'تفعيل إشعارات الهاتف'
+                  : 'Enable Phone Alerts'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              emitLiveAlert({
+                id: `test-${Date.now()}`,
+                kind: 'audio',
+                title:
+                  lang === 'ha'
+                    ? 'Gwajin Sanarwar Hanyar Tsira'
+                    : lang === 'ar'
+                      ? 'تجربة إشعار طريق النجاة'
+                      : 'Hanyar Tsira Alert Test',
+                body:
+                  lang === 'ha'
+                    ? 'Haka sabuwar sanarwa za ta rika shigowa a saman wayarka!'
+                    : 'New audio & video uploads will alert right here!',
+              });
+            }}
+            className="min-h-[40px] rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-3.5 py-2 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+          >
+            {lang === 'ha' ? 'Gwada Sanarwa' : lang === 'ar' ? 'تجربة الإشعار' : 'Send Test Alert'}
+          </button>
+
+          {!isPhoneNotificationSupported() && (
+            <span className="text-[11px] text-[#64748B] dark:text-[#BDBDBD]">
+              {lang === 'ha'
+                ? 'Sanarwar cikin manhaja na aiki ko da babu goyon bayan OS.'
+                : 'In-app heads-up banners stay active.'}
+            </span>
+          )}
+        </div>
+
+        <div className="pt-3 border-t border-[#DBEAFE] dark:border-[#333333] flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-bold text-[#0F172A] dark:text-white">
+              {lang === 'ha'
+                ? 'Rubutun Bismillah a Farko (Splash Screen)'
+                : lang === 'ar'
+                  ? 'شاشة البسملة عند فتح التطبيق'
+                  : 'Calligraphic Bismillah Intro'}
+            </p>
+            <p className="text-[11px] text-[#475569] dark:text-[#BDBDBD]">
+              {lang === 'ha'
+                ? 'Nuna rubutun Bismillah mai motsi yayin bude manhaja'
+                : 'Show handwritten Bismillah animation on launch'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event('ht-replay-splash'))}
+              className="min-h-[36px] rounded-lg border border-[#BFDBFE] dark:border-[#333333] px-3 py-1 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500] cursor-pointer"
+            >
+              {lang === 'ha' ? 'Sake Kallo' : lang === 'ar' ? 'إعادة العرض' : 'Replay'}
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={splashOnStartup}
+              onClick={() => {
+                const next = !splashOnStartup;
+                setSplashOnStartup(next);
+                setSplashSkippedPreference(!next);
+              }}
+              className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                splashOnStartup ? 'bg-[#2563EB] dark:bg-[#FFA500]' : 'bg-[#CBD5E1] dark:bg-[#333333]'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 rounded-full bg-white dark:bg-[#0B0B0B] shadow transition-transform ${
+                  splashOnStartup ? 'translate-x-6 rtl:-translate-x-6' : 'translate-x-1 rtl:-translate-x-1'
+                }`}
+              />
+            </button>
           </div>
         </div>
       </section>
@@ -464,9 +623,10 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
 }
 
 export function NotificationsPage() {
-  const { user, t, refreshCounts } = useAuth();
+  const { user, lang, t, refreshCounts } = useAuth();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [alertsOn, setAlertsOn] = useState(() => isPhoneAlertsEnabled());
 
   useEffect(() => {
     if (!user) {
@@ -498,20 +658,41 @@ export function NotificationsPage() {
 
   return (
     <div className="max-w-3xl space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <h1 className="font-display text-2xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
           {t.social.notificationsTitle}
         </h1>
-        {items.some((n) => !n.is_read) && (
-          <button
-            type="button"
-            onClick={() => void markAllRead()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] cursor-pointer"
-          >
-            <CheckCheck className="h-4 w-4" />
-            <span>{t.social.markAllRead}</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {!alertsOn && (
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await requestPhoneAlertPermission(lang);
+                setAlertsOn(res.granted);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#FFA500]/40 bg-[#EFF6FF] dark:bg-[#FFA500]/10 px-3.5 py-2 text-xs font-bold text-[#2563EB] dark:text-[#FFA500] cursor-pointer"
+            >
+              <Bell className="h-3.5 w-3.5" />
+              <span>
+                {lang === 'ha'
+                  ? 'Kunna Sanarwar Waya'
+                  : lang === 'ar'
+                    ? 'تفعيل تنبيهات الهاتف'
+                    : 'Enable Phone Alerts'}
+              </span>
+            </button>
+          )}
+          {items.some((n) => !n.is_read) && (
+            <button
+              type="button"
+              onClick={() => void markAllRead()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] cursor-pointer"
+            >
+              <CheckCheck className="h-4 w-4" />
+              <span>{t.social.markAllRead}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (
@@ -787,9 +968,9 @@ export function BookmarksAndDownloadsPage({
                     )}
                     <span>{isSaved ? t.media.savedOffline : t.media.saveOffline}</span>
                   </button>
-                  {a.is_downloadable && (
+                  {a.is_downloadable && isSafeHttpUrl(normalizeMediaUrl(a.audio_url)) && (
                     <a
-                      href={a.audio_url}
+                      href={normalizeMediaUrl(a.audio_url)}
                       download
                       target="_blank"
                       rel="noreferrer"
@@ -897,7 +1078,7 @@ export function BookmarksAndDownloadsPage({
 }
 
 export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy' | 'terms' }) {
-  const { t } = useAuth();
+  const { lang, t } = useAuth();
   const [identity, setIdentity] = useState<PlatformIdentitySettings | null>(null);
 
   useEffect(() => {
@@ -923,8 +1104,16 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy'
       : mode === 'about'
         ? t.nav.about
         : mode === 'privacy'
-          ? 'Privacy Policy'
-          : 'Terms of Service';
+          ? lang === 'ha'
+            ? 'Dokar Sirri (Privacy Policy)'
+            : lang === 'ar'
+              ? 'سياسة الخصوصية'
+              : 'Privacy Policy'
+          : lang === 'ha'
+            ? 'Ka’idojin Amfani (Terms)'
+            : lang === 'ar'
+              ? 'شروط الاستخدام'
+              : 'Terms of Service';
 
   const displayName = identity?.app_name?.trim() || t.brandName;
   const displayTagline = identity?.tagline?.trim() || t.tagline;
@@ -1147,12 +1336,18 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy'
               <HelpCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500] shrink-0 mt-1" />
               <div>
                 <p className="font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                  How do I save lectures, comment, or upload Da&apos;awah reels?
+                  {lang === 'ha'
+                    ? 'Yaya zan adana karatu, yin sharhi, ko dora Reels?'
+                    : lang === 'ar'
+                      ? 'كيف أحفظ الدروس أو أعلق أو أرفع المقاطع؟'
+                      : "How do I save lectures, comment, or upload Da'awah reels?"}
                 </p>
                 <p>
-                  Public browsing is open without an account. Sign in with Google from the top bar
-                  or navigation drawer to like, comment, follow scholars, send messages, and upload
-                  reels.
+                  {lang === 'ha'
+                    ? 'Kowa na iya kallo da sauraro ba tare da shiga asusu ba. Shiga da Google daga sama ko menu domin yin liking, comment, bin Malamai, aika sako, da dora Reels.'
+                    : lang === 'ar'
+                      ? 'التصفح والاستماع متاح للجميع بدون حساب. سجّل الدخول بحساب جوجل للإعجاب والتعليق ومتابعة المشايخ ورفع المقاطع.'
+                      : 'Public browsing is open without an account. Sign in with Google from the top bar or navigation drawer to like, comment, follow scholars, send messages, and upload reels.'}
                 </p>
               </div>
             </div>
@@ -1160,11 +1355,18 @@ export function HelpAndAboutPages({ mode }: { mode: 'help' | 'about' | 'privacy'
               <HelpCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500] shrink-0 mt-1" />
               <div>
                 <p className="font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                  How do I enable an Application Security PIN?
+                  {lang === 'ha'
+                    ? 'Yaya zan kunna sanarwar saman waya ko Security PIN?'
+                    : lang === 'ar'
+                      ? 'كيف أفعل إشعارات الهاتف أو رمز الحماية PIN؟'
+                      : 'How do I enable Phone Upload Notifications or a Security PIN?'}
                 </p>
                 <p>
-                  Open Settings from the menu after signing in and set a 4–8 digit PIN. If you ever
-                  forget it, click “Forgot PIN? Verify with Google” on the lock screen.
+                  {lang === 'ha'
+                    ? 'Bude Settings daga menu domin kunna Sanarwar Saman Waya da kuma sanya lambar sirri (PIN) mai lambobi 4–8.'
+                    : lang === 'ar'
+                      ? 'افتح الإعدادات لتفعيل إشعارات الهاتف وتعيين رمز PIN مكون من ٤ إلى ٨ أرقام لحماية حسابك.'
+                      : 'Open Settings from the menu to enable Top-of-Phone Upload Alerts or set a 4–8 digit PIN.'}
                 </p>
               </div>
             </div>

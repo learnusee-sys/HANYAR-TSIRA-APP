@@ -1,11 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
+import { BismillahSplash } from './components/BismillahSplash';
+import { InviteFriendsModal } from './components/InviteFriendsModal';
 import { type AppRoute, Layout } from './components/Layout';
+import { LiveNotificationBanner } from './components/LiveNotificationBanner';
 import { QuickPlaylistModal } from './components/QuickPlaylistModal';
 import { UploadReelModal } from './components/UploadReelModal';
 import { AuthProvider, POST_AUTH_ACTION_KEY, POST_AUTH_VIEW_KEY, useAuth } from './context/AuthContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
+import { REFERRED_BY_KEY } from './lib/communityTools';
 import { isNativeMobileApp } from './lib/native';
+import { emitLiveAlert, startUploadRealtimeWatcher } from './lib/pushNotifications';
 import { HomePage } from './pages/HomePage';
 
 const ScholarsPage = lazy(() =>
@@ -120,10 +125,13 @@ function HanyarTsiraApp() {
   const [searchQuery, setSearchQuery] = useState('');
   const [uploadReelOpen, setUploadReelOpen] = useState(false);
   const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [reelsRefreshKey, setReelsRefreshKey] = useState(0);
-  const [adhkarTab, setAdhkarTab] = useState<'tasbih' | 'asma' | 'prayer' | 'quiz'>('tasbih');
-  const { isFullPlayerOpen, setIsFullPlayerOpen } = usePlayer();
-  const { user, loadingAuth, checkingAdmin } = useAuth();
+  const [adhkarTab, setAdhkarTab] = useState<
+    'tasbih' | 'duas' | 'prayer' | 'calendar' | 'tools' | 'quiz' | 'asma'
+  >('tasbih');
+  const { isFullPlayerOpen, setIsFullPlayerOpen, currentAudio, togglePlay } = usePlayer();
+  const { user, lang, loadingAuth, checkingAdmin } = useAuth();
 
   useEffect(() => {
     if (!user || loadingAuth || checkingAdmin) return;
@@ -301,31 +309,118 @@ function HanyarTsiraApp() {
     });
   };
 
+  // Start live upload watcher for top-of-phone & OS notifications
+  useEffect(() => {
+    return startUploadRealtimeWatcher({ userId: user?.id || null, lang });
+  }, [user?.id, lang]);
+
+  // Capture ?ref= referral arrival & welcome guest softly after splash
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get('ref');
+    if (ref && /^[a-zA-Z0-9_.-]{2,40}$/.test(ref)) {
+      try {
+        localStorage.setItem(REFERRED_BY_KEY, ref);
+      } catch {
+        // ignore
+      }
+      const welcomeTimer = window.setTimeout(() => {
+        emitLiveAlert(
+          {
+            id: `ref-welcome-${Date.now()}`,
+            kind: 'notification',
+            title:
+              lang === 'ha'
+                ? 'Barka da zuwa Hanyar Tsira!'
+                : lang === 'ar'
+                  ? 'مرحباً بك في طريق النجاة'
+                  : 'Welcome to Hanyar Tsira!',
+            body:
+              lang === 'ha'
+                ? `@${ref} ya gayyace ka domin sauraron karatuttuka da alheri.`
+                : `@${ref} invited you to explore lectures, Quran & daily Adhkar.`,
+          },
+          false
+        );
+      }, 2800);
+      return () => window.clearTimeout(welcomeTimer);
+    }
+  }, [lang]);
+
+  // Global keyboard shortcuts: '/' search, 'Space' play/pause audio, 'Escape' close modals
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isEditable =
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        Boolean(target?.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (inviteOpen) setInviteOpen(false);
+        else if (uploadReelOpen) setUploadReelOpen(false);
+        else if (createPlaylistOpen) setCreatePlaylistOpen(false);
+        else if (isFullPlayerOpen) setIsFullPlayerOpen(false);
+        return;
+      }
+
+      if (isEditable) return;
+
+      if (e.key === '/') {
+        const searchInput = document.querySelector<HTMLInputElement>('input[type="search"]');
+        if (searchInput) {
+          e.preventDefault();
+          searchInput.focus();
+        } else {
+          e.preventDefault();
+          navigate('explore');
+        }
+      } else if (e.key === ' ' && currentAudio) {
+        e.preventDefault();
+        togglePlay();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inviteOpen, uploadReelOpen, createPlaylistOpen, isFullPlayerOpen, currentAudio, togglePlay]);
+
   return (
-    <Layout
-      route={route}
-      onNavigate={navigate}
-      onOpenUploadReel={() => setUploadReelOpen(true)}
-      onOpenCreatePlaylist={() => setCreatePlaylistOpen(true)}
-      onOpenAdhkarTab={(tab) => {
-        setAdhkarTab(tab);
-        navigate('adhkar');
-      }}
-      onSelectScholar={openScholar}
-    >
-      <Suspense fallback={<RouteLoadingFallback />}>
-        {route === 'home' && (
-          <HomePage
-            onNavigate={navigate}
-            onOpenAdhkarTab={(tab) => {
-              setAdhkarTab(tab);
-              navigate('adhkar');
-            }}
-            onSelectScholar={openScholar}
-            onSelectVideo={openVideo}
-            onGlobalSearch={handleGlobalSearch}
-          />
-        )}
+    <>
+      <BismillahSplash />
+      <LiveNotificationBanner
+        onNavigate={navigate}
+        onOpenVideo={(vid) => openVideo(vid)}
+      />
+      <Layout
+        route={route}
+        onNavigate={navigate}
+        onOpenUploadReel={() => setUploadReelOpen(true)}
+        onOpenCreatePlaylist={() => setCreatePlaylistOpen(true)}
+        onOpenAdhkarTab={(tab) => {
+          setAdhkarTab(tab);
+          navigate('adhkar');
+        }}
+        onOpenInvite={() => setInviteOpen(true)}
+        onSelectScholar={openScholar}
+      >
+        <Suspense fallback={<RouteLoadingFallback />}>
+          {route === 'home' && (
+            <HomePage
+              onNavigate={navigate}
+              onOpenAdhkarTab={(tab) => {
+                setAdhkarTab(tab);
+                navigate('adhkar');
+              }}
+              onOpenInvite={() => setInviteOpen(true)}
+              onSelectScholar={openScholar}
+              onSelectVideo={openVideo}
+              onGlobalSearch={handleGlobalSearch}
+            />
+          )}
 
         {route === 'scholars' && (
           <ScholarsPage
@@ -385,6 +480,7 @@ function HanyarTsiraApp() {
           <ProfilePage
             viewedUserId={selectedProfileId}
             onNavigate={navigate}
+            onOpenInvite={() => setInviteOpen(true)}
             onOpenConversation={openConversation}
             onSelectProfile={openProfile}
             onSelectScholar={openScholar}
@@ -425,7 +521,10 @@ function HanyarTsiraApp() {
           }}
         />
       )}
+
+      {inviteOpen && <InviteFriendsModal onClose={() => setInviteOpen(false)} />}
     </Layout>
+    </>
   );
 }
 

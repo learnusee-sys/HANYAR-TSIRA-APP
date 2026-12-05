@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Award,
   BadgeCheck,
   Ban,
   Edit3,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { AppRoute } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
+import { getEarnedBadges, localizeBadge } from '../lib/communityTools';
 import { resolveSocialVideoUrl } from '../lib/socialMedia';
 import {
   deleteStorageFileByPublicUrl,
@@ -34,17 +36,19 @@ type ProfileTab = 'reels' | 'following' | 'followers' | 'discover' | 'saved' | '
 export function ProfilePage({
   viewedUserId,
   onNavigate,
+  onOpenInvite,
   onOpenConversation,
   onSelectProfile,
   onSelectScholar,
 }: {
   viewedUserId: string | null;
   onNavigate: (route: AppRoute) => void;
+  onOpenInvite?: () => void;
   onOpenConversation: (conversationId: string) => void;
   onSelectProfile?: (userId: string) => void;
   onSelectScholar?: (scholarId: string) => void;
 }) {
-  const { user, isAdmin, profile: myProfile, refreshProfile, t, requireAuth } = useAuth();
+  const { user, isAdmin, profile: myProfile, refreshProfile, lang, t, requireAuth } = useAuth();
   const targetId = viewedUserId || user?.id || null;
   const isOwn = Boolean(user && targetId === user.id);
 
@@ -660,6 +664,16 @@ export function ProfilePage({
                     <UserPlus className="h-3.5 w-3.5" />
                     <span>{t.social.discoverPeople}</span>
                   </button>
+                  {onOpenInvite && (
+                    <button
+                      type="button"
+                      onClick={onOpenInvite}
+                      className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#FFA500]/40 bg-[#EFF6FF] dark:bg-[#FFA500]/10 px-3.5 py-2 text-xs font-bold text-[#2563EB] dark:text-[#FFA500] whitespace-nowrap cursor-pointer"
+                    >
+                      <Users className="h-3.5 w-3.5" />
+                      <span>{lang === 'ha' ? 'Gayyaci' : lang === 'ar' ? 'دعوة' : 'Invite'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onNavigate('settings')}
@@ -752,6 +766,65 @@ export function ProfilePage({
           </div>
         </div>
       </div>
+
+      {/* Achievement Badges & Spiritual Progress (Own Profile) */}
+      {isOwn && (() => {
+        const badges = getEarnedBadges();
+        const unlockedCount = badges.filter((b) => b.unlocked).length;
+        return (
+          <section className="rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Award className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+                <h2 className="font-display text-sm sm:text-base font-bold text-[#0F172A] dark:text-white">
+                  {lang === 'ha'
+                    ? 'Lambobin Girmamawa & Ibada'
+                    : lang === 'ar'
+                      ? 'أوسمة الإنجاز والعبادة'
+                      : 'Achievement Badges'}
+                </h2>
+              </div>
+              <span className="text-xs font-mono font-bold tabular-nums text-[#2563EB] dark:text-[#FFA500]">
+                {unlockedCount}/{badges.length}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {badges.map((b) => {
+                const loc = localizeBadge(b, lang);
+                return (
+                  <div
+                    key={b.id}
+                    className={`rounded-xl border p-3 space-y-1 transition ${
+                      b.unlocked
+                        ? 'border-[#2563EB] dark:border-[#FFA500] bg-[#EFF6FF] dark:bg-[#FFA500]/10'
+                        : 'border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <Award
+                        className={`h-4 w-4 ${
+                          b.unlocked
+                            ? 'text-[#2563EB] dark:text-[#FFA500]'
+                            : 'text-[#64748B] dark:text-[#BDBDBD]'
+                        }`}
+                      />
+                      <span className="text-[10px] font-mono font-bold tabular-nums text-[#475569] dark:text-[#BDBDBD]">
+                        {b.progressLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-[#0F172A] dark:text-white line-clamp-1">
+                      {loc.title}
+                    </p>
+                    <p className="text-[11px] text-[#475569] dark:text-[#BDBDBD] line-clamp-2 leading-snug">
+                      {loc.desc}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Tabs */}
       <div className="flex overflow-x-auto no-scrollbar gap-2 border-b border-[#DBEAFE] dark:border-[#333333] pb-3">
