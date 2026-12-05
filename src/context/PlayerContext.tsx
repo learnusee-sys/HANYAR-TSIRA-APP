@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { fetchAndDecodeAmrToWavUrl, isLikelyAmrUrl } from '../lib/amrAudio';
 import {
   cacheAudioOffline,
   clearAudioPlaybackPosition,
@@ -7,6 +8,7 @@ import {
   getMediaUrlCandidates,
   getOfflineAudioObjectUrl,
   getSavedOfflineAudioIds,
+  isAudioSavedOffline,
   isAutoOfflineEnabled,
   removeOfflineAudio,
   saveAudioPlaybackPosition,
@@ -63,6 +65,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const activeObjectUrlRef = useRef<string | null>(null);
   const playRequestIdRef = useRef(0);
+  const isResolvingSourceRef = useRef(false);
+  const amrAbortRef = useRef<AbortController | null>(null);
   const currentAudioRef = useRef<AudioItem | null>(null);
   const speedRef = useRef<PlaybackSpeed>(1);
 
@@ -162,8 +166,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       const el = audioRef.current;
       if (!el) return;
 
+      if (amrAbortRef.current) {
+        amrAbortRef.current.abort();
+        amrAbortRef.current = null;
+      }
+
       const unplayableMsg = detectUnplayableShareLink(audio.audio_url);
       if (unplayableMsg) {
+        isResolvingSourceRef.current = false;
         setPlaybackError(unplayableMsg);
         setIsBuffering(false);
         setIsPlaying(false);
@@ -172,32 +182,23 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
       const candidates = getMediaUrlCandidates(audio.audio_url);
       if (candidates.length === 0) {
+        isResolvingSourceRef.current = false;
         setPlaybackError('Audio file link is missing or invalid.');
         setIsBuffering(false);
         setIsPlaying(false);
         return;
       }
 
+      isResolvingSourceRef.current = true;
       setIsBuffering(true);
       setPlaybackError(null);
       setResumedFromSec(null);
 
-      // Try local offline cache first so offline & repeat plays start instantaneously
-      const cachedBlobUrl = await getOfflineAudioObjectUrl(audio.audio_url);
-      if (playRequestIdRef.current !== reqId) {
-        if (cachedBlobUrl) URL.revokeObjectURL(cachedBlobUrl);
-        return;
-      }
-
-      revokeActiveBlobUrl();
-      if (cachedBlobUrl) {
-        activeObjectUrlRef.current = cachedBlobUrl;
-      }
-
       const savedResume = getAudioPlaybackPosition(audio.id);
       const applySavedResume = () => {
         if (savedResume < 4) return;
-        const maxDur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : audio.duration_seconds || 0;
+        const maxDur =
+          Number.isFinite(el.duration) && el.duration > 0 ? el.duration : audio.duration_seconds || 0;
         if (maxDur > 0 && savedResume >= maxDur - 5) return;
         try {
           el.currentTime = savedResume;
@@ -208,12 +209,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
-      const tryPlaySource = async (srcUrl: string): Promise<'ok' | 'aborted' | 'not_allowed' | 'failed'> => {
+      const tryPlaySource = async (
+        srcUrl: string,
+        skipLoadCall = false
+      ): Promise<'ok' | 'aborted' | 'not_allowed' | 'failed'> => {
         try {
-          el.pause();
+          if (!skipLoadCall) {
+            el.pause();
+          }
           el.src = srcUrl;
           el.playbackRate = speedRef.current;
-          el.load();
+          if (!skipLoadCall) {
+            el.load();
+          }
 
           const playPromise = el.play();
           if (playPromise) {
@@ -231,54 +239,135 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
-      // 1. Try cached blob URL if available
-      if (cachedBlobUrl) {
-        const res = await tryPlaySource(cachedBlobUrl);
-        if (res === 'ok') {
-          setIsBuffering(false);
-          setIsPlaying(true);
-          return;
+      const finishSuccess = (wasCached: boolean) => {
+        isResolvingSourceRef.current = false;
+        setIsBuffering(false);
+        setIsPlaying(true);
+        setPlaybackError(null);
+        if (autoSaveOffline && !wasCached && navigator.onLine) {
+          void saveAudioForOffline(audio);
         }
-        if (res === 'aborted') return;
-        if (res === 'not_allowed') {
-          setIsBuffering(false);
-          setIsPlaying(false);
-          setPlaybackError('Tap Play to start audio playback.');
+      };
+
+      const likelyAmr = isLikelyAmrUrl(audio.audio_url) || candidates.some((c) => isLikelyAmrUrl(c));
+      const hasOfflineEntry = isAudioSavedOffline(audio.id);
+
+      // 1. Check local offline cache ONLY when entry exists (or browser is offline) so remote streams keep synchronous user-tap gesture!
+      let cachedBlobUrl: string | null = null;
+      if (hasOfflineEntry || !navigator.onLine) {
+        cachedBlobUrl = await getOfflineAudioObjectUrl(audio.audio_url);
+        if (playRequestIdRef.current !== reqId) {
+          if (cachedBlobUrl) URL.revokeObjectURL(cachedBlobUrl);
           return;
         }
         revokeActiveBlobUrl();
+        if (cachedBlobUrl) {
+          activeObjectUrlRef.current = cachedBlobUrl;
+          const res = await tryPlaySource(cachedBlobUrl);
+          if (res === 'ok') {
+            finishSuccess(true);
+            return;
+          }
+          if (res === 'aborted') return;
+          if (res === 'not_allowed') {
+            isResolvingSourceRef.current = false;
+            setIsBuffering(false);
+            setIsPlaying(false);
+            setPlaybackError('Audio ready. Tap Play to listen.');
+            return;
+          }
+          revokeActiveBlobUrl();
+        }
+      } else {
+        revokeActiveBlobUrl();
       }
 
-      // 2. Try all normalized remote stream candidates (e.g. Dropbox CDN -> raw=1 -> dl=1)
       if (!navigator.onLine) {
+        isResolvingSourceRef.current = false;
         setIsBuffering(false);
         setIsPlaying(false);
         setPlaybackError('You are offline and this audio is not saved on your device yet.');
         return;
       }
 
-      for (const candidate of candidates) {
-        const res = await tryPlaySource(candidate);
-        if (res === 'aborted') return;
-        if (res === 'not_allowed') {
-          setIsBuffering(false);
-          setIsPlaying(false);
-          setPlaybackError('Tap Play to start audio playback.');
+      // 2. If NOT explicitly .amr, attempt standard native HTML5 streaming across all URL candidates immediately
+      if (!likelyAmr) {
+        for (let i = 0; i < candidates.length; i += 1) {
+          const candidate = candidates[i];
+          const res = await tryPlaySource(candidate, i === 0);
+          if (res === 'aborted') return;
+          if (res === 'not_allowed') {
+            isResolvingSourceRef.current = false;
+            setIsBuffering(false);
+            setIsPlaying(false);
+            setPlaybackError('Tap Play to start audio playback.');
+            return;
+          }
+          if (res === 'ok') {
+            finishSuccess(false);
+            return;
+          }
+        }
+      }
+
+      // 3. AMR / Voice-Recording Fallback: download via CORS & decode #!AMR / #!AMR-WB into standard PCM WAV Blob
+      const controller = new AbortController();
+      amrAbortRef.current = controller;
+      const decodedAmr = await fetchAndDecodeAmrToWavUrl(candidates, controller.signal);
+      if (amrAbortRef.current === controller) {
+        amrAbortRef.current = null;
+      }
+      if (playRequestIdRef.current !== reqId) {
+        if (decodedAmr?.blobUrl) URL.revokeObjectURL(decodedAmr.blobUrl);
+        return;
+      }
+
+      if (decodedAmr?.blobUrl) {
+        revokeActiveBlobUrl();
+        activeObjectUrlRef.current = decodedAmr.blobUrl;
+        if (decodedAmr.durationSec > 0) {
+          setDuration(decodedAmr.durationSec);
+        }
+        const res = await tryPlaySource(decodedAmr.blobUrl);
+        if (res === 'ok') {
+          finishSuccess(false);
           return;
         }
-        if (res === 'ok') {
+        if (res === 'aborted') return;
+        if (res === 'not_allowed') {
+          isResolvingSourceRef.current = false;
           setIsBuffering(false);
-          setIsPlaying(true);
-          if (autoSaveOffline && !cachedBlobUrl && navigator.onLine) {
-            void saveAudioForOffline(audio);
-          }
+          setIsPlaying(false);
+          setPlaybackError('Audio decoded and ready. Tap Play to listen.');
           return;
         }
       }
 
+      // 4. Final fallback: if likelyAmr wasn't actually AMR (misnamed MP3/M4A), try native HTML5 candidates
+      if (likelyAmr) {
+        for (const candidate of candidates) {
+          const res = await tryPlaySource(candidate);
+          if (res === 'aborted') return;
+          if (res === 'not_allowed') {
+            isResolvingSourceRef.current = false;
+            setIsBuffering(false);
+            setIsPlaying(false);
+            setPlaybackError('Tap Play to start audio playback.');
+            return;
+          }
+          if (res === 'ok') {
+            finishSuccess(false);
+            return;
+          }
+        }
+      }
+
+      isResolvingSourceRef.current = false;
       setIsBuffering(false);
       setIsPlaying(false);
-      setPlaybackError('Unable to play this audio right now. Check connection or tap Retry.');
+      setPlaybackError(
+        'Unable to play this audio stream. Check that the link is public (MP3, M4A, or AMR) or tap Retry.'
+      );
     },
     [autoSaveOffline, revokeActiveBlobUrl, saveAudioForOffline]
   );
@@ -326,7 +415,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (!el || !audio) return;
 
     if (el.paused) {
-      if (!el.src || playbackError) {
+      if (!el.src || (playbackError && el.error)) {
         retryPlayback();
         return;
       }
@@ -442,6 +531,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const closePlayer = useCallback(() => {
     playRequestIdRef.current += 1;
+    isResolvingSourceRef.current = false;
+    if (amrAbortRef.current) {
+      amrAbortRef.current.abort();
+      amrAbortRef.current = null;
+    }
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute('src');
@@ -613,7 +707,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       playNextRef.current();
     };
     const onError = () => {
-      if (!currentAudioRef.current || !el.src) return;
+      if (!currentAudioRef.current || !el.src || isResolvingSourceRef.current) return;
       setIsBuffering(false);
       setIsPlaying(false);
       setPlaybackError(
@@ -634,6 +728,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     el.addEventListener('error', onError);
 
     return () => {
+      if (amrAbortRef.current) {
+        amrAbortRef.current.abort();
+        amrAbortRef.current = null;
+      }
       el.pause();
       revokeActiveBlobUrl();
       el.removeEventListener('timeupdate', onTime);

@@ -1,3 +1,4 @@
+import { decodeAmrBlobToWavUrl } from './amrAudio';
 import type { AudioItem } from '../types/database';
 
 const OFFLINE_AUDIO_CACHE_NAME = 'hanyar-tsira-offline-audio-v1';
@@ -11,7 +12,7 @@ export interface OfflineAudioEntry {
   byteSize: number;
 }
 
-function extractCleanUrlString(raw: string | null | undefined): string {
+export function extractCleanUrlString(raw: string | null | undefined): string {
   if (!raw) return '';
   const trimmed = raw.trim();
   if (!trimmed) return '';
@@ -107,10 +108,11 @@ export function getMediaUrlCandidates(raw: string | null | undefined): string[] 
     return candidates;
   }
 
-  if (host === 'drive.google.com') {
+  if (host === 'drive.google.com' || host === 'drive.usercontent.google.com') {
     const fileMatch = parsed.pathname.match(/\/file\/d\/([A-Za-z0-9_-]+)/);
     const id = fileMatch?.[1] || parsed.searchParams.get('id');
     if (id) {
+      add(`https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`);
       add(`https://drive.google.com/uc?export=download&id=${id}`);
       add(`https://drive.google.com/uc?export=open&id=${id}`);
     }
@@ -348,6 +350,8 @@ export async function getOfflineAudioObjectUrl(audioUrl: string): Promise<string
     if (!match) return null;
     const blob = await match.blob();
     if (!blob || blob.size === 0) return null;
+    const amrWavUrl = await decodeAmrBlobToWavUrl(blob);
+    if (amrWavUrl) return amrWavUrl;
     return URL.createObjectURL(blob);
   } catch {
     return null;

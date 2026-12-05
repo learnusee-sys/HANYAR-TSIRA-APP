@@ -1,4 +1,4 @@
-import { normalizeMediaUrl } from './offlineAudio';
+import { extractCleanUrlString, normalizeMediaUrl } from './offlineAudio';
 
 export type ResolvedMediaResult =
   | {
@@ -23,7 +23,7 @@ export type ResolvedMediaResult =
     };
 
 export function resolveSocialVideoUrl(raw: string | null | undefined): ResolvedMediaResult {
-  const trimmed = (raw || '').trim();
+  const trimmed = extractCleanUrlString(raw);
   if (!trimmed) {
     return { kind: 'direct', src: '', platform: 'Video', originalUrl: '' };
   }

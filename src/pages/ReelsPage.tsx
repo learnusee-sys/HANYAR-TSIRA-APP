@@ -26,6 +26,7 @@ import {
 import { AutoGrowTextarea } from '../components/AutoGrowTextarea';
 import { useAuth } from '../context/AuthContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
+import { extractCleanUrlString } from '../lib/offlineAudio';
 import { fetchSocialVideoThumbnail, resolveSocialVideoUrl } from '../lib/socialMedia';
 import {
   deleteStorageFileByPublicUrl,
@@ -95,7 +96,7 @@ export function UploadReelModal({
   const handleSave = async (asDraft: boolean) => {
     if (!user) return;
     setError(null);
-    const trimmedUrl = videoUrlInput.trim();
+    const trimmedUrl = extractCleanUrlString(videoUrlInput);
     if (!asDraft && !videoFile && !trimmedUrl && !initialDraft?.video_url) {
       setError('Please select a video file or paste a video / social media link.');
       return;
@@ -247,28 +248,36 @@ export function UploadReelModal({
             </span>
             <input
               type="file"
-              accept="video/*"
+              accept="video/*,.mp4,.webm,.mov,.m4v,.3gp,.mkv"
               onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
               className="block w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#FFFFFF]"
             />
             {videoFile && (
-              <p className="text-[11px] font-medium text-[#2563EB] dark:text-[#FFA500] tabular-nums">
-                {videoFile.name} · {formatFileSize(videoFile.size)}
-              </p>
+              <div className="space-y-0.5">
+                <p className="text-[11px] font-medium text-[#2563EB] dark:text-[#FFA500] tabular-nums">
+                  {videoFile.name} · {formatFileSize(videoFile.size)}
+                </p>
+                {videoFile.size > 50 * 1024 * 1024 && (
+                  <p className="text-[11px] text-amber-600 dark:text-[#FFA500]">
+                    Warning: Video exceeds 50 MB Supabase Free Plan limit. Paste a Dropbox/TikTok/YouTube link below instead.
+                  </p>
+                )}
+              </div>
             )}
           </label>
 
           <label className="block space-y-1">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
               <Link2 className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
-              <span>Or paste Video / Social Link (TikTok, YouTube, IG, Facebook, X, MP4)</span>
+              <span>Or paste Video / Social Link (TikTok, YouTube, IG, Facebook, X, Dropbox, MP4)</span>
             </span>
             <input
-              type="url"
+              type="text"
+              inputMode="url"
               size={1}
               value={videoUrlInput}
               onChange={(e) => setVideoUrlInput(e.target.value)}
-              placeholder="https://www.tiktok.com/... or YouTube / IG / FB / MP4 link"
+              placeholder="https://www.tiktok.com/... or YouTube / IG / FB / Dropbox / MP4 link"
               className="w-full max-w-full min-w-0 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
             />
           </label>

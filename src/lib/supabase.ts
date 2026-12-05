@@ -130,25 +130,77 @@ async function optimizeImageIfNeeded(file: File): Promise<File> {
   }
 }
 
-function formatStorageError(rawMessage: string | undefined, fileSize: number): string {
-  const msg = rawMessage || 'Upload failed';
-  const lower = msg.toLowerCase();
-  if (
+const EXTENSION_MIME_MAP: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+  flac: 'audio/flac',
+  amr: 'audio/amr',
+  '3gp': 'audio/3gpp',
+  webm: 'video/webm',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  mkv: 'video/x-matroska',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+};
+
+export function inferMediaMimeType(file: File): string {
+  const rawType = (file.type || '').trim().toLowerCase();
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  if (rawType && rawType !== 'application/octet-stream') {
+    if (rawType === 'audio/x-m4a' || rawType === 'audio/m4a') return 'audio/mp4';
+    if (rawType === 'audio/mp3') return 'audio/mpeg';
+    return rawType;
+  }
+  return EXTENSION_MIME_MAP[ext] || 'application/octet-stream';
+}
+
+function isSizeLimitErrorMessage(msg: string | undefined): boolean {
+  const lower = (msg || '').toLowerCase();
+  return (
     lower.includes('exceeded the maximum allowed size') ||
     lower.includes('413') ||
     lower.includes('payload too large')
-  ) {
-    return `File (${formatFileSize(fileSize)}) exceeded your Supabase project's Storage limit. Supabase Free Plan caps direct uploads at 50 MB per file (raise Global Limit in Supabase Dashboard -> Storage -> Settings on Pro, or paste a free external URL such as Archive.org).`;
+  );
+}
+
+function isAuthErrorMessage(msg: string | undefined): boolean {
+  const lower = (msg || '').toLowerCase();
+  return (
+    lower.includes('(401)') ||
+    lower.includes('(403)') ||
+    lower.includes('jwt') ||
+    lower.includes('unauthorized') ||
+    lower.includes('row-level security')
+  );
+}
+
+function formatStorageError(rawMessage: string | undefined, fileSize: number): string {
+  const msg = rawMessage || 'Upload failed';
+  if (isSizeLimitErrorMessage(msg)) {
+    return `File (${formatFileSize(fileSize)}) exceeded your Supabase project's Storage limit. Supabase Free Plan caps direct uploads at 50 MB per file (upload to Dropbox/Archive.org and paste link, or raise Storage limit on Pro).`;
+  }
+  if (isAuthErrorMessage(msg)) {
+    return 'Session expired or upload permission denied. Please refresh or sign in again before uploading.';
   }
   return msg;
 }
 
-const TUS_THRESHOLD_BYTES = 20 * 1024 * 1024; // Single fast XHR up to 20MB; TUS resumable chunks above 20MB
+const TUS_THRESHOLD_BYTES = 35 * 1024 * 1024; // Fast single XHR up to 35MB; TUS resumable chunks above 35MB
 
 async function uploadViaDirectXhr(
   bucket: StorageBucketName,
   path: string,
   file: File,
+  mimeType: string,
   accessToken: string,
   onProgress?: (percent: number) => void
 ): Promise<string | null> {
@@ -168,11 +220,12 @@ async function uploadViaDirectXhr(
     let lastPct = -1;
 
     xhr.open('POST', endpoint, true);
+    xhr.timeout = 240_000;
     xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
     xhr.setRequestHeader('apikey', supabasePublishableKey);
     xhr.setRequestHeader('x-upsert', 'true');
     xhr.setRequestHeader('cache-control', '3600');
-    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.setRequestHeader('Content-Type', mimeType);
 
     xhr.upload.onprogress = (ev) => {
       if (!onProgress || !ev.lengthComputable || ev.total <= 0) return;
@@ -193,16 +246,20 @@ async function uploadViaDirectXhr(
       try {
         const parsed = JSON.parse(xhr.responseText) as { message?: string; error?: string };
         if (parsed?.message || parsed?.error) {
-          errMsg = parsed.message || parsed.error || errMsg;
+          errMsg = `${parsed.message || parsed.error} (${xhr.status})`;
         }
       } catch {
         // Ignore invalid JSON response
       }
-      resolve(formatStorageError(errMsg, file.size));
+      resolve(errMsg);
     };
 
     xhr.onerror = () => {
       resolve('Network error while uploading file. Check your connection and try again.');
+    };
+
+    xhr.ontimeout = () => {
+      resolve('Upload timed out on slow connection. Please retry or paste a Dropbox/Archive.org link.');
     };
 
     xhr.onabort = () => {
@@ -217,6 +274,7 @@ async function uploadViaTusResumable(
   bucket: StorageBucketName,
   path: string,
   file: File,
+  mimeType: string,
   accessToken: string,
   onProgress?: (percent: number) => void
 ): Promise<string | null> {
@@ -233,7 +291,7 @@ async function uploadViaTusResumable(
     let lastPct = -1;
     const upload = new tus.Upload(file, {
       endpoint,
-      retryDelays: [0, 1000, 3000, 6000],
+      retryDelays: [0, 1000, 3000],
       headers: {
         authorization: `Bearer ${accessToken}`,
         apikey: supabasePublishableKey,
@@ -245,11 +303,11 @@ async function uploadViaTusResumable(
       metadata: {
         bucketName: bucket,
         objectName: path,
-        contentType: file.type || 'application/octet-stream',
+        contentType: mimeType,
         cacheControl: '3600',
       },
       onError: (err) => {
-        resolve(formatStorageError(err?.message, file.size));
+        resolve(err?.message || 'Resumable upload failed');
       },
       onProgress: (bytesUploaded, bytesTotal) => {
         if (onProgress && bytesTotal > 0) {
@@ -270,6 +328,22 @@ async function uploadViaTusResumable(
   });
 }
 
+async function getFreshAccessToken(forceRefresh = false): Promise<string | null> {
+  if (forceRefresh) {
+    const { data } = await supabase.auth.refreshSession();
+    return data.session?.access_token || null;
+  }
+  const { data: sessionData } = await supabase.auth.getSession();
+  const session = sessionData.session;
+  if (!session) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (session.expires_at && session.expires_at - nowSec < 120) {
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    return refreshed.session?.access_token || session.access_token;
+  }
+  return session.access_token;
+}
+
 export async function uploadStorageFile(
   bucket: StorageBucketName,
   path: string,
@@ -277,19 +351,80 @@ export async function uploadStorageFile(
   options?: { onProgress?: (percent: number) => void }
 ): Promise<{ publicUrl: string | null; path: string; error: string | null }> {
   const preparedFile = await optimizeImageIfNeeded(file);
+  const mimeType = inferMediaMimeType(preparedFile);
 
-  const { data: sessionData } = await supabase.auth.getSession();
-  const accessToken = sessionData.session?.access_token;
+  const attemptUploadWithToken = async (token: string): Promise<string | null> => {
+    let rawError: string | null = null;
 
+    if (preparedFile.size > TUS_THRESHOLD_BYTES) {
+      rawError = await uploadViaTusResumable(
+        bucket,
+        path,
+        preparedFile,
+        mimeType,
+        token,
+        options?.onProgress
+      );
+      if (!rawError) return null;
+      if (isSizeLimitErrorMessage(rawError)) return rawError;
+      // If TUS endpoint (.storage.supabase.co) failed for non-size reasons and file <= 50MB, fall back to direct XHR
+      if (preparedFile.size <= 50 * 1024 * 1024) {
+        rawError = await uploadViaDirectXhr(
+          bucket,
+          path,
+          preparedFile,
+          mimeType,
+          token,
+          options?.onProgress
+        );
+        if (!rawError) return null;
+      }
+      return rawError;
+    }
+
+    rawError = await uploadViaDirectXhr(
+      bucket,
+      path,
+      preparedFile,
+      mimeType,
+      token,
+      options?.onProgress
+    );
+    if (!rawError) return null;
+    if (isSizeLimitErrorMessage(rawError) || isAuthErrorMessage(rawError)) return rawError;
+
+    // Fallback to standard Supabase SDK upload if direct XHR failed transiently
+    const { error: sdkErr } = await supabase.storage.from(bucket).upload(path, preparedFile, {
+      cacheControl: '3600',
+      upsert: true,
+      contentType: mimeType,
+    });
+    if (!sdkErr) {
+      options?.onProgress?.(100);
+      return null;
+    }
+    return sdkErr.message || rawError;
+  };
+
+  let accessToken = await getFreshAccessToken(false);
   if (accessToken) {
-    const uploadError =
-      preparedFile.size > TUS_THRESHOLD_BYTES
-        ? await uploadViaTusResumable(bucket, path, preparedFile, accessToken, options?.onProgress)
-        : await uploadViaDirectXhr(bucket, path, preparedFile, accessToken, options?.onProgress);
+    let uploadError = await attemptUploadWithToken(accessToken);
+    if (uploadError && isAuthErrorMessage(uploadError)) {
+      const refreshedToken = await getFreshAccessToken(true);
+      if (refreshedToken) {
+        accessToken = refreshedToken;
+        uploadError = await attemptUploadWithToken(refreshedToken);
+      }
+    }
 
     if (uploadError) {
-      return { publicUrl: null, path, error: uploadError };
+      return {
+        publicUrl: null,
+        path,
+        error: formatStorageError(uploadError, preparedFile.size),
+      };
     }
+
     if (bucket === 'chat-attachments') {
       return { publicUrl: path, path, error: null };
     }
@@ -301,6 +436,7 @@ export async function uploadStorageFile(
   const { data, error } = await supabase.storage.from(bucket).upload(path, preparedFile, {
     cacheControl: '3600',
     upsert: true,
+    contentType: mimeType,
   });
 
   if (error || !data) {

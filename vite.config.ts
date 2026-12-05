@@ -139,12 +139,13 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/.*\.supabase\.co\/storage\/v1\/object\/public\/.*/i,
+              urlPattern:
+                /^https:\/\/.*\.supabase\.co\/storage\/v1\/object\/public\/(scholar-images|avatars|homepage-banners|reel-thumbnails)\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'supabase-public-media',
+                cacheName: 'supabase-public-images',
                 expiration: {
-                  maxEntries: 60,
+                  maxEntries: 80,
                   maxAgeSeconds: 60 * 60 * 24 * 14,
                 },
                 cacheableResponse: {

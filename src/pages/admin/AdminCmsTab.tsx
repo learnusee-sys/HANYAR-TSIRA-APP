@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Clock, ImagePlus, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
-import { detectUnplayableShareLink, normalizeMediaUrl } from '../../lib/offlineAudio';
+import { detectLocalMediaDuration } from '../../lib/amrAudio';
+import {
+  detectUnplayableShareLink,
+  extractCleanUrlString,
+  normalizeMediaUrl,
+} from '../../lib/offlineAudio';
 import { formatFileSize, supabase, uploadStorageFile } from '../../lib/supabase';
 import type {
   Announcement,
@@ -77,6 +82,7 @@ export function AdminCmsTab({
   const [auNewBookTitle, setAuNewBookTitle] = useState('');
   const [auCategoryId, setAuCategoryId] = useState('');
   const [auDuration, setAuDuration] = useState('600');
+  const [auDurationManual, setAuDurationManual] = useState(false);
   const [auLang, setAuLang] = useState<'ha' | 'en' | 'ar'>('ha');
   const [auUrl, setAuUrl] = useState('');
   const [auFiles, setAuFiles] = useState<File[]>([]);
@@ -88,6 +94,7 @@ export function AdminCmsTab({
   const [vidScholarId, setVidScholarId] = useState('');
   const [vidCategoryId, setVidCategoryId] = useState('');
   const [vidDuration, setVidDuration] = useState('900');
+  const [vidDurationManual, setVidDurationManual] = useState(false);
   const [vidUrl, setVidUrl] = useState('');
   const [vidFile, setVidFile] = useState<File | null>(null);
   const [vidThumbFile, setVidThumbFile] = useState<File | null>(null);
@@ -428,6 +435,8 @@ export function AdminCmsTab({
 
       // Step 2: Upload single/multiple audio files or URL and attach under the Book
       let publishedCount = 0;
+      const succeededIndices = new Set<number>();
+
       if (auFiles.length > 0) {
         const totalSize = auFiles.reduce((sum, f) => sum + f.size, 0);
         const perFilePct = new Array<number>(auFiles.length).fill(0);
@@ -448,24 +457,32 @@ export function AdminCmsTab({
 
         let cursor = 0;
         let completed = 0;
-        const workerCount = Math.min(3, auFiles.length);
+        const workerCount = Math.min(2, auFiles.length);
 
         const uploadWorker = async () => {
           while (cursor < auFiles.length) {
             const idx = cursor;
             cursor += 1;
             const file = auFiles[idx];
-            const up = await uploadStorageFile(
-              'audio-files',
-              `audios/${Date.now()}_${idx}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-              file,
-              {
-                onProgress: (pct) => {
-                  perFilePct[idx] = pct;
-                  updateBatchProgress(completed);
-                },
-              }
+            setUploadLabel(
+              `Uploading ${idx + 1}/${auFiles.length}: ${file.name} (${formatFileSize(file.size)})`
             );
+
+            const [detectedDur, up] = await Promise.all([
+              detectLocalMediaDuration(file, 'audio'),
+              uploadStorageFile(
+                'audio-files',
+                `audios/${Date.now()}_${idx}_${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+                file,
+                {
+                  onProgress: (pct) => {
+                    perFilePct[idx] = pct;
+                    updateBatchProgress(completed);
+                  },
+                }
+              ),
+            ]);
+
             if (up.error || !up.publicUrl) {
               throw new Error(up.error || `Audio upload failed (${file.name})`);
             }
@@ -477,6 +494,9 @@ export function AdminCmsTab({
                   ? `${auTitle.trim()} - ${String(idx + 1).padStart(2, '0')}`
                   : cleanFileTitle(file.name);
 
+            const finalDur =
+              detectedDur > 0 ? detectedDur : auDurationManual ? Number(auDuration) || 0 : Number(auDuration) || 0;
+
             const { data: createdAudio, error: auErr } = await supabase
               .from('audios')
               .insert({
@@ -484,7 +504,7 @@ export function AdminCmsTab({
                 scholar_id: auScholarId,
                 category_id: auCategoryId || null,
                 audio_url: up.publicUrl,
-                duration_seconds: Number(auDuration) || 0,
+                duration_seconds: finalDur,
                 language: auLang,
                 is_featured: true,
                 is_downloadable: true,
@@ -509,6 +529,7 @@ export function AdminCmsTab({
             }
 
             await onLogAction('create_audio', 'audio', createdAudio.id);
+            succeededIndices.add(idx);
             completed += 1;
             publishedCount += 1;
             perFilePct[idx] = 100;
@@ -516,16 +537,34 @@ export function AdminCmsTab({
           }
         };
 
-        await Promise.all(Array.from({ length: workerCount }, () => uploadWorker()));
+        try {
+          await Promise.all(Array.from({ length: workerCount }, () => uploadWorker()));
+        } catch (batchErr) {
+          if (succeededIndices.size > 0) {
+            setAuFiles((prev) => prev.filter((_, i) => !succeededIndices.has(i)));
+            setAuBookId(targetBookId);
+            await loadAll();
+            throw new Error(
+              `${succeededIndices.size} file(s) uploaded, remaining failed: ${
+                batchErr instanceof Error ? batchErr.message : 'Upload failed'
+              }`
+            );
+          }
+          throw batchErr;
+        }
       } else {
-        const normalizedAudioUrl = normalizeMediaUrl(auUrl);
+        const cleanAudioUrl = extractCleanUrlString(auUrl);
+        const normalizedAudioUrl = normalizeMediaUrl(cleanAudioUrl);
+        if (!normalizedAudioUrl) {
+          throw new Error('Please paste a valid audio URL.');
+        }
         const { data: createdAudio, error: auErr } = await supabase
           .from('audios')
           .insert({
             title: auTitle.trim(),
             scholar_id: auScholarId,
             category_id: auCategoryId || null,
-            audio_url: normalizedAudioUrl || auUrl.trim(),
+            audio_url: normalizedAudioUrl,
             duration_seconds: Number(auDuration) || 0,
             language: auLang,
             is_featured: true,
@@ -555,6 +594,8 @@ export function AdminCmsTab({
       setAuTitle('');
       setAuUrl('');
       setAuFiles([]);
+      setAuDuration('600');
+      setAuDurationManual(false);
       setAuNewBookTitle('');
       setAuBookId(targetBookId);
       showFeedback(
@@ -574,18 +615,30 @@ export function AdminCmsTab({
 
   const handleCreateVideo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vidTitle.trim() || (!vidUrl.trim() && !vidFile)) return;
-    if (!vidFile && vidUrl.trim()) {
-      const linkProblem = detectUnplayableShareLink(vidUrl);
+    if (!vidFile && !vidUrl.trim()) {
+      showFeedback('Please select a video file or paste a video link.', true);
+      return;
+    }
+    const cleanVidUrl = vidUrl.trim() ? extractCleanUrlString(vidUrl) : '';
+    if (!vidFile && cleanVidUrl) {
+      const linkProblem = detectUnplayableShareLink(cleanVidUrl);
       if (linkProblem) {
         showFeedback(linkProblem, true);
         return;
       }
     }
+    const resolvedTitle = vidTitle.trim() || (vidFile ? cleanFileTitle(vidFile.name) : '');
+    if (!resolvedTitle) {
+      showFeedback('Please enter a Video Title.', true);
+      return;
+    }
+
     setSaving(true);
     setStatusMsg(null);
-    let finalUrl = vidUrl.trim() ? normalizeMediaUrl(vidUrl) || vidUrl.trim() : '';
+    let finalUrl = cleanVidUrl ? normalizeMediaUrl(cleanVidUrl) || cleanVidUrl : '';
     let thumbUrl: string | null = null;
+    let detectedVideoDur = 0;
+
     if (vidFile || vidThumbFile) {
       setUploadProgress(0);
       setUploadLabel(
@@ -593,7 +646,8 @@ export function AdminCmsTab({
           ? `${vidFile.name} (${formatFileSize(vidFile.size)})`
           : `Uploading thumbnail (${formatFileSize(vidThumbFile!.size)})`
       );
-      const [upVid, upThumb] = await Promise.all([
+      const [probeDur, upVid, upThumb] = await Promise.all([
+        vidFile ? detectLocalMediaDuration(vidFile, 'video') : Promise.resolve(0),
         vidFile
           ? uploadStorageFile(
               'video-files',
@@ -611,6 +665,7 @@ export function AdminCmsTab({
             )
           : Promise.resolve(null),
       ]);
+      detectedVideoDur = probeDur;
       setUploadProgress(null);
       setUploadLabel(null);
       if (upVid) {
@@ -630,15 +685,19 @@ export function AdminCmsTab({
         if (upThumb.publicUrl) thumbUrl = upThumb.publicUrl;
       }
     }
+
+    const finalVidDuration =
+      detectedVideoDur > 0 && !vidDurationManual ? detectedVideoDur : Number(vidDuration) || 0;
+
     const { data, error } = await supabase
       .from('videos')
       .insert({
-        title: vidTitle.trim(),
+        title: resolvedTitle,
         scholar_id: vidScholarId || null,
         category_id: vidCategoryId || null,
         video_url: finalUrl,
         thumbnail_url: thumbUrl,
-        duration_seconds: Number(vidDuration) || 0,
+        duration_seconds: finalVidDuration,
         resolution: 'HD',
         is_featured: true,
         is_published: true,
@@ -654,6 +713,8 @@ export function AdminCmsTab({
       setVidUrl('');
       setVidFile(null);
       setVidThumbFile(null);
+      setVidDuration('900');
+      setVidDurationManual(false);
       showFeedback('Video published.');
       await loadAll();
     }
@@ -1230,7 +1291,10 @@ export function AdminCmsTab({
                   type="number"
                   size={1}
                   value={auDuration}
-                  onChange={(e) => setAuDuration(e.target.value)}
+                  onChange={(e) => {
+                    setAuDuration(e.target.value);
+                    setAuDurationManual(true);
+                  }}
                   placeholder="Duration (sec)"
                   className={INPUT_CLS}
                 />
@@ -1247,13 +1311,21 @@ export function AdminCmsTab({
 
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                  3. Select 1 or Multiple Audio Files (MP3 / M4A)
+                  3. Select 1 or Multiple Audio Files (MP3 / M4A / AMR)
                 </span>
                 <input
                   type="file"
                   multiple
-                  accept="audio/*"
-                  onChange={(e) => setAuFiles(Array.from(e.target.files || []))}
+                  accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.amr,.3gp"
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []);
+                    setAuFiles(files);
+                    if (files[0] && !auDurationManual) {
+                      void detectLocalMediaDuration(files[0], 'audio').then((sec) => {
+                        if (sec > 0) setAuDuration(String(sec));
+                      });
+                    }
+                  }}
                   className="block w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#BDBDBD]"
                 />
                 {auFiles.length > 0 && (
@@ -1263,8 +1335,8 @@ export function AdminCmsTab({
                       {formatFileSize(auFiles.reduce((sum, f) => sum + f.size, 0))}
                     </p>
                     {auFiles.some((f) => f.size > 50 * 1024 * 1024) && (
-                      <p className="text-[11px] text-[#475569] dark:text-[#BDBDBD] leading-snug">
-                        Chunked resumable upload enabled. Note: Supabase Free Plan caps direct uploads at 50 MB per file — for larger files, use Pro Storage settings or paste an external MP3 URL below.
+                      <p className="text-[11px] text-amber-600 dark:text-[#FFA500] leading-snug">
+                        Warning: File exceeds 50 MB Supabase Free Plan limit. Upload it to Dropbox or Archive.org and paste the link below instead.
                       </p>
                     )}
                   </div>
@@ -1272,11 +1344,12 @@ export function AdminCmsTab({
               </label>
 
               <input
-                type="url"
+                type="text"
+                inputMode="url"
                 size={1}
                 value={auUrl}
                 onChange={(e) => setAuUrl(e.target.value)}
-                placeholder="Or paste Audio URL (Archive.org, Dropbox, MP3 link...)"
+                placeholder="Or paste Audio URL (Dropbox, Archive.org, MP3, AMR link...)"
                 className={INPUT_CLS}
               />
 
@@ -1325,10 +1398,10 @@ export function AdminCmsTab({
             <input
               type="text"
               size={1}
-              required
+              required={!vidFile}
               value={vidTitle}
               onChange={(e) => setVidTitle(e.target.value)}
-              placeholder="Video Title"
+              placeholder={vidFile ? 'Video Title (Optional, uses filename)' : 'Video Title'}
               className={INPUT_CLS}
             />
             <select
@@ -1359,32 +1432,51 @@ export function AdminCmsTab({
               type="number"
               size={1}
               value={vidDuration}
-              onChange={(e) => setVidDuration(e.target.value)}
+              onChange={(e) => {
+                setVidDuration(e.target.value);
+                setVidDurationManual(true);
+              }}
               placeholder="Duration (seconds)"
               className={INPUT_CLS}
             />
             <input
-              type="url"
+              type="text"
+              inputMode="url"
               size={1}
               value={vidUrl}
               onChange={(e) => setVidUrl(e.target.value)}
-              placeholder="Or paste Social / Video Link (YouTube, TikTok, IG, FB, X, MP4)"
+              placeholder="Or paste Social / Video Link (YouTube, TikTok, IG, FB, Dropbox, MP4)"
               className={INPUT_CLS}
             />
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                Video File (MP4 / WebM)
+                Video File (MP4 / WebM / MOV)
               </span>
               <input
                 type="file"
-                accept="video/*"
-                onChange={(e) => setVidFile(e.target.files?.[0] || null)}
+                accept="video/*,.mp4,.webm,.mov,.m4v,.3gp,.mkv"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  setVidFile(file);
+                  if (file && !vidDurationManual) {
+                    void detectLocalMediaDuration(file, 'video').then((sec) => {
+                      if (sec > 0) setVidDuration(String(sec));
+                    });
+                  }
+                }}
                 className="block w-full rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#BDBDBD]"
               />
               {vidFile && (
-                <p className="text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500] tabular-nums">
-                  {vidFile.name} · {formatFileSize(vidFile.size)}
-                </p>
+                <div className="space-y-1">
+                  <p className="text-[11px] font-semibold text-[#2563EB] dark:text-[#FFA500] tabular-nums">
+                    {vidFile.name} · {formatFileSize(vidFile.size)}
+                  </p>
+                  {vidFile.size > 50 * 1024 * 1024 && (
+                    <p className="text-[11px] text-amber-600 dark:text-[#FFA500] leading-snug">
+                      Warning: Video exceeds 50 MB Supabase Free Plan limit. Upload to Dropbox/YouTube and paste link above.
+                    </p>
+                  )}
+                </div>
               )}
             </label>
             <label className="block space-y-1">

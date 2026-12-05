@@ -681,19 +681,32 @@ export function PersistentAudioPlayer({
                 </div>
 
                 {playbackError && (
-                  <div className="w-full max-w-md rounded-xl border border-[#BFDBFE] dark:border-[#FFA500]/40 bg-[#FFFFFF] dark:bg-[#171717] p-3 flex items-center justify-between gap-3 text-start shadow-sm">
-                    <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-full max-w-md rounded-xl border border-[#BFDBFE] dark:border-[#FFA500]/40 bg-[#FFFFFF] dark:bg-[#171717] p-3 flex flex-wrap items-center justify-between gap-2.5 text-start shadow-sm">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       <AlertCircle className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500] shrink-0" />
                       <p className="text-xs text-[#0F172A] dark:text-[#FFFFFF]">{playbackError}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={retryPlayback}
-                      className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] cursor-pointer"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      <span>{t.media.retryPlayback}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={retryPlayback}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-3 py-1.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] cursor-pointer"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>{t.media.retryPlayback}</span>
+                      </button>
+                      {/^https?:\/\//i.test(normalizeMediaUrl(currentAudio.audio_url)) && (
+                        <a
+                          href={normalizeMediaUrl(currentAudio.audio_url)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="Open audio link"
+                          className="inline-flex items-center justify-center rounded-lg border border-[#DBEAFE] dark:border-[#333333] p-1.5 text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500]"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1042,6 +1055,9 @@ export function CustomVideoPlayer({
     setFillMode('contain');
     setUseAltEmbed(false);
     setCandidateIdx(0);
+    if (videoRef.current) {
+      videoRef.current.setAttribute('referrerpolicy', 'no-referrer');
+    }
   }, [src]);
 
   useEffect(() => {
