@@ -8,7 +8,6 @@ import {
   ExternalLink,
   Flag,
   Heart,
-  Link2,
   Loader2,
   MessageCircle,
   Music2,
@@ -18,394 +17,23 @@ import {
   Send,
   Share2,
   Trash2,
-  Upload,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { AutoGrowTextarea } from '../components/AutoGrowTextarea';
+import { type ReelDraftRow, UploadReelModal } from '../components/UploadReelModal';
 import { useAuth } from '../context/AuthContext';
 import { nativeShare, triggerHaptic } from '../lib/native';
-import { extractCleanUrlString } from '../lib/offlineAudio';
-import { fetchSocialVideoThumbnail, resolveSocialVideoUrl } from '../lib/socialMedia';
+import { resolveSocialVideoUrl } from '../lib/socialMedia';
 import {
   deleteStorageFileByPublicUrl,
   formatCompactCount,
-  formatFileSize,
-  isSafeHttpUrl,
   supabase,
-  uploadStorageFile,
 } from '../lib/supabase';
-import type { Category, CommentReply, ReelComment, ReelItem } from '../types/database';
+import type { CommentReply, ReelComment, ReelItem } from '../types/database';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
-
-interface ReelDraftRow {
-  id: string;
-  user_id: string;
-  caption: string | null;
-  video_url: string | null;
-  thumbnail_url: string | null;
-  audio_title: string | null;
-  category_id: string | null;
-  visibility: 'public' | 'followers' | 'private';
-  updated_at: string;
-}
-
-export function UploadReelModal({
-  onClose,
-  onUploaded,
-  initialDraft,
-}: {
-  onClose: () => void;
-  onUploaded: () => void;
-  initialDraft?: ReelDraftRow | null;
-}) {
-  const { user, t } = useAuth();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [videoUrlInput, setVideoUrlInput] = useState(initialDraft?.video_url || '');
-  const [thumbFile, setThumbFile] = useState<File | null>(null);
-  const [caption, setCaption] = useState(initialDraft?.caption || '');
-  const [audioTitle, setAudioTitle] = useState(initialDraft?.audio_title || 'Original Audio');
-  const [categoryId, setCategoryId] = useState(initialDraft?.category_id || '');
-  const [visibility, setVisibility] = useState<'public' | 'followers' | 'private'>(
-    initialDraft?.visibility || 'public'
-  );
-  const [submitting, setSubmitting] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    supabase
-      .from('categories')
-      .select('*')
-      .eq('is_active', true)
-      .order('sort_order', { ascending: true })
-      .then(({ data }) => setCategories((data as Category[]) || []));
-  }, []);
-
-  const extractValidHashtags = (text: string): string[] => {
-    const matches = text.match(/#([a-zA-Z0-9_\u0600-\u06FF]+)/g) || [];
-    const cleaned = matches
-      .map((m) => m.slice(1).toLowerCase())
-      .filter((tag) => /^[a-z0-9_\u0600-\u06FF]+$/.test(tag));
-    return Array.from(new Set(cleaned)).slice(0, 12);
-  };
-
-  const handleSave = async (asDraft: boolean) => {
-    if (!user) return;
-    setError(null);
-    const trimmedUrl = extractCleanUrlString(videoUrlInput);
-    if (!asDraft && !videoFile && !trimmedUrl && !initialDraft?.video_url) {
-      setError('Please select a video file or paste a video / social media link.');
-      return;
-    }
-    if (!videoFile && trimmedUrl && !isSafeHttpUrl(trimmedUrl)) {
-      setError('Please enter a valid https:// video or social media link.');
-      return;
-    }
-
-    setSubmitting(true);
-    setUploadProgress(videoFile ? 1 : null);
-    try {
-      let videoUrl = trimmedUrl || initialDraft?.video_url || null;
-      let thumbUrl = initialDraft?.thumbnail_url || null;
-
-      const [upVideo, upThumb] = await Promise.all([
-        videoFile
-          ? uploadStorageFile(
-              'reel-videos',
-              `${user.id}/${Date.now()}_${videoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-              videoFile,
-              { onProgress: (pct) => setUploadProgress(pct) }
-            )
-          : Promise.resolve(null),
-        thumbFile
-          ? uploadStorageFile(
-              'reel-thumbnails',
-              `${user.id}/${Date.now()}_${thumbFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
-              thumbFile
-            )
-          : Promise.resolve(null),
-      ]);
-
-      if (upVideo) {
-        if (upVideo.error || !upVideo.publicUrl) {
-          throw new Error(upVideo.error || 'Video upload failed');
-        }
-        videoUrl = upVideo.publicUrl;
-      }
-
-      if (upThumb && !upThumb.error && upThumb.publicUrl) {
-        thumbUrl = upThumb.publicUrl;
-      }
-
-      if (!videoFile && videoUrl && !thumbFile && !thumbUrl) {
-        thumbUrl = await fetchSocialVideoThumbnail(videoUrl);
-      }
-
-      if (asDraft) {
-        if (initialDraft) {
-          const { error: draftErr } = await supabase
-            .from('reel_drafts')
-            .update({
-              caption: caption.trim() || null,
-              video_url: videoUrl,
-              thumbnail_url: thumbUrl,
-              audio_title: audioTitle.trim() || 'Original Audio',
-              category_id: categoryId || null,
-              visibility,
-            })
-            .eq('id', initialDraft.id)
-            .eq('user_id', user.id);
-          if (draftErr) throw draftErr;
-        } else {
-          const { error: draftErr } = await supabase.from('reel_drafts').insert({
-            user_id: user.id,
-            caption: caption.trim() || null,
-            video_url: videoUrl,
-            thumbnail_url: thumbUrl,
-            audio_title: audioTitle.trim() || 'Original Audio',
-            category_id: categoryId || null,
-            visibility,
-          });
-          if (draftErr) throw draftErr;
-        }
-        onUploaded();
-        onClose();
-        return;
-      }
-
-      const { data: createdReel, error: pubErr } = await supabase
-        .from('reels')
-        .insert({
-          author_id: user.id,
-          caption: caption.trim() || null,
-          video_url: videoUrl,
-          thumbnail_url: thumbUrl,
-          audio_title: audioTitle.trim() || 'Original Audio',
-          category_id: categoryId || null,
-          visibility,
-          status: 'published',
-        })
-        .select('id')
-        .single();
-
-      if (pubErr || !createdReel) {
-        throw new Error(pubErr?.message || 'Failed to publish reel');
-      }
-
-      const tags = extractValidHashtags(caption);
-      for (const tag of tags) {
-        const { data: tagRow } = await supabase
-          .from('hashtags')
-          .upsert({ tag }, { onConflict: 'tag' })
-          .select('id')
-          .single();
-        if (tagRow) {
-          await supabase
-            .from('reel_hashtags')
-            .upsert({ reel_id: createdReel.id, hashtag_id: tagRow.id }, { onConflict: 'reel_id,hashtag_id' });
-        }
-      }
-
-      if (initialDraft) {
-        await supabase.from('reel_drafts').delete().eq('id', initialDraft.id).eq('user_id', user.id);
-      }
-
-      onUploaded();
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save reel.');
-    } finally {
-      setSubmitting(false);
-      setUploadProgress(null);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4">
-      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-            {t.reels.uploadReel}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-              Video File (MP4 / WebM)
-            </span>
-            <input
-              type="file"
-              accept="video/*,.mp4,.webm,.mov,.m4v,.3gp,.mkv"
-              onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
-              className="block w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#FFFFFF]"
-            />
-            {videoFile && (
-              <div className="space-y-0.5">
-                <p className="text-[11px] font-medium text-[#2563EB] dark:text-[#FFA500] tabular-nums">
-                  {videoFile.name} · {formatFileSize(videoFile.size)}
-                </p>
-                {videoFile.size > 50 * 1024 * 1024 && (
-                  <p className="text-[11px] text-amber-600 dark:text-[#FFA500]">
-                    Warning: Video exceeds 50 MB Supabase Free Plan limit. Paste a Dropbox/TikTok/YouTube link below instead.
-                  </p>
-                )}
-              </div>
-            )}
-          </label>
-
-          <label className="block space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-              <Link2 className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
-              <span>Or paste Video / Social Link (TikTok, YouTube, IG, Facebook, X, Dropbox, MP4)</span>
-            </span>
-            <input
-              type="text"
-              inputMode="url"
-              size={1}
-              value={videoUrlInput}
-              onChange={(e) => setVideoUrlInput(e.target.value)}
-              placeholder="https://www.tiktok.com/... or YouTube / IG / FB / Dropbox / MP4 link"
-              className="w-full max-w-full min-w-0 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-              Thumbnail Image (Optional)
-            </span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
-              className="block w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-3 py-2 text-xs text-[#0F172A] dark:text-[#FFFFFF]"
-            />
-          </label>
-
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-              {t.reels.captionLabel}
-            </span>
-            <textarea
-              rows={3}
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              placeholder="Alhamdulillah #Islam #Diniyya #Tsira"
-              className="w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
-            />
-          </label>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 min-w-0">
-            <label className="block space-y-1 min-w-0">
-              <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                {t.reels.audioTitleLabel}
-              </span>
-              <input
-                type="text"
-                size={1}
-                value={audioTitle}
-                onChange={(e) => setAudioTitle(e.target.value)}
-                className="w-full max-w-full min-w-0 rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
-              />
-            </label>
-
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                {t.reels.visibilityLabel}
-              </span>
-              <select
-                value={visibility}
-                onChange={(e) => setVisibility(e.target.value as 'public' | 'followers' | 'private')}
-                className="w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
-              >
-                <option value="public">{t.reels.publicVis}</option>
-                <option value="followers">{t.reels.followersVis}</option>
-                <option value="private">{t.reels.privateVis}</option>
-              </select>
-            </label>
-          </div>
-
-          {categories.length > 0 && (
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                Category
-              </span>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full rounded-xl border border-[#BFDBFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none"
-              >
-                <option value="">{t.media.allCategories}</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name_en}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-
-        {uploadProgress !== null && (
-          <div className="space-y-1.5 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] p-3">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#0F172A] dark:text-[#FFFFFF]">
-              <span>Uploading video...</span>
-              <span className="font-mono tabular-nums text-[#2563EB] dark:text-[#FFA500]">
-                {uploadProgress}%
-              </span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#DBEAFE] dark:bg-[#222222]">
-              <div
-                className="h-full bg-[#2563EB] dark:bg-[#FFA500] transition-all duration-150"
-                style={{ width: `${uploadProgress}%` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {error && <p className="text-xs font-medium text-[#2563EB] dark:text-[#FFA500]">{error}</p>}
-
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => void handleSave(true)}
-            className="rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-4 py-2.5 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] hover:border-[#2563EB] dark:hover:border-[#FFA500] disabled:opacity-50 cursor-pointer"
-          >
-            {t.reels.saveDraft}
-          </button>
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => void handleSave(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-5 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] disabled:opacity-50 cursor-pointer"
-          >
-            <Upload className="h-4 w-4" />
-            <span>
-              {submitting
-                ? uploadProgress !== null
-                  ? `Uploading ${uploadProgress}%`
-                  : 'Publishing...'
-                : t.reels.publish}
-            </span>
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export function ReelsPage({
   onSelectProfile,
@@ -466,6 +94,9 @@ export function ReelsPage({
   const [isPausedByUser, setIsPausedByUser] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [activeProgress, setActiveProgress] = useState(0);
+  const [heartBurst, setHeartBurst] = useState<{ reelId: string; key: number } | null>(null);
+  const tapTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ reelId: string; time: number } | null>(null);
 
   const activeReelIdRef = useRef<string | null>(null);
   const isPausedByUserRef = useRef(false);
@@ -789,10 +420,11 @@ export function ReelsPage({
     deleteConfirmReel,
   ]);
 
-  const toggleLike = async (reel: ReelItem) => {
+  const toggleLike = async (reel: ReelItem, forceLikeOnly = false) => {
     if (!requireAuth() || !user) return;
     void triggerHaptic('light');
     const liked = likedIds.has(reel.id);
+    if (liked && forceLikeOnly) return;
     if (liked) {
       await supabase.from('reel_likes').delete().eq('reel_id', reel.id).eq('user_id', user.id);
       setLikedIds((prev) => {
@@ -810,6 +442,42 @@ export function ReelsPage({
         prev.map((r) => (r.id === reel.id ? { ...r, likes_count: r.likes_count + 1 } : r))
       );
     }
+  };
+
+  const handleVideoTap = (reel: ReelItem, isActive: boolean) => {
+    const now = Date.now();
+    if (
+      lastTapRef.current &&
+      lastTapRef.current.reelId === reel.id &&
+      now - lastTapRef.current.time < 260
+    ) {
+      if (tapTimerRef.current !== null) {
+        window.clearTimeout(tapTimerRef.current);
+        tapTimerRef.current = null;
+      }
+      lastTapRef.current = null;
+      setHeartBurst({ reelId: reel.id, key: now });
+      void triggerHaptic('medium');
+      void toggleLike(reel, true);
+      window.setTimeout(() => {
+        setHeartBurst((prev) => (prev && prev.key === now ? null : prev));
+      }, 680);
+      return;
+    }
+
+    lastTapRef.current = { reelId: reel.id, time: now };
+    if (tapTimerRef.current !== null) {
+      window.clearTimeout(tapTimerRef.current);
+    }
+    tapTimerRef.current = window.setTimeout(() => {
+      tapTimerRef.current = null;
+      if (isActive) {
+        setIsPausedByUser((prev) => !prev);
+      } else {
+        setActiveReelId(reel.id);
+        setIsPausedByUser(false);
+      }
+    }, 220);
   };
 
   const toggleBookmark = async (reel: ReelItem) => {
@@ -1051,7 +719,7 @@ export function ReelsPage({
         <button
           type="button"
           onClick={() => {
-            if (requireAuth()) onOpenUploadReel();
+            if (requireAuth(onOpenUploadReel, 'open_upload_reel')) onOpenUploadReel();
           }}
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3.5 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:bg-[#1D4ED8] dark:hover:bg-[#F28C00] whitespace-nowrap cursor-pointer"
         >
@@ -1157,14 +825,7 @@ export function ReelsPage({
                       onCanPlay={(e) => {
                         if (reel.id === activeReelIdRef.current) attemptPlayVideo(e.currentTarget);
                       }}
-                      onClick={() => {
-                        if (isActive) {
-                          setIsPausedByUser((prev) => !prev);
-                        } else {
-                          setActiveReelId(reel.id);
-                          setIsPausedByUser(false);
-                        }
-                      }}
+                      onClick={() => handleVideoTap(reel, isActive)}
                       onTimeUpdate={(e) => {
                         if (!isActive) return;
                         const vid = e.currentTarget;
@@ -1245,13 +906,24 @@ export function ReelsPage({
                     </div>
                   )}
 
+                  {/* Double-Tap Heart Burst Feedback */}
+                  {heartBurst && heartBurst.reelId === reel.id && (
+                    <div
+                      key={heartBurst.key}
+                      aria-hidden="true"
+                      className="ht-heart-burst pointer-events-none absolute inset-0 z-20 m-auto flex h-24 w-24 items-center justify-center"
+                    >
+                      <Heart className="h-20 w-20 fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500] drop-shadow-2xl" />
+                    </div>
+                  )}
+
                   {/* Centered Tap-to-Play Indicator (Direct videos only) */}
                   {resolvedMedia.kind === 'direct' && isActive && isPausedByUser && (
                     <button
                       type="button"
                       onClick={() => setIsPausedByUser(false)}
                       aria-label={t.reels.tapToPlay}
-                      className="absolute inset-0 z-10 m-auto h-16 w-16 rounded-full bg-black/55 backdrop-blur-sm border border-white/20 flex items-center justify-center text-[#FFFFFF] cursor-pointer"
+                      className="ht-pop absolute inset-0 z-10 m-auto h-16 w-16 rounded-full bg-black/55 backdrop-blur-sm border border-white/20 flex items-center justify-center text-[#FFFFFF] cursor-pointer"
                     >
                       <Play className="h-7 w-7 fill-[#FFFFFF] ms-0.5" />
                     </button>
@@ -1390,10 +1062,10 @@ export function ReelsPage({
                       <button
                         type="button"
                         onClick={() => void toggleLike(reel)}
-                        className="min-w-[44px] flex flex-col items-center gap-1 cursor-pointer"
+                        className="min-w-[44px] flex flex-col items-center gap-1 cursor-pointer active:scale-90 transition-transform"
                       >
                         <Heart
-                          className={`h-7 w-7 ${isLiked ? 'fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500]' : 'text-[#FFFFFF]'}`}
+                          className={`h-7 w-7 ${isLiked ? 'ht-pop fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500]' : 'text-[#FFFFFF]'}`}
                         />
                         <span className="text-[11px] font-mono tabular-nums">
                           {formatCompactCount(reel.likes_count)}
@@ -1403,7 +1075,7 @@ export function ReelsPage({
                       <button
                         type="button"
                         onClick={() => void openComments(reel)}
-                        className="min-w-[44px] flex flex-col items-center gap-1 cursor-pointer"
+                        className="min-w-[44px] flex flex-col items-center gap-1 cursor-pointer active:scale-90 transition-transform"
                       >
                         <MessageCircle className="h-7 w-7 text-[#FFFFFF]" />
                         <span className="text-[11px] font-mono tabular-nums">
@@ -1414,10 +1086,10 @@ export function ReelsPage({
                       <button
                         type="button"
                         onClick={() => void toggleBookmark(reel)}
-                        className="min-w-[44px] flex flex-col items-center gap-1 cursor-pointer"
+                        className="min-w-[44px] flex flex-col items-center gap-1 cursor-pointer active:scale-90 transition-transform"
                       >
                         <Bookmark
-                          className={`h-7 w-7 ${isSaved ? 'fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500]' : 'text-[#FFFFFF]'}`}
+                          className={`h-7 w-7 ${isSaved ? 'ht-pop fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500]' : 'text-[#FFFFFF]'}`}
                         />
                         <span className="text-[11px] font-mono tabular-nums">
                           {formatCompactCount(reel.bookmarks_count)}

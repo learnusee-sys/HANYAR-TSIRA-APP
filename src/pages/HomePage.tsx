@@ -11,6 +11,7 @@ import {
   Compass,
   Copy,
   Film,
+  Flame,
   Headphones,
   HelpCircle,
   ListMusic,
@@ -36,6 +37,11 @@ import {
   readCachedCustomReminders,
   writeCachedCustomReminders,
 } from '../data/dailyReminders';
+import {
+  type DailyIbadahSnapshot,
+  getDailyIbadahSnapshot,
+  setSavedDhikrGoal,
+} from '../lib/ibadahTracker';
 import { nativeShare, triggerHaptic } from '../lib/native';
 import {
   calculatePrayerSchedule,
@@ -117,10 +123,23 @@ export function HomePage({
   );
   const [copiedReminder, setCopiedReminder] = useState(false);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
+  const [ibadahStats, setIbadahStats] = useState<DailyIbadahSnapshot>(() =>
+    getDailyIbadahSnapshot()
+  );
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowTick(new Date()), 1000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const refreshStats = () => setIbadahStats(getDailyIbadahSnapshot());
+    window.addEventListener('ht-ibadah-updated', refreshStats);
+    window.addEventListener('storage', refreshStats);
+    return () => {
+      window.removeEventListener('ht-ibadah-updated', refreshStats);
+      window.removeEventListener('storage', refreshStats);
+    };
   }, []);
 
   useEffect(() => {
@@ -509,7 +528,7 @@ export function HomePage({
                 <img
                   src={LOGO_SRC}
                   alt={t.brandName}
-                  className="h-44 w-auto object-contain drop-shadow-2xl"
+                  className="ht-float-gentle h-44 w-auto object-contain drop-shadow-2xl"
                 />
               </div>
             )}
@@ -530,7 +549,7 @@ export function HomePage({
             key={id}
             type="button"
             onClick={() => onNavigate(id)}
-            className={`ht-card-interactive flex items-center gap-2.5 sm:gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm ${
+            className={`ht-card-interactive ht-stagger-${Math.min(5, idx + 1)} flex items-center gap-2.5 sm:gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 sm:p-4 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm ${
               idx === 4 ? 'col-span-2 sm:col-span-1' : ''
             }`}
           >
@@ -629,6 +648,113 @@ export function HomePage({
                 >
                   <HelpCircle className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
                   <span>{quizBtnLabel}</span>
+                </button>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* Daily Ibadah & Learning Progress Ring Card */}
+      {(() => {
+        const ringRadius = 24;
+        const ringCirc = 2 * Math.PI * ringRadius;
+        const clampedPct = Math.max(0, Math.min(100, ibadahStats.overallPct));
+        const ringOffset = ringCirc * (1 - clampedPct / 100);
+        const heading =
+          lang === 'ha'
+            ? 'Burin Ibadar Yau'
+            : lang === 'ar'
+              ? 'إنجازك اليومي'
+              : "Today's Ibadah Goal";
+
+        return (
+          <section className="ht-stagger-3 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="relative h-14 w-14 shrink-0 flex items-center justify-center">
+                  <svg className="h-14 w-14 -rotate-90" viewBox="0 0 60 60">
+                    <circle
+                      cx="30"
+                      cy="30"
+                      r={ringRadius}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="5"
+                      className="text-[#DBEAFE] dark:text-[#262626]"
+                    />
+                    <circle
+                      cx="30"
+                      cy="30"
+                      r={ringRadius}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCirc}
+                      strokeDashoffset={ringOffset}
+                      className="ht-ring-progress text-[#2563EB] dark:text-[#FFA500]"
+                    />
+                  </svg>
+                  <span className="absolute font-mono text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FFFFFF]">
+                    {clampedPct}%
+                  </span>
+                </div>
+
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {heading}
+                    </h2>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold tabular-nums text-[#2563EB] dark:text-[#FFA500]">
+                      <Flame className="h-3.5 w-3.5" />
+                      <span>
+                        {ibadahStats.streakDays}{' '}
+                        {lang === 'ha' ? 'kwanaki' : lang === 'ar' ? 'أيام' : 'days'}
+                      </span>
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                    {lang === 'ha'
+                      ? `${ibadahStats.dhikrCount}/${ibadahStats.dhikrGoal} Zikiri · ${ibadahStats.lessonsCount} Karatu · ${ibadahStats.quizAnswered} Tambayoyi`
+                      : lang === 'ar'
+                        ? `${ibadahStats.dhikrCount}/${ibadahStats.dhikrGoal} تسبيحة · ${ibadahStats.lessonsCount} دروس · ${ibadahStats.quizAnswered} أسئلة`
+                        : `${ibadahStats.dhikrCount}/${ibadahStats.dhikrGoal} Dhikr · ${ibadahStats.lessonsCount} Lessons · ${ibadahStats.quizAnswered} Quiz`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-1">
+                  {([33, 100, 300] as const).map((goalOpt) => (
+                    <button
+                      key={goalOpt}
+                      type="button"
+                      onClick={() => {
+                        void triggerHaptic('light');
+                        setSavedDhikrGoal(goalOpt);
+                      }}
+                      className={`rounded-lg px-2 py-1 text-[11px] font-mono font-bold tabular-nums cursor-pointer transition-colors ${
+                        ibadahStats.dhikrGoal === goalOpt
+                          ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+                          : 'text-[#475569] dark:text-[#BDBDBD]'
+                      }`}
+                    >
+                      {goalOpt}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    if (onOpenAdhkarTab) onOpenAdhkarTab('tasbih');
+                    else onNavigate('adhkar');
+                  }}
+                  className="ht-card-interactive min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-3.5 py-1.5 text-xs font-bold cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>{t.adhkar.tasbihTitle}</span>
                 </button>
               </div>
             </div>
@@ -837,12 +963,12 @@ export function HomePage({
             </button>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
-            {scholars.map((sc) => (
+            {scholars.map((sc, idx) => (
               <button
                 key={sc.id}
                 type="button"
                 onClick={() => onSelectScholar(sc.id)}
-                className="ht-card-interactive group rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-center hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
+                className={`ht-card-interactive ht-stagger-${Math.min(6, idx + 1)} group rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3 text-center hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm`}
               >
                 <div className="relative mx-auto h-20 w-20 overflow-hidden rounded-xl bg-[#EFF6FF] dark:bg-[#0B0B0B] border border-[#BFDBFE] dark:border-[#333333]">
                   <img
@@ -888,12 +1014,12 @@ export function HomePage({
             </button>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 min-w-0">
-            {audios.map((audio) => {
+            {audios.map((audio, idx) => {
               const active = currentAudio?.id === audio.id && isPlaying;
               return (
                 <div
                   key={audio.id}
-                  className={`ht-card-interactive flex items-center gap-3 rounded-xl border bg-[#FFFFFF] dark:bg-[#171717] p-3 shadow-sm min-w-0 ${
+                  className={`ht-card-interactive ht-stagger-${Math.min(6, idx + 1)} flex items-center gap-3 rounded-xl border bg-[#FFFFFF] dark:bg-[#171717] p-3 shadow-sm min-w-0 ${
                     active
                       ? 'border-[#2563EB] dark:border-[#FFA500]'
                       : 'border-[#DBEAFE] dark:border-[#333333]'
@@ -960,12 +1086,12 @@ export function HomePage({
             </button>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 min-w-0">
-            {videos.map((vid) => (
+            {videos.map((vid, idx) => (
               <button
                 key={vid.id}
                 type="button"
                 onClick={() => onSelectVideo(vid.id)}
-                className="ht-card-interactive group overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm"
+                className={`ht-card-interactive ht-stagger-${Math.min(6, idx + 1)} group overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer shadow-sm`}
               >
                 <div className="relative aspect-video w-full bg-[#0F172A] dark:bg-[#0B0B0B] overflow-hidden">
                   <img
@@ -1011,7 +1137,7 @@ export function HomePage({
             </button>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {reels.map((reel) => {
+            {reels.map((reel, idx) => {
               const resolved = resolveSocialVideoUrl(reel.video_url);
               const thumb =
                 reel.thumbnail_url ||
@@ -1021,7 +1147,7 @@ export function HomePage({
                   key={reel.id}
                   type="button"
                   onClick={() => onNavigate('reels')}
-                  className="relative aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0F172A] dark:bg-[#0B0B0B] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer group shadow-sm"
+                  className={`ht-card-interactive ht-stagger-${Math.min(6, idx + 1)} relative aspect-[9/16] overflow-hidden rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#0F172A] dark:bg-[#0B0B0B] text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer group shadow-sm`}
                 >
                   {thumb ? (
                     <img

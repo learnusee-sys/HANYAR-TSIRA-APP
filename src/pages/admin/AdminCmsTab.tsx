@@ -34,6 +34,7 @@ import {
   parseBatchMediaLinks,
 } from '../../lib/offlineAudio';
 import { formatFileSize, supabase, uploadStorageFile } from '../../lib/supabase';
+import type { CmsEntity } from '../../lib/adminPermissions';
 import type {
   Announcement,
   AudioItem,
@@ -44,39 +45,50 @@ import type {
   VideoItem,
 } from '../../types/database';
 
-type CmsEntity =
-  | 'scholars'
-  | 'audios'
-  | 'videos'
-  | 'categories'
-  | 'playlists'
-  | 'banners'
-  | 'announcements'
-  | 'quiz'
-  | 'reminders';
+const ALL_CMS_ENTITIES: CmsEntity[] = [
+  'scholars',
+  'audios',
+  'videos',
+  'categories',
+  'playlists',
+  'banners',
+  'announcements',
+  'quiz',
+  'reminders',
+];
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png`;
 
 const INPUT_CLS =
-  'w-full max-w-full min-w-0 box-border rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] placeholder:text-[#64748B] dark:placeholder:text-[#737373] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none';
+  'w-full max-w-full min-w-0 box-border rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3 py-2 text-sm text-[#0F172A] dark:text-[#FFFFFF] placeholder:text-[#64748B] dark:placeholder:text-[#737373] focus:border-[#2563EB] dark:focus:border-[#FFA500] focus:outline-none transition-colors';
 
 const CARD_CLS =
-  'w-full max-w-full min-w-0 box-border rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-3 h-fit shadow-sm';
+  'w-full max-w-full min-w-0 box-border rounded-2xl border border-[#DBEAFE] dark:border-[#262626] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-3 h-fit';
 
 const ROW_CLS =
-  'w-full max-w-full min-w-0 box-border flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-sm';
+  'w-full max-w-full min-w-0 box-border flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-xl border border-[#DBEAFE] dark:border-[#262626] bg-[#FFFFFF] dark:bg-[#171717] p-3.5 transition-colors hover:border-[#93C5FD] dark:hover:border-[#404040]';
 
 const PRIMARY_BTN_CLS =
   'w-full max-w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-4 py-2.5 text-xs font-bold disabled:opacity-50 cursor-pointer transition-colors';
 
 export function AdminCmsTab({
   adminUserId,
+  allowedEntities,
   onLogAction,
 }: {
   adminUserId: string;
+  allowedEntities?: CmsEntity[];
   onLogAction: (action: string, targetType: string, targetId?: string) => Promise<void>;
 }) {
-  const [entity, setEntity] = useState<CmsEntity>('scholars');
+  const visibleEntities = useMemo<CmsEntity[]>(() => {
+    if (!allowedEntities || allowedEntities.length === 0) return ALL_CMS_ENTITIES;
+    const allowedSet = new Set(allowedEntities);
+    return ALL_CMS_ENTITIES.filter((e) => allowedSet.has(e));
+  }, [allowedEntities]);
+
+  const allowedEntitySet = useMemo(() => new Set(visibleEntities), [visibleEntities]);
+
+  const [entity, setEntity] = useState<CmsEntity>(() => visibleEntities[0] || 'audios');
   const [scholars, setScholars] = useState<Scholar[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [audios, setAudios] = useState<AudioItem[]>([]);
@@ -284,6 +296,18 @@ export function AdminCmsTab({
     void loadAll();
   }, [loadAll]);
 
+  useEffect(() => {
+    if (visibleEntities.length > 0 && !allowedEntitySet.has(entity)) {
+      setEntity(visibleEntities[0]);
+    }
+  }, [visibleEntities, allowedEntitySet, entity]);
+
+  const canManage = (target: CmsEntity) => {
+    if (allowedEntitySet.has(target)) return true;
+    showFeedback(`You do not have permission to manage ${target}.`, true);
+    return false;
+  };
+
   // Clean up object URLs on unmount/change
   useEffect(() => {
     if (!scImgFile) return;
@@ -335,6 +359,7 @@ export function AdminCmsTab({
 
   const handleSaveScholar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManage('scholars')) return;
     if (!scName.trim()) return;
     setSaving(true);
     setStatusMsg(null);
@@ -466,6 +491,7 @@ export function AdminCmsTab({
 
   const handleCreateAudio = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManage('audios')) return;
     if (!auScholarId) {
       showFeedback('Please select a Scholar first.', true);
       return;
@@ -783,6 +809,7 @@ export function AdminCmsTab({
 
   const handleCreateVideo = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManage('videos')) return;
     if (!vidFile && parsedVidLinks.length === 0) {
       showFeedback('Please select a video file or paste one or more video links.', true);
       return;
@@ -970,6 +997,7 @@ export function AdminCmsTab({
 
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManage('categories')) return;
     if (!catNameEn.trim()) return;
     setSaving(true);
     const { data, error } = await supabase
@@ -998,6 +1026,7 @@ export function AdminCmsTab({
 
   const handleCreatePlaylist = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManage('playlists')) return;
     if (!plTitle.trim()) return;
     setSaving(true);
     const { data, error } = await supabase
@@ -1025,6 +1054,7 @@ export function AdminCmsTab({
 
   const handleSaveSlideInterval = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManage('banners')) return;
     const secs = Math.max(2, Math.min(60, Math.round(Number(slideIntervalSec) || 5)));
     setSavingInterval(true);
     const { error } = await supabase.from('application_settings').upsert(
@@ -1049,6 +1079,7 @@ export function AdminCmsTab({
 
   const handleCreateBanner = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManage('banners')) return;
     if (banFiles.length === 0 && !banUrlInput.trim()) {
       showFeedback('Please select at least one photo or paste an image URL.', true);
       return;
@@ -1133,6 +1164,7 @@ export function AdminCmsTab({
 
   const handleCreateAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManage('announcements')) return;
     if (!annTitleEn.trim() || !annBodyEn.trim()) return;
     setSaving(true);
     const { data, error } = await supabase
@@ -1158,6 +1190,7 @@ export function AdminCmsTab({
   };
 
   const persistCustomQuiz = async (nextList: IslamicQuizQuestion[], logAction: string) => {
+    if (!canManage('quiz')) return false;
     setSaving(true);
     setStatusMsg(null);
     const { error } = await supabase.from('application_settings').upsert(
@@ -1241,6 +1274,7 @@ export function AdminCmsTab({
   };
 
   const persistCustomReminders = async (nextList: DailyReminder[], logAction: string) => {
+    if (!canManage('reminders')) return false;
     setSaving(true);
     setStatusMsg(null);
     const { error } = await supabase.from('application_settings').upsert(
@@ -1335,6 +1369,16 @@ export function AdminCmsTab({
       | 'announcements',
     id: string
   ) => {
+    const tableToEntity: Record<typeof table, CmsEntity> = {
+      scholars: 'scholars',
+      audios: 'audios',
+      videos: 'videos',
+      categories: 'categories',
+      playlists: 'playlists',
+      homepage_banners: 'banners',
+      announcements: 'announcements',
+    };
+    if (!canManage(tableToEntity[table])) return;
     await supabase.from(table).delete().eq('id', id);
     await onLogAction(`delete_${table}`, table, id);
     if (table === 'scholars' && editingScholarId === id) {
@@ -1359,46 +1403,60 @@ export function AdminCmsTab({
     reminders: 'Daily Reminders',
   };
 
+  const entityCounts: Record<CmsEntity, number> = {
+    scholars: scholars.length,
+    audios: audios.length,
+    videos: videos.length,
+    categories: categories.length,
+    playlists: playlists.length,
+    banners: banners.length,
+    announcements: announcements.length,
+    quiz: customQuiz.length,
+    reminders: customReminders.length,
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            'scholars',
-            'audios',
-            'videos',
-            'categories',
-            'playlists',
-            'banners',
-            'announcements',
-            'quiz',
-            'reminders',
-          ] as CmsEntity[]
-        ).map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => {
-              setEntity(item);
-              setStatusMsg(null);
-            }}
-            className={`rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors ${
-              entity === item
-                ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
-                : 'border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#475569] dark:text-[#BDBDBD] hover:border-[#2563EB] dark:hover:border-[#FFA500]'
-            }`}
-          >
-            {entityLabels[item]}
-          </button>
-        ))}
+    <div className="space-y-5 ht-page-enter">
+      <div className="rounded-2xl border border-[#DBEAFE] dark:border-[#262626] bg-[#FFFFFF] dark:bg-[#171717] p-2.5">
+        <div className="flex flex-wrap gap-1.5">
+          {visibleEntities.map((item) => {
+            const active = entity === item;
+            return (
+              <button
+                key={item}
+                type="button"
+                onClick={() => {
+                  setEntity(item);
+                  setStatusMsg(null);
+                }}
+                className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]'
+                    : 'text-[#475569] dark:text-[#BDBDBD] hover:bg-[#EFF6FF] dark:hover:bg-[#0B0B0B] hover:text-[#0F172A] dark:hover:text-[#FFFFFF]'
+                }`}
+              >
+                <span>{entityLabels[item]}</span>
+                <span
+                  className={`font-mono tabular-nums text-[11px] ${
+                    active
+                      ? 'text-[#FFFFFF]/80 dark:text-[#0B0B0B]/75'
+                      : 'text-[#64748B] dark:text-[#737373]'
+                  }`}
+                >
+                  {entityCounts[item]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {statusMsg && (
         <div
-          className={`rounded-xl border px-4 py-2.5 text-xs font-semibold leading-relaxed ${
+          className={`rounded-xl border px-4 py-3 text-xs font-semibold leading-relaxed ${
             statusIsError
-              ? 'border-red-500 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
-              : 'border-[#2563EB] dark:border-[#FFA500] bg-[#EFF6FF] dark:bg-[#171717] text-[#1D4ED8] dark:text-[#FFA500]'
+              ? 'border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
+              : 'border-[#BFDBFE] dark:border-[#FFA500]/50 bg-[#EFF6FF] dark:bg-[#171717] text-[#1D4ED8] dark:text-[#FFA500]'
           }`}
         >
           {statusMsg}
@@ -1424,7 +1482,7 @@ export function AdminCmsTab({
         </div>
       )}
 
-      {entity === 'scholars' && (
+      {entity === 'scholars' && allowedEntitySet.has('scholars') && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_1fr] min-w-0">
           <form onSubmit={handleSaveScholar} className={CARD_CLS}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1566,52 +1624,60 @@ export function AdminCmsTab({
           </form>
 
           <div className="space-y-2.5 min-w-0">
-            {scholars.map((s) => (
-              <div key={s.id} className={ROW_CLS}>
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <img
-                    src={s.profile_image_url || LOGO_SRC}
-                    alt={s.full_name}
-                    className="h-12 w-12 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] object-cover shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                      {s.title_prefix ? `${s.title_prefix} ` : ''}
-                      {s.full_name}
-                    </p>
-                    <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
-                      {s.country || 'Scholar'} ·{' '}
-                      {s.profile_image_url ? 'Photo ok' : 'No photo'} ·{' '}
-                      {s.biography || s.biography_ha ? 'Bio ok' : 'No bio'}
-                    </p>
+            {scholars.length === 0 ? (
+              <div className={ROW_CLS}>
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  No scholars published yet. Add your first scholar on the left to begin publishing lessons.
+                </p>
+              </div>
+            ) : (
+              scholars.map((s) => (
+                <div key={s.id} className={ROW_CLS}>
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <img
+                      src={s.profile_image_url || LOGO_SRC}
+                      alt={s.full_name}
+                      className="h-12 w-12 rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] object-cover shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                        {s.title_prefix ? `${s.title_prefix} ` : ''}
+                        {s.full_name}
+                      </p>
+                      <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
+                        {s.country || 'Scholar'} ·{' '}
+                        {s.profile_image_url ? 'Photo ok' : 'No photo'} ·{' '}
+                        {s.biography || s.biography_ha ? 'Bio ok' : 'No bio'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEditingScholar(s)}
+                      title="Edit scholar & photo"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-2.5 py-1.5 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      <span>Edit / Photo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteRow('scholars', s.id)}
+                      aria-label="Delete scholar"
+                      className="p-1.5 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => startEditingScholar(s)}
-                    title="Edit scholar & photo"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-2.5 py-1.5 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    <span>Edit / Photo</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void deleteRow('scholars', s.id)}
-                    aria-label="Delete scholar"
-                    className="p-1.5 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       )}
 
-      {entity === 'audios' && (() => {
+      {entity === 'audios' && allowedEntitySet.has('audios') && (() => {
         const scholarBooks = playlists.filter(
           (p) =>
             p.scholar_id === auScholarId &&
@@ -1910,32 +1976,41 @@ export function AdminCmsTab({
             </form>
 
             <div className="space-y-2.5 min-w-0">
-              {audios.map((a) => (
-                <div key={a.id} className={ROW_CLS}>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                      {a.title}
-                    </p>
-                    <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
-                      {a.scholar?.full_name || 'Unassigned'}
-                      {audioBookMap[a.id] ? ` · ${audioBookMap[a.id]}` : ''}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void deleteRow('audios', a.id)}
-                    className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+              {audios.length === 0 ? (
+                <div className={ROW_CLS}>
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                    No audio lessons published yet. Upload files or paste batch Dropbox/MP3 links on the left.
+                  </p>
                 </div>
-              ))}
+              ) : (
+                audios.map((a) => (
+                  <div key={a.id} className={ROW_CLS}>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                        {a.title}
+                      </p>
+                      <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
+                        {a.scholar?.full_name || 'Unassigned'}
+                        {audioBookMap[a.id] ? ` · ${audioBookMap[a.id]}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void deleteRow('audios', a.id)}
+                      aria-label="Delete audio"
+                      className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         );
       })()}
 
-      {entity === 'videos' && (
+      {entity === 'videos' && allowedEntitySet.has('videos') && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[420px_1fr] min-w-0">
           <form onSubmit={handleCreateVideo} className={CARD_CLS}>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
@@ -2136,30 +2211,39 @@ export function AdminCmsTab({
           </form>
 
           <div className="space-y-2.5">
-            {videos.map((v) => (
-              <div key={v.id} className={ROW_CLS}>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                    {v.title}
-                  </p>
-                  <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
-                    {v.scholar?.full_name || 'Unassigned'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void deleteRow('videos', v.id)}
-                  className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+            {videos.length === 0 ? (
+              <div className={ROW_CLS}>
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  No videos published yet. Paste single or numbered batch video links on the left.
+                </p>
               </div>
-            ))}
+            ) : (
+              videos.map((v) => (
+                <div key={v.id} className={ROW_CLS}>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {v.title}
+                    </p>
+                    <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
+                      {v.scholar?.full_name || 'Unassigned'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void deleteRow('videos', v.id)}
+                    aria-label="Delete video"
+                    className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
 
-      {entity === 'categories' && (
+      {entity === 'categories' && allowedEntitySet.has('categories') && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_1fr] min-w-0">
           <form onSubmit={handleCreateCategory} className={CARD_CLS}>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">Add Category</h3>
@@ -2194,25 +2278,34 @@ export function AdminCmsTab({
           </form>
 
           <div className="space-y-2.5 min-w-0">
-            {categories.map((c) => (
-              <div key={c.id} className={ROW_CLS}>
-                <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] min-w-0 flex-1 truncate">
-                  {c.name_en} {c.name_ha ? `· ${c.name_ha}` : ''}
+            {categories.length === 0 ? (
+              <div className={ROW_CLS}>
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  No categories created yet.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => void deleteRow('categories', c.id)}
-                  className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
               </div>
-            ))}
+            ) : (
+              categories.map((c) => (
+                <div key={c.id} className={ROW_CLS}>
+                  <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] min-w-0 flex-1 truncate">
+                    {c.name_en} {c.name_ha ? `· ${c.name_ha}` : ''}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void deleteRow('categories', c.id)}
+                    aria-label="Delete category"
+                    className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
 
-      {entity === 'playlists' && (
+      {entity === 'playlists' && allowedEntitySet.has('playlists') && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_1fr] min-w-0">
           <form onSubmit={handleCreatePlaylist} className={CARD_CLS}>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
@@ -2255,31 +2348,40 @@ export function AdminCmsTab({
           </form>
 
           <div className="space-y-2.5 min-w-0">
-            {playlists.map((pl) => (
-              <div key={pl.id} className={ROW_CLS}>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                    {pl.title}
-                  </p>
-                  <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD]">
-                    {pl.scholar?.full_name ? `${pl.scholar.full_name} · ` : ''}
-                    {pl.media_type} · {bookItemCounts[pl.id] ?? pl.items_count} items
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void deleteRow('playlists', pl.id)}
-                  className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+            {playlists.length === 0 ? (
+              <div className={ROW_CLS}>
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  No books or playlists created yet.
+                </p>
               </div>
-            ))}
+            ) : (
+              playlists.map((pl) => (
+                <div key={pl.id} className={ROW_CLS}>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {pl.title}
+                    </p>
+                    <p className="truncate text-xs text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                      {pl.scholar?.full_name ? `${pl.scholar.full_name} · ` : ''}
+                      {pl.media_type} · {bookItemCounts[pl.id] ?? pl.items_count} items
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void deleteRow('playlists', pl.id)}
+                    aria-label="Delete playlist"
+                    className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
 
-      {entity === 'banners' && (
+      {entity === 'banners' && allowedEntitySet.has('banners') && (
         <div className="space-y-6">
           {/* Slide Rotation Timing Settings */}
           <form
@@ -2426,7 +2528,7 @@ export function AdminCmsTab({
         </div>
       )}
 
-      {entity === 'announcements' && (
+      {entity === 'announcements' && allowedEntitySet.has('announcements') && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_1fr] min-w-0">
           <form onSubmit={handleCreateAnnouncement} className={CARD_CLS}>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
@@ -2467,28 +2569,37 @@ export function AdminCmsTab({
           </form>
 
           <div className="space-y-2.5 min-w-0">
-            {announcements.map((a) => (
-              <div key={a.id} className={ROW_CLS}>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                    {a.title_en}
-                  </p>
-                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">{a.priority}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void deleteRow('announcements', a.id)}
-                  className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+            {announcements.length === 0 ? (
+              <div className={ROW_CLS}>
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  No announcements published yet.
+                </p>
               </div>
-            ))}
+            ) : (
+              announcements.map((a) => (
+                <div key={a.id} className={ROW_CLS}>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {a.title_en}
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">{a.priority}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void deleteRow('announcements', a.id)}
+                    aria-label="Delete announcement"
+                    className="shrink-0 text-[#64748B] dark:text-[#BDBDBD] hover:text-red-500 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
 
-      {entity === 'quiz' && (
+      {entity === 'quiz' && allowedEntitySet.has('quiz') && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[420px_1fr] min-w-0">
           <form onSubmit={handleAddQuizQuestion} className={CARD_CLS}>
             <div className="flex items-center justify-between gap-2">
@@ -2641,7 +2752,7 @@ export function AdminCmsTab({
         </div>
       )}
 
-      {entity === 'reminders' && (
+      {entity === 'reminders' && allowedEntitySet.has('reminders') && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[420px_1fr] min-w-0">
           <form onSubmit={handleAddDailyReminder} className={CARD_CLS}>
             <h3 className="flex items-center gap-2 text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">

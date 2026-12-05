@@ -14,6 +14,7 @@ import {
   saveAudioPlaybackPosition,
   setAutoOfflineEnabled,
 } from '../lib/offlineAudio';
+import { recordAudioLessonPlayed } from '../lib/ibadahTracker';
 import { supabase } from '../lib/supabase';
 import type { AudioItem } from '../types/database';
 import { useAuth } from './AuthContext';
@@ -244,6 +245,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         setIsBuffering(false);
         setIsPlaying(true);
         setPlaybackError(null);
+        recordAudioLessonPlayed(audio.id);
         if (autoSaveOffline && !wasCached && navigator.onLine) {
           void saveAudioForOffline(audio);
         }

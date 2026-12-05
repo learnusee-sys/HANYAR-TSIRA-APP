@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { type AppRoute, Layout } from './components/Layout';
-import { AuthProvider, POST_AUTH_VIEW_KEY, useAuth } from './context/AuthContext';
+import { QuickPlaylistModal } from './components/QuickPlaylistModal';
+import { UploadReelModal } from './components/UploadReelModal';
+import { AuthProvider, POST_AUTH_ACTION_KEY, POST_AUTH_VIEW_KEY, useAuth } from './context/AuthContext';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import { isNativeMobileApp } from './lib/native';
 import { HomePage } from './pages/HomePage';
@@ -14,9 +16,6 @@ const MediaLibraryPage = lazy(() =>
 );
 const ReelsPage = lazy(() =>
   import('./pages/ReelsPage').then((m) => ({ default: m.ReelsPage }))
-);
-const UploadReelModal = lazy(() =>
-  import('./pages/ReelsPage').then((m) => ({ default: m.UploadReelModal }))
 );
 const ExplorePage = lazy(() =>
   import('./pages/ExplorePage').then((m) => ({ default: m.ExplorePage }))
@@ -120,6 +119,7 @@ function HanyarTsiraApp() {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [uploadReelOpen, setUploadReelOpen] = useState(false);
+  const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
   const [reelsRefreshKey, setReelsRefreshKey] = useState(0);
   const [adhkarTab, setAdhkarTab] = useState<'tasbih' | 'asma' | 'prayer' | 'quiz'>('tasbih');
   const { isFullPlayerOpen, setIsFullPlayerOpen } = usePlayer();
@@ -132,6 +132,14 @@ function HanyarTsiraApp() {
       if (pending && VALID_VIEWS.has(pending)) {
         sessionStorage.removeItem(POST_AUTH_VIEW_KEY);
         setRoute(pending);
+      }
+      const pendingAction = sessionStorage.getItem(POST_AUTH_ACTION_KEY);
+      if (pendingAction === 'open_upload_reel') {
+        sessionStorage.removeItem(POST_AUTH_ACTION_KEY);
+        setUploadReelOpen(true);
+      } else if (pendingAction === 'open_create_playlist') {
+        sessionStorage.removeItem(POST_AUTH_ACTION_KEY);
+        setCreatePlaylistOpen(true);
       }
     } catch {
       // Ignore storage error
@@ -200,6 +208,10 @@ function HanyarTsiraApp() {
         setUploadReelOpen(false);
         return;
       }
+      if (createPlaylistOpen) {
+        setCreatePlaylistOpen(false);
+        return;
+      }
       if (isFullPlayerOpen) {
         setIsFullPlayerOpen(false);
         return;
@@ -226,7 +238,7 @@ function HanyarTsiraApp() {
     return () => {
       void listenerPromise.then((h) => h.remove());
     };
-  }, [uploadReelOpen, isFullPlayerOpen, setIsFullPlayerOpen, commitNavigation]);
+  }, [uploadReelOpen, createPlaylistOpen, isFullPlayerOpen, setIsFullPlayerOpen, commitNavigation]);
 
   const navigate = (next: AppRoute) => {
     commitNavigation({
@@ -294,6 +306,11 @@ function HanyarTsiraApp() {
       route={route}
       onNavigate={navigate}
       onOpenUploadReel={() => setUploadReelOpen(true)}
+      onOpenCreatePlaylist={() => setCreatePlaylistOpen(true)}
+      onOpenAdhkarTab={(tab) => {
+        setAdhkarTab(tab);
+        navigate('adhkar');
+      }}
       onSelectScholar={openScholar}
     >
       <Suspense fallback={<RouteLoadingFallback />}>
@@ -388,17 +405,26 @@ function HanyarTsiraApp() {
         {route === 'privacy' && <HelpAndAboutPages mode="privacy" />}
         {route === 'terms' && <HelpAndAboutPages mode="terms" />}
         {route === 'admin' && <AdminPage />}
-
-        {uploadReelOpen && (
-          <UploadReelModal
-            onClose={() => setUploadReelOpen(false)}
-            onUploaded={() => {
-              setReelsRefreshKey((k) => k + 1);
-              setRoute('reels');
-            }}
-          />
-        )}
       </Suspense>
+
+      {uploadReelOpen && (
+        <UploadReelModal
+          onClose={() => setUploadReelOpen(false)}
+          onUploaded={() => {
+            setReelsRefreshKey((k) => k + 1);
+            setRoute('reels');
+          }}
+        />
+      )}
+
+      {createPlaylistOpen && (
+        <QuickPlaylistModal
+          onClose={() => setCreatePlaylistOpen(false)}
+          onCreated={(mediaType) => {
+            navigate(mediaType === 'video' ? 'videos' : 'audios');
+          }}
+        />
+      )}
     </Layout>
   );
 }

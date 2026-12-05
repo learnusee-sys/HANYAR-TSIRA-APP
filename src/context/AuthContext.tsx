@@ -2,6 +2,12 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { App as CapApp } from '@capacitor/app';
 import type { Session, User } from '@supabase/supabase-js';
 import { isNativeMobileApp, syncNativeStatusBar } from '../lib/native';
+import {
+  ADMIN_USER_PERMISSIONS_SETTINGS_KEY,
+  type AdminPermissionKey,
+  normalizePermissionsMap,
+  resolvePermissionsForAdmin,
+} from '../lib/adminPermissions';
 import { supabase } from '../lib/supabase';
 import { TRANSLATIONS, type Translations } from '../i18n/translations';
 import type {
@@ -12,6 +18,7 @@ import type {
 } from '../types/database';
 
 export const POST_AUTH_VIEW_KEY = 'ht_post_auth_view';
+export const POST_AUTH_ACTION_KEY = 'ht_post_auth_action';
 
 function withTimeout<T>(promise: PromiseLike<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -52,6 +59,8 @@ interface AuthContextValue {
   profile: Profile | null;
   isAdmin: boolean;
   adminRoleName: string | null;
+  adminPermissions: AdminPermissionKey[];
+  hasAdminPermission: (permission: AdminPermissionKey) => boolean;
   loadingAuth: boolean;
   checkingAdmin: boolean;
   authError: string | null;
@@ -61,7 +70,7 @@ interface AuthContextValue {
   refreshProfile: () => Promise<void>;
   showAuthModal: boolean;
   setShowAuthModal: (open: boolean) => void;
-  requireAuth: (onAuthed?: () => void) => boolean;
+  requireAuth: (onAuthed?: () => void, postAuthAction?: string) => boolean;
   lang: LanguageCode;
   setLang: (lang: LanguageCode) => void;
   t: Translations;
@@ -87,6 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminRoleName, setAdminRoleName] = useState<string | null>(null);
+  const [adminPermissions, setAdminPermissions] = useState<AdminPermissionKey[]>([]);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [checkingAdmin, setCheckingAdmin] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -226,6 +236,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfile(null);
         setIsAdmin(false);
         setAdminRoleName(null);
+        setAdminPermissions([]);
         setPinRequired(false);
         setPinUnlocked(true);
         setUnreadNotifications(0);
@@ -292,7 +303,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const adminActive = Boolean(adminRes.data?.is_active);
         setIsAdmin(adminActive);
         const roleObj = adminRes.data?.admin_roles as unknown as { name?: string } | null;
-        setAdminRoleName(roleObj?.name || null);
+        const resolvedRoleName = roleObj?.name || null;
+        setAdminRoleName(resolvedRoleName);
+
+        if (adminActive) {
+          let customPerms: AdminPermissionKey[] | undefined;
+          try {
+            const { data: permRow } = await withTimeout(
+              supabase
+                .from('application_settings')
+                .select('value')
+                .eq('key', ADMIN_USER_PERMISSIONS_SETTINGS_KEY)
+                .maybeSingle(),
+              5000,
+              'Admin permissions check'
+            );
+            const permMap = normalizePermissionsMap(permRow?.value);
+            customPerms = permMap[activeUser.id];
+          } catch {
+            // Fall back cleanly to role defaults on transient fetch failure
+          }
+          setAdminPermissions(resolvePermissionsForAdmin(resolvedRoleName, customPerms));
+        } else {
+          setAdminPermissions([]);
+        }
 
         const hasPin = Boolean(secRes.data?.pin_enabled);
         setPinRequired(hasPin);
@@ -478,22 +512,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       sessionStorage.removeItem(`ht_pin_ok_${user.id}`);
     }
     sessionStorage.removeItem(POST_AUTH_VIEW_KEY);
+    sessionStorage.removeItem(POST_AUTH_ACTION_KEY);
     await supabase.auth.signOut();
     setSession(null);
     setUser(null);
     setProfile(null);
     setIsAdmin(false);
     setAdminRoleName(null);
+    setAdminPermissions([]);
     setPinRequired(false);
     setPinUnlocked(true);
     setCheckingAdmin(false);
   }, [user]);
 
   const requireAuth = useCallback(
-    (onAuthed?: () => void) => {
+    (onAuthed?: () => void, postAuthAction?: string) => {
       if (user && !profile?.is_suspended) {
         onAuthed?.();
         return true;
+      }
+      if (postAuthAction) {
+        try {
+          sessionStorage.setItem(POST_AUTH_ACTION_KEY, postAuthAction);
+        } catch {
+          // Ignore storage error
+        }
       }
       setShowAuthModal(true);
       return false;
@@ -565,6 +608,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         isAdmin,
         adminRoleName,
+        adminPermissions,
+        hasAdminPermission: (permission: AdminPermissionKey) =>
+          adminRoleName === 'super_admin' || adminPermissions.includes(permission),
         loadingAuth,
         checkingAdmin,
         authError,

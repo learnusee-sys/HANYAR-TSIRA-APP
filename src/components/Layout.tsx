@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Bell,
   Bookmark,
+  ChevronRight,
   Compass,
   Download,
   Film,
@@ -9,6 +10,7 @@ import {
   HelpCircle,
   Home,
   Info,
+  ListPlus,
   Lock,
   LogOut,
   Menu,
@@ -55,12 +57,16 @@ export function Layout({
   route,
   onNavigate,
   onOpenUploadReel,
+  onOpenCreatePlaylist,
+  onOpenAdhkarTab,
   onSelectScholar,
   children,
 }: {
   route: AppRoute;
   onNavigate: (next: AppRoute) => void;
   onOpenUploadReel: () => void;
+  onOpenCreatePlaylist: () => void;
+  onOpenAdhkarTab?: (tab: 'tasbih' | 'asma' | 'prayer' | 'quiz') => void;
   onSelectScholar?: (scholarId: string) => void;
   children: React.ReactNode;
 }) {
@@ -87,6 +93,7 @@ export function Layout({
   } = useAuth();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -328,6 +335,18 @@ export function Layout({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                void triggerHaptic('medium');
+                setQuickMenuOpen(true);
+              }}
+              aria-label={t.nav.upload}
+              className="hidden lg:inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#171717] px-3 py-1.5 text-xs font-bold text-[#2563EB] dark:text-[#FFA500] hover:border-[#2563EB] dark:hover:border-[#FFA500] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Plus className={`h-3.5 w-3.5 transition-transform duration-200 ${quickMenuOpen ? 'rotate-45' : ''}`} />
+              <span>{t.nav.upload}</span>
+            </button>
             {isAdmin && (
               <button
                 type="button"
@@ -499,7 +518,7 @@ export function Layout({
       </footer>
 
       {/* Mobile Bottom Tab Bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 lg:hidden border-t border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#0B0B0B]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] select-none">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 lg:hidden border-t border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#0B0B0B]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] select-none">
         <div className="grid grid-cols-5 items-center h-14 px-1">
           <button
             type="button"
@@ -537,13 +556,14 @@ export function Layout({
             type="button"
             onClick={() => {
               void triggerHaptic('medium');
-              if (requireAuth()) onOpenUploadReel();
+              setQuickMenuOpen((prev) => !prev);
             }}
             aria-label={t.nav.upload}
+            aria-expanded={quickMenuOpen}
             className="min-h-[44px] flex items-center justify-center cursor-pointer"
           >
-            <span className="h-10 w-10 rounded-full bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B] flex items-center justify-center shadow active:scale-95 transition-transform">
-              <Plus className="h-5 w-5" />
+            <span className="ht-fab-btn h-10 w-10 rounded-full bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B] flex items-center justify-center shadow-md">
+              <Plus className={`h-5 w-5 transition-transform duration-200 ${quickMenuOpen ? 'rotate-45' : ''}`} />
             </span>
           </button>
 
@@ -709,6 +729,167 @@ export function Layout({
             >
               {t.auth.cancel}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Create Action Sheet (+ Button Menu) */}
+      {quickMenuOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 ht-fade-in">
+          <div
+            onClick={() => setQuickMenuOpen(false)}
+            className="fixed inset-0"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 ht-sheet-up sm:ht-modal-in w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4 shadow-2xl">
+            <div className="mx-auto h-1.5 w-10 rounded-full bg-[#CBD5E1] dark:bg-[#333333] sm:hidden" />
+
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                  {lang === 'ha'
+                    ? 'Ayyukan Sauri'
+                    : lang === 'ar'
+                      ? 'إجراءات سريعة'
+                      : 'Quick Create & Actions'}
+                </h2>
+                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  {lang === 'ha'
+                    ? 'Ɗora Reel, ƙirƙiri playlist, ko buɗe ibadar yau'
+                    : lang === 'ar'
+                      ? 'ارفع مقطعاً أو أنشئ قائمة تشغيل أو ابدأ الذكر'
+                      : 'Upload a reel, create a playlist, or start daily ibadah'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickMenuOpen(false)}
+                aria-label="Close"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  void triggerHaptic('medium');
+                  setQuickMenuOpen(false);
+                  if (requireAuth(onOpenUploadReel, 'open_upload_reel')) {
+                    onOpenUploadReel();
+                  }
+                }}
+                className="ht-card-interactive ht-stagger-1 w-full min-h-[56px] flex items-center justify-between gap-3 rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] px-4 py-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-[#FFFFFF] dark:bg-[#FFA500] dark:text-[#0B0B0B]">
+                    <Film className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {t.reels.uploadReel}
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-[#BDBDBD] truncate">
+                      {lang === 'ha'
+                        ? 'Ɗora bidiyo ko link na TikTok, YouTube, IG, Dropbox'
+                        : lang === 'ar'
+                          ? 'ارفع فيديو أو الصق رابطاً من وسائل التواصل'
+                          : 'Upload video or paste TikTok, YouTube, IG, Dropbox link'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[#475569] dark:text-[#BDBDBD]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void triggerHaptic('light');
+                  setQuickMenuOpen(false);
+                  if (requireAuth(onOpenCreatePlaylist, 'open_create_playlist')) {
+                    onOpenCreatePlaylist();
+                  }
+                }}
+                className="ht-card-interactive ht-stagger-2 w-full min-h-[56px] flex items-center justify-between gap-3 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-4 py-3 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] dark:bg-[#171717] text-[#2563EB] dark:text-[#FFA500] border border-[#BFDBFE] dark:border-[#333333]">
+                    <ListPlus className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      {t.media.createPlaylist}
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-[#BDBDBD] truncate">
+                      {lang === 'ha'
+                        ? 'Haɗa karatuttukan sauti ko bidiyo a wuri guda'
+                        : lang === 'ar'
+                          ? 'اجمع الدروس الصوتية والمرئية في قائمة خاصة'
+                          : 'Organize audio or video lessons in one collection'}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[#475569] dark:text-[#BDBDBD]" />
+              </button>
+
+              <div className="grid grid-cols-2 gap-2.5 ht-stagger-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    setQuickMenuOpen(false);
+                    if (onOpenAdhkarTab) onOpenAdhkarTab('tasbih');
+                    else onNavigate('adhkar');
+                  }}
+                  className="ht-card-interactive min-h-[54px] flex items-center gap-2.5 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2.5 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                >
+                  <Sparkles className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
+                  <span className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] truncate">
+                    {t.adhkar.tasbihTitle}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    setQuickMenuOpen(false);
+                    if (onOpenAdhkarTab) onOpenAdhkarTab('quiz');
+                    else onNavigate('adhkar');
+                  }}
+                  className="ht-card-interactive min-h-[54px] flex items-center gap-2.5 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-3.5 py-2.5 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                >
+                  <HelpCircle className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
+                  <span className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF] truncate">
+                    {lang === 'ha'
+                      ? 'Tambayoyin Ilimi'
+                      : lang === 'ar'
+                        ? 'اختبار إسلامي'
+                        : 'Islamic Quiz'}
+                  </span>
+                </button>
+              </div>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerHaptic('light');
+                    setQuickMenuOpen(false);
+                    onNavigate('admin');
+                  }}
+                  className="ht-card-interactive ht-stagger-4 w-full min-h-[48px] flex items-center justify-between rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] px-4 py-2.5 text-start hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                    <Shield className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+                    <span>{t.nav.admin}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[#475569] dark:text-[#BDBDBD]" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

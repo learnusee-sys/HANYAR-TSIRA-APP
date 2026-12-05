@@ -24,6 +24,7 @@ import {
   mergeQuizQuestions,
   readCachedCustomQuizQuestions,
 } from '../data/islamicQuiz';
+import { recordQuizAnswered } from '../lib/ibadahTracker';
 import { triggerHaptic } from '../lib/native';
 import {
   calculatePrayerSchedule,
@@ -370,6 +371,7 @@ export function AdhkarPage({
 
   useEffect(() => {
     localStorage.setItem('ht_tasbih_daily', JSON.stringify({ date: todayKey, total: dailyTotal }));
+    window.dispatchEvent(new Event('ht-ibadah-updated'));
     setTasbihHistory((prev) => {
       const next = { ...prev, [todayKey]: dailyTotal };
       try {
@@ -383,6 +385,7 @@ export function AdhkarPage({
 
   useEffect(() => {
     localStorage.setItem('ht_dhikr_streak', JSON.stringify(streak));
+    window.dispatchEvent(new Event('ht-ibadah-updated'));
   }, [streak]);
 
   useEffect(() => {
@@ -942,6 +945,7 @@ export function AdhkarPage({
                       onClick={() => {
                         void triggerHaptic(isCorrect ? 'medium' : 'light');
                         setQuizSelected(idx);
+                        recordQuizAnswered(isCorrect);
                         if (isCorrect) setQuizScore((s) => s + 1);
                       }}
                       className={`ht-card-interactive w-full rounded-xl border px-4 py-3 text-start text-sm font-semibold transition-colors cursor-pointer disabled:cursor-default ${cls}`}
