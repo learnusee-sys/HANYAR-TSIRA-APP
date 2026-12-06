@@ -1017,9 +1017,9 @@ export function ReelsPage({
                     </div>
                   </div>
 
-                  {/* Overlay Scrim + Bottom Info + Right Action Column */}
-                  <div className="relative z-10 pointer-events-none flex items-end justify-between gap-3 bg-black/70 p-4 pb-5">
-                    <div className="pointer-events-auto min-w-0 flex-1 space-y-2">
+                  {/* Bottom Info + Right Action Column (transparent over video) */}
+                  <div className="relative z-10 pointer-events-none flex items-end justify-between gap-3 p-3.5 pb-5">
+                    <div className="pointer-events-auto min-w-0 flex-1 space-y-2 rounded-xl bg-black/55 px-3 py-2.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
@@ -1065,7 +1065,7 @@ export function ReelsPage({
                     </div>
 
                     {/* Right Side Action Column */}
-                    <div className="pointer-events-auto flex flex-col items-center gap-3.5 shrink-0 pb-1">
+                    <div className="pointer-events-auto flex flex-col items-center gap-3.5 shrink-0 pb-1 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
                       <button
                         type="button"
                         onClick={() => void toggleLike(reel)}
@@ -1122,7 +1122,7 @@ export function ReelsPage({
                           if (requireAuth()) setReportReel(reel);
                         }}
                         aria-label={t.reels.report}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[#CBD5E1] dark:text-[#BDBDBD] hover:text-[#60A5FA] dark:hover:text-[#FFA500] cursor-pointer"
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[#E2E8F0] hover:text-[#60A5FA] dark:hover:text-[#FFA500] cursor-pointer"
                       >
                         <Flag className="h-5 w-5" />
                       </button>
