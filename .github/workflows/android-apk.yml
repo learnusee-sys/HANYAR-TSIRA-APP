@@ -131,6 +131,12 @@ jobs:
           const manifestPath = path.join("android", "app", "src", "main", "AndroidManifest.xml");
           if (fs.existsSync(manifestPath)) {
             let xml = fs.readFileSync(manifestPath, "utf8");
+            if (!xml.includes("android.permission.POST_NOTIFICATIONS")) {
+              xml = xml.replace(
+                "<application",
+                '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n\n    <application'
+              );
+            }
             if (!xml.includes("com.hanyartsira.app")) {
               const intentFilter = [
                 '            <intent-filter>',
@@ -141,8 +147,8 @@ jobs:
                 '            </intent-filter>'
               ].join("\n");
               xml = xml.replace("</activity>", `${intentFilter}\n        </activity>`);
-              fs.writeFileSync(manifestPath, xml, "utf8");
             }
+            fs.writeFileSync(manifestPath, xml, "utf8");
           }
 
           const buildGradlePath = path.join("android", "app", "build.gradle");

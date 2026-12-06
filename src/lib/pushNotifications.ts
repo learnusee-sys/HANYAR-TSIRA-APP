@@ -1,5 +1,7 @@
+import { LocalNotifications } from '@capacitor/local-notifications';
 import type { LanguageCode } from '../types/database';
 import { getTodaysSunnahChallenge, todayIsoDate } from './communityTools';
+import { isNativeMobileApp } from './native';
 import {
   calculatePrayerSchedule,
   getSavedPrayerLocation,
@@ -27,10 +29,69 @@ export interface LiveAlertPayload {
 }
 
 const PREF_KEY = 'ht_phone_alerts_enabled_v1';
+const NATIVE_PERM_CACHE_KEY = 'ht_native_notif_perm_v1';
 const SEEN_CURSOR_KEY = 'ht_seen_media_cursor_v1';
 const SENT_REMINDERS_KEY = 'ht_sent_periodic_reminders_v1';
 const LAST_GENTLE_TIP_TS_KEY = 'ht_last_gentle_tip_ts_v1';
+const ANDROID_CHANNEL_ID = 'hanyar-tsira-alerts';
 const LOGO_ICON = './apple-touch-icon.png';
+
+let nativeChannelReady = false;
+let nativeNotifSeq = Math.floor(Date.now() % 100000) + 1000;
+
+function mapCapacitorPermission(display?: string): NotificationPermission {
+  if (display === 'granted') return 'granted';
+  if (display === 'denied') return 'denied';
+  return 'default';
+}
+
+function readCachedNativePermission(): NotificationPermission {
+  try {
+    const val = localStorage.getItem(NATIVE_PERM_CACHE_KEY);
+    if (val === 'granted' || val === 'denied' || val === 'default') return val;
+  } catch {
+    // ignore
+  }
+  return 'default';
+}
+
+function writeCachedNativePermission(perm: NotificationPermission) {
+  try {
+    localStorage.setItem(NATIVE_PERM_CACHE_KEY, perm);
+  } catch {
+    // ignore
+  }
+}
+
+function nextNativeNotificationId(tag?: string): number {
+  nativeNotifSeq = (nativeNotifSeq + 1) % 2147480000;
+  if (nativeNotifSeq < 1000) nativeNotifSeq = 1000;
+  if (!tag) return nativeNotifSeq;
+  let hash = 0;
+  for (let i = 0; i < tag.length; i++) {
+    hash = (hash * 31 + tag.charCodeAt(i)) | 0;
+  }
+  const abs = Math.abs(hash) % 2000000000;
+  return abs >= 1000 ? abs : nativeNotifSeq;
+}
+
+async function ensureAndroidNotificationChannel(): Promise<void> {
+  if (!isNativeMobileApp() || nativeChannelReady) return;
+  try {
+    await LocalNotifications.createChannel({
+      id: ANDROID_CHANNEL_ID,
+      name: 'Hanyar Tsira Alerts',
+      description: 'Prayer times, new lectures, and daily Islamic reminders',
+      importance: 4,
+      visibility: 1,
+      vibration: true,
+      lights: true,
+    });
+    nativeChannelReady = true;
+  } catch {
+    // Channel creation is Android-only; ignore cleanly on iOS or unsupported runtimes
+  }
+}
 
 interface SeenCursors {
   audios?: string;
@@ -79,12 +140,28 @@ function markSentReminderKey(key: string) {
 }
 
 export function isPhoneNotificationSupported(): boolean {
+  if (isNativeMobileApp()) return true;
   return typeof window !== 'undefined' && 'Notification' in window;
 }
 
 export function getPhoneNotificationPermission(): NotificationPermission | 'unsupported' {
-  if (!isPhoneNotificationSupported()) return 'unsupported';
+  if (isNativeMobileApp()) return readCachedNativePermission();
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
   return Notification.permission;
+}
+
+export async function syncPhoneNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
+  if (isNativeMobileApp()) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      const mapped = mapCapacitorPermission(status.display);
+      writeCachedNativePermission(mapped);
+      return mapped;
+    } catch {
+      return readCachedNativePermission();
+    }
+  }
+  return getPhoneNotificationPermission();
 }
 
 export function isPhoneAlertsEnabled(): boolean {
@@ -92,7 +169,7 @@ export function isPhoneAlertsEnabled(): boolean {
   try {
     const pref = localStorage.getItem(PREF_KEY);
     if (pref === '0') return false;
-    return isPhoneNotificationSupported() && Notification.permission === 'granted';
+    return isPhoneNotificationSupported() && getPhoneNotificationPermission() === 'granted';
   } catch {
     return false;
   }
@@ -111,9 +188,6 @@ export async function showNativePhoneNotification(payload: {
   body: string;
   tag?: string;
 }): Promise<boolean> {
-  if (!isPhoneNotificationSupported()) return false;
-  if (Notification.permission !== 'granted') return false;
-
   const pref = (() => {
     try {
       return localStorage.getItem(PREF_KEY);
@@ -122,6 +196,38 @@ export async function showNativePhoneNotification(payload: {
     }
   })();
   if (pref === '0') return false;
+
+  if (isNativeMobileApp()) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      const mapped = mapCapacitorPermission(status.display);
+      writeCachedNativePermission(mapped);
+      if (mapped !== 'granted') return false;
+
+      await ensureAndroidNotificationChannel();
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: nextNativeNotificationId(payload.tag),
+            title: payload.title,
+            body: payload.body,
+            largeBody: payload.body,
+            channelId: ANDROID_CHANNEL_ID,
+            foreground: true,
+            autoCancel: true,
+            isExactNotification: false,
+            schedule: { at: new Date(Date.now() + 250) },
+          },
+        ],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
 
   const options: NotificationOptions = {
     body: payload.body,
@@ -177,16 +283,31 @@ export async function requestPhoneAlertPermission(lang: LanguageCode): Promise<{
   granted: boolean;
   permission: NotificationPermission | 'unsupported';
 }> {
-  if (!isPhoneNotificationSupported()) {
-    return { granted: false, permission: 'unsupported' };
-  }
+  let perm: NotificationPermission | 'unsupported' = 'unsupported';
 
-  let perm = Notification.permission;
-  if (perm === 'default') {
+  if (isNativeMobileApp()) {
     try {
-      perm = await Notification.requestPermission();
+      await ensureAndroidNotificationChannel();
+      let status = await LocalNotifications.checkPermissions();
+      if (status.display !== 'granted') {
+        status = await LocalNotifications.requestPermissions();
+      }
+      perm = mapCapacitorPermission(status.display);
+      writeCachedNativePermission(perm);
     } catch {
-      perm = Notification.permission;
+      perm = readCachedNativePermission();
+    }
+  } else {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      return { granted: false, permission: 'unsupported' };
+    }
+    perm = Notification.permission;
+    if (perm === 'default') {
+      try {
+        perm = await Notification.requestPermission();
+      } catch {
+        perm = Notification.permission;
+      }
     }
   }
 

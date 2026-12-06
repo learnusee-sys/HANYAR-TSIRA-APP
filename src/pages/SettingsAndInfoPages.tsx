@@ -50,6 +50,7 @@ import {
   isPhoneNotificationSupported,
   requestPhoneAlertPermission,
   setPhoneAlertsEnabledPreference,
+  syncPhoneNotificationPermission,
 } from '../lib/pushNotifications';
 import { formatDuration, formatFileSize, isSafeHttpUrl, supabase } from '../lib/supabase';
 import { resolveSocialVideoUrl } from '../lib/socialMedia';
@@ -98,6 +99,13 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
     setOfflineCount(getSavedOfflineAudios().length);
     setOfflineBytes(getTotalOfflineBytes());
   }, [offlineSavedIds]);
+
+  useEffect(() => {
+    void syncPhoneNotificationPermission().then((perm) => {
+      setNotifPerm(perm);
+      setPhoneAlertsOn(perm === 'granted' && isPhoneAlertsEnabled());
+    });
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -301,6 +309,16 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
           >
             {lang === 'ha' ? 'Gwada Sanarwa' : lang === 'ar' ? 'تجربة الإشعار' : 'Send Test Alert'}
           </button>
+
+          {notifPerm === 'denied' && (
+            <span className="text-[11px] font-medium text-[#DC2626] dark:text-[#FFA500]">
+              {lang === 'ha'
+                ? 'An hana izinin sanarwa a waya — shiga Settings -> Apps -> Hanyar Tsira -> Notifications don kunnawa.'
+                : lang === 'ar'
+                  ? 'تم حظر الإشعارات في إعدادات الجهاز — فعّلها من إعدادات التطبيق في هاتفك.'
+                  : 'Notifications blocked in device settings. Open Phone Settings -> Apps -> Hanyar Tsira -> Notifications to allow.'}
+            </span>
+          )}
 
           {!isPhoneNotificationSupported() && (
             <span className="text-[11px] text-[#64748B] dark:text-[#BDBDBD]">
@@ -633,6 +651,13 @@ export function NotificationsPage() {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [alertsOn, setAlertsOn] = useState(() => isPhoneAlertsEnabled());
+  const [alertFeedback, setAlertFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    void syncPhoneNotificationPermission().then((perm) => {
+      setAlertsOn(perm === 'granted' && isPhoneAlertsEnabled());
+    });
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -673,8 +698,32 @@ export function NotificationsPage() {
             <button
               type="button"
               onClick={async () => {
+                setAlertFeedback(null);
                 const res = await requestPhoneAlertPermission(lang);
                 setAlertsOn(res.granted);
+                if (res.granted) {
+                  setAlertFeedback(
+                    lang === 'ha'
+                      ? 'An kunna sanarwar waya yanzu.'
+                      : lang === 'ar'
+                        ? 'تم تفعيل إشعارات الهاتف بنجاح.'
+                        : 'Phone notifications enabled.'
+                  );
+                } else if (res.permission === 'denied') {
+                  setAlertFeedback(
+                    lang === 'ha'
+                      ? 'An hana izinin sanarwa a waya. Shiga Settings -> Apps -> Hanyar Tsira -> Notifications don kunnawa.'
+                      : lang === 'ar'
+                        ? 'تم رفض إذن الإشعارات. يرجى تفعيله من إعدادات التطبيق في الهاتف.'
+                        : 'Notification permission is blocked in device settings. Enable it under Settings -> Apps -> Hanyar Tsira -> Notifications.'
+                  );
+                } else {
+                  setAlertFeedback(
+                    lang === 'ha'
+                      ? 'Sanarwar cikin app tana aiki.'
+                      : 'In-app alerts are active.'
+                  );
+                }
               }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#FFA500]/40 bg-[#EFF6FF] dark:bg-[#FFA500]/10 px-3.5 py-2 text-xs font-bold text-[#2563EB] dark:text-[#FFA500] cursor-pointer"
             >
@@ -700,6 +749,12 @@ export function NotificationsPage() {
           )}
         </div>
       </div>
+
+      {alertFeedback && (
+        <p className="rounded-xl border border-[#DBEAFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#171717] px-3.5 py-2 text-xs font-semibold text-[#2563EB] dark:text-[#FFA500]">
+          {alertFeedback}
+        </p>
+      )}
 
       {loading ? (
         <p className="text-sm text-[#475569] dark:text-[#BDBDBD]">Loading notifications...</p>
