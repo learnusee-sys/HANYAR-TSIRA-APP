@@ -49,7 +49,53 @@ jobs:
           VITE_BASE_PATH: ./
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-        run: npm run build
+        run: |
+          export VITE_APP_VERSION="$(node -p "require('./package.json').version")"
+          npm run build
+
+      - name: Configure live auto-update URL (when GitHub Pages is active)
+        env:
+          CUSTOM_LIVE_URL: ${{ vars.VITE_LIVE_APP_URL }}
+          REPO_FULL: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          node << 'EOF'
+          const fs = require("fs");
+          const { execFileSync } = require("child_process");
+
+          let liveUrl = (process.env.CUSTOM_LIVE_URL || "").trim();
+          if (!liveUrl && process.env.REPO_FULL && process.env.REPO_OWNER) {
+            const owner = process.env.REPO_OWNER;
+            const repoName = process.env.REPO_FULL.split("/")[1] || "";
+            const candidate =
+              repoName.toLowerCase() === `${owner.toLowerCase()}.github.io`
+                ? `https://${owner}.github.io/`
+                : `https://${owner}.github.io/${repoName}/`;
+            try {
+              execFileSync("curl", ["-fsSLI", "--max-time", "8", candidate], { stdio: "ignore" });
+              liveUrl = candidate;
+            } catch {
+              liveUrl = "";
+            }
+          }
+
+          if (liveUrl && /^https:\/\//i.test(liveUrl)) {
+            const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+            const parsed = new URL(liveUrl);
+            const allow = new Set(Array.isArray(cfg.server?.allowNavigation) ? cfg.server.allowNavigation : []);
+            allow.add(parsed.hostname);
+            cfg.server = {
+              ...(cfg.server || {}),
+              url: liveUrl,
+              cleartext: false,
+              allowNavigation: Array.from(allow),
+            };
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2) + "\n", "utf8");
+            console.log("APK configured for automatic live updates from:", liveUrl);
+          } else {
+            console.log("GitHub Pages URL not active yet; building APK with bundled offline assets.");
+          }
+          EOF
 
       - name: Add Android project and sync assets
         run: |
@@ -58,7 +104,9 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure app icon and OAuth deep link
+      - name: Configure app icon, versioning, and OAuth deep link
+        env:
+          RUN_NUM: ${{ github.run_number }}
         run: |
           node << 'EOF'
           const fs = require("fs");
@@ -95,6 +143,17 @@ jobs:
               xml = xml.replace("</activity>", `${intentFilter}\n        </activity>`);
               fs.writeFileSync(manifestPath, xml, "utf8");
             }
+          }
+
+          const buildGradlePath = path.join("android", "app", "build.gradle");
+          if (fs.existsSync(buildGradlePath)) {
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const versionName = (pkg.version || "2.1.0").trim();
+            const versionCode = parseInt(process.env.RUN_NUM || "1", 10) || 1;
+            let gradle = fs.readFileSync(buildGradlePath, "utf8");
+            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+            gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+            fs.writeFileSync(buildGradlePath, gradle, "utf8");
           }
           EOF
 

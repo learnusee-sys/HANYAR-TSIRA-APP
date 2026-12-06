@@ -36,8 +36,15 @@ To build only the web & PWA bundle locally:
 npm run mobile:build
 ```
 
+### Optional: Automatic Live APK Updates (OTA via GitHub Pages)
+When GitHub Pages is active on your repository (or when you set an optional `VITE_LIVE_APP_URL` repository variable in GitHub Actions), `android-apk.yml` automatically configures the APK to load and cache updates live from your deployed URL via Workbox Service Worker. Future code/UI updates then apply automatically without users reinstalling the APK.
+
+You can also publish a version notice anytime under **Admin → Settings → Notify Downloaded APK Users of New Update** (`latest_app_version` + `android_apk_url`) so any user on an older offline APK gets an in-app **Download Update** banner.
+
 ---
 
 ## Takaitaccen Bayani (Hausa)
-1. Da zarar ka yi **Push changes to GitHub**, GitHub zai gina shafin **PWA** kuma ya samar da **Android APK** mai sauƙin saukewa a cikin **Actions → Build Hanyar Tsira Android APK → Artifacts**.
-2. Idan kana son gina Google Sign-In a cikin wayar Android APK, ƙara `com.hanyartsira.app://auth/callback` a cikin **Supabase → Authentication → URL Configuration → Redirect URLs**.
+1. Da zarar ka yi **Push changes to GitHub**, GitHub zai gina shafin **PWA** kuma ya samar da **Android APK** mai sauƙin saukewa a cikin **Releases** ko **Actions → Build Hanyar Tsira Android APK**.
+2. Idan GitHub Pages yana kunne (ko ka sa `VITE_LIVE_APP_URL` a GitHub Variables), sabon APK ɗin zai riƙa karɓar sabon update ta atomatik kamar PWA ba tare da an sake sauke APK ba.
+3. Haka zalika a **Admin → Settings**, za ka iya sanya sabon lambar sigar app (`Latest Published App Version`) da link ɗin APK domin duk wanda ke da tsohon APK ya ga sanarwar **Sabon Update Ya Fito** a cikin app ɗin kai tsaye.
+4. Idan kana son gina Google Sign-In a cikin wayar Android APK, ƙara `com.hanyartsira.app://auth/callback` a cikin **Supabase → Authentication → URL Configuration → Redirect URLs**.

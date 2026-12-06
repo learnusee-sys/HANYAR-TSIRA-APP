@@ -29,6 +29,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       window.addEventListener('online', triggerCheck);
     },
     onNeedRefresh() {
+      window.dispatchEvent(new CustomEvent('ht-sw-need-refresh'));
       void updateSW(true);
     },
   });

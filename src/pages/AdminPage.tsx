@@ -43,6 +43,7 @@ import {
   resolvePermissionsForAdmin,
   saveAdminPermissionOverride,
 } from '../lib/adminPermissions';
+import { CURRENT_APP_VERSION } from '../lib/appVersion';
 import { formatCompactCount, supabase } from '../lib/supabase';
 import type {
   AdminRole,
@@ -179,6 +180,8 @@ export function AdminPage() {
     youtube_url: '',
     telegram_url: '',
     android_apk_url: '',
+    latest_app_version: '',
+    update_notes: '',
   });
   const [savingIdentity, setSavingIdentity] = useState(false);
   const [identityFeedback, setIdentityFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
@@ -332,6 +335,8 @@ export function AdminPage() {
         youtube_url: val.youtube_url || '',
         telegram_url: val.telegram_url || '',
         android_apk_url: val.android_apk_url || '',
+        latest_app_version: val.latest_app_version || '',
+        update_notes: val.update_notes || '',
       });
     }
   }, []);
@@ -799,6 +804,8 @@ export function AdminPage() {
       youtube_url: identity.youtube_url.trim(),
       telegram_url: identity.telegram_url.trim(),
       android_apk_url: (identity.android_apk_url || '').trim(),
+      latest_app_version: (identity.latest_app_version || '').trim(),
+      update_notes: (identity.update_notes || '').trim(),
     };
 
     const { error } = await supabase.from('application_settings').upsert(
@@ -1895,16 +1902,72 @@ export function AdminPage() {
 
               <label className="block space-y-1">
                 <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
-                  Direct Android APK Download URL (used in Invite Friends)
+                  Direct Android APK Download URL (used in Invite Friends & Update Banner)
                 </span>
                 <input
                   type="url"
                   value={identity.android_apk_url || ''}
                   onChange={(e) => setIdentity((p) => ({ ...p, android_apk_url: e.target.value }))}
-                  placeholder="https://www.dropbox.com/.../hanyar-tsira.apk?dl=1"
+                  placeholder="https://github.com/USER/REPO/releases/latest/download/Hanyar-Tsira.apk"
                   className={INPUT_CLS}
                 />
               </label>
+
+              <div className="rounded-xl border border-[#DBEAFE] dark:border-[#262626] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                      Notify Downloaded APK Users of New Update
+                    </p>
+                    <p className="text-[11px] text-[#475569] dark:text-[#BDBDBD] tabular-nums">
+                      Current build running here: v{CURRENT_APP_VERSION}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setIdentity((p) => ({
+                        ...p,
+                        latest_app_version: CURRENT_APP_VERSION,
+                        update_notes:
+                          p.update_notes ||
+                          'Sabon update mai gyaran Al-Kur’ani, sanarwa da sauran gyare-gyare ya fito. Ku sauke sabon APK.',
+                      }))
+                    }
+                    className="rounded-lg border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] px-2.5 py-1 text-[11px] font-bold text-[#2563EB] dark:text-[#FFA500] hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+                  >
+                    Publish v{CURRENT_APP_VERSION}
+                  </button>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                    Latest Published App Version (e.g. 2.1.0)
+                  </span>
+                  <input
+                    type="text"
+                    value={identity.latest_app_version || ''}
+                    onChange={(e) =>
+                      setIdentity((p) => ({ ...p, latest_app_version: e.target.value }))
+                    }
+                    placeholder={CURRENT_APP_VERSION}
+                    className={INPUT_CLS}
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[#475569] dark:text-[#BDBDBD]">
+                    Update Release Notes (shown on older APKs)
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={identity.update_notes || ''}
+                    onChange={(e) => setIdentity((p) => ({ ...p, update_notes: e.target.value }))}
+                    placeholder="What changed in this update..."
+                    className={INPUT_CLS}
+                  />
+                </label>
+              </div>
 
               {identityFeedback && (
                 <p

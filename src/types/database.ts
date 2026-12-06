@@ -334,6 +334,8 @@ export interface PlatformIdentitySettings {
   youtube_url: string;
   telegram_url: string;
   android_apk_url?: string;
+  latest_app_version?: string;
+  update_notes?: string;
 }
 
 

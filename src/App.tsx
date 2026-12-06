@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { BismillahSplash } from './components/BismillahSplash';
 import { InviteFriendsModal } from './components/InviteFriendsModal';
 import { type AppRoute, Layout } from './components/Layout';
@@ -404,6 +405,7 @@ function HanyarTsiraApp() {
   return (
     <>
       <BismillahSplash />
+      <AppUpdateBanner onOpenInvite={() => setInviteOpen(true)} />
       <LiveNotificationBanner
         onNavigate={navigate}
         onOpenVideo={(vid) => openVideo(vid)}
