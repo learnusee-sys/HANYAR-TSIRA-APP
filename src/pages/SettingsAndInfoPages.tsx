@@ -52,6 +52,7 @@ import {
   setPhoneAlertsEnabledPreference,
   syncPhoneNotificationPermission,
 } from '../lib/pushNotifications';
+import { parseNotificationContent } from '../lib/notificationLinks';
 import { formatDuration, formatFileSize, isSafeHttpUrl, supabase } from '../lib/supabase';
 import { resolveSocialVideoUrl } from '../lib/socialMedia';
 import type {
@@ -647,11 +648,17 @@ export function SettingsPage({ onNavigate }: { onNavigate?: (route: AppRoute) =>
 }
 
 export function NotificationsPage() {
-  const { user, lang, t, refreshCounts } = useAuth();
+  const { user, isAdmin, adminRoleName, hasAdminPermission, lang, t, refreshCounts } = useAuth();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [alertsOn, setAlertsOn] = useState(() => isPhoneAlertsEnabled());
   const [alertFeedback, setAlertFeedback] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const canManageBroadcasts = Boolean(
+    isAdmin && (adminRoleName === 'super_admin' || hasAdminPermission('broadcasts'))
+  );
 
   useEffect(() => {
     void syncPhoneNotificationPermission().then((perm) => {
@@ -676,6 +683,16 @@ export function NotificationsPage() {
       });
   }, [user]);
 
+  const markAsRead = async (n: NotificationItem) => {
+    if (n.is_read) return;
+    await supabase
+      .from('notifications')
+      .update({ is_read: true, read_at: new Date().toISOString() })
+      .eq('id', n.id);
+    setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+    await refreshCounts();
+  };
+
   const markAllRead = async () => {
     if (!user) return;
     await supabase
@@ -686,6 +703,60 @@ export function NotificationsPage() {
     setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
     await refreshCounts();
   };
+
+  const deleteNotification = async (n: NotificationItem, deleteForAll = false) => {
+    if (!user) return;
+    setDeletingId(n.id);
+    setAlertFeedback(null);
+
+    try {
+      if (deleteForAll && canManageBroadcasts && n.entity_type === 'broadcast' && n.entity_id) {
+        const { error: nErr } = await supabase
+          .from('notifications')
+          .delete()
+          .eq('entity_type', 'broadcast')
+          .eq('entity_id', n.entity_id);
+        if (nErr) throw nErr;
+
+        await supabase
+          .from('notification_broadcasts')
+          .delete()
+          .eq('id', n.entity_id);
+
+        setItems((prev) =>
+          prev.filter(
+            (x) => !(x.entity_type === 'broadcast' && x.entity_id === n.entity_id) && x.id !== n.id
+          )
+        );
+        setAlertFeedback(
+          lang === 'ha'
+            ? 'An goge wannan sanarwa ga dukkan masu amfani.'
+            : lang === 'ar'
+              ? 'تم حذف هذا الإشعار لجميع المستخدمين.'
+              : 'Notification deleted for all users.'
+        );
+      } else {
+        const { error } = await supabase.from('notifications').delete().eq('id', n.id);
+        if (error) throw error;
+        setItems((prev) => prev.filter((x) => x.id !== n.id));
+      }
+      setConfirmDeleteId(null);
+      await refreshCounts();
+    } catch (err) {
+      setAlertFeedback(
+        err instanceof Error
+          ? err.message
+          : lang === 'ha'
+            ? 'An kasa goge sanarwar.'
+            : 'Unable to delete notification.'
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const defaultOpenLinkText =
+    lang === 'ha' ? 'Bude Link' : lang === 'ar' ? 'فتح الرابط' : 'Open Link';
 
   return (
     <div className="max-w-3xl space-y-4">
@@ -765,30 +836,145 @@ export function NotificationsPage() {
         </div>
       ) : (
         <div className="space-y-2.5">
-          {items.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              onClick={async () => {
-                if (!n.is_read) {
-                  await supabase
-                    .from('notifications')
-                    .update({ is_read: true, read_at: new Date().toISOString() })
-                    .eq('id', n.id);
-                  setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
-                  await refreshCounts();
-                }
-              }}
-              className={`w-full rounded-xl border p-4 text-start transition-colors cursor-pointer ${
-                n.is_read
-                  ? 'border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]'
-                  : 'border-[#2563EB] dark:border-[#FFA500] bg-[#EFF6FF] dark:bg-[#FFA500]/10'
-              }`}
-            >
-              <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">{n.title}</p>
-              {n.body && <p className="text-xs text-[#475569] dark:text-[#BDBDBD] mt-1">{n.body}</p>}
-            </button>
-          ))}
+          {items.map((n) => {
+            const parsed = parseNotificationContent(n.body, defaultOpenLinkText);
+            const isBroadcastAdmin =
+              canManageBroadcasts && n.entity_type === 'broadcast' && Boolean(n.entity_id);
+            const isConfirming = confirmDeleteId === n.id;
+            const isDeleting = deletingId === n.id;
+
+            return (
+              <div
+                key={n.id}
+                onClick={() => void markAsRead(n)}
+                className={`w-full rounded-xl border p-4 text-start transition-colors cursor-pointer space-y-2.5 ${
+                  n.is_read
+                    ? 'border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]'
+                    : 'border-[#2563EB] dark:border-[#FFA500] bg-[#EFF6FF] dark:bg-[#FFA500]/10'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] break-words">
+                      {n.title}
+                    </p>
+                    <p className="text-[11px] text-[#64748B] dark:text-[#9E9E9E] mt-0.5">
+                      {new Date(n.created_at).toLocaleString()}
+                    </p>
+                  </div>
+
+                  {!isConfirming ? (
+                    <button
+                      type="button"
+                      disabled={isDeleting}
+                      aria-label={lang === 'ha' ? 'Goge sanarwa' : 'Delete notification'}
+                      title={lang === 'ha' ? 'Goge sanarwa' : 'Delete notification'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isBroadcastAdmin) {
+                          setConfirmDeleteId(n.id);
+                        } else {
+                          void deleteNotification(n, false);
+                        }
+                      }}
+                      className="min-h-[34px] min-w-[34px] rounded-lg border border-[#DBEAFE] dark:border-[#333333] flex items-center justify-center text-[#64748B] dark:text-[#9E9E9E] hover:text-red-600 dark:hover:text-red-400 hover:border-red-300 dark:hover:border-red-800 shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      {isDeleting ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  ) : (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex flex-wrap items-center justify-end gap-1.5 shrink-0"
+                    >
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => void deleteNotification(n, false)}
+                        className="rounded-lg border border-[#CBD5E1] dark:border-[#333333] px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] dark:text-[#FFFFFF] cursor-pointer disabled:opacity-50"
+                      >
+                        {lang === 'ha' ? 'A nawa' : lang === 'ar' ? 'لي فقط' : 'For me'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => void deleteNotification(n, true)}
+                        className="rounded-lg bg-red-600 hover:bg-red-700 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer disabled:opacity-50"
+                      >
+                        {isDeleting
+                          ? '...'
+                          : lang === 'ha'
+                            ? 'Wa kowa'
+                            : lang === 'ar'
+                              ? 'للجميع'
+                              : 'For everyone'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[#64748B] dark:text-[#9E9E9E] cursor-pointer"
+                      >
+                        {lang === 'ha' ? 'Soke' : lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {parsed.segments.length > 0 && (
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD] leading-relaxed whitespace-pre-line break-words">
+                    {parsed.segments.map((seg, idx) =>
+                      seg.type === 'link' && seg.url ? (
+                        <a
+                          key={`${n.id}-seg-${idx}`}
+                          href={seg.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void markAsRead(n);
+                          }}
+                          className="font-semibold text-[#2563EB] dark:text-[#FFA500] underline break-all hover:opacity-85"
+                        >
+                          {seg.value}
+                        </a>
+                      ) : (
+                        <span key={`${n.id}-seg-${idx}`}>{seg.value}</span>
+                      )
+                    )}
+                  </p>
+                )}
+
+                {parsed.actionLinks.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {parsed.actionLinks.map((lnk) => (
+                      <a
+                        key={`${n.id}-${lnk.url}`}
+                        href={lnk.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void markAsRead(n);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-3.5 py-2 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B]"
+                      >
+                        {lnk.isApkLink ? (
+                          <Download className="h-3.5 w-3.5 shrink-0" />
+                        ) : (
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span>{lnk.label}</span>
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

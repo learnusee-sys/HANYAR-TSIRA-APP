@@ -5,12 +5,15 @@ import {
   Bell,
   ChevronRight,
   Clock,
+  Download,
+  ExternalLink,
   Film,
   Flag,
   Globe,
   Headphones,
   Heart,
   LayoutDashboard,
+  Link2,
   Loader2,
   Menu,
   PlaySquare,
@@ -44,7 +47,12 @@ import {
   saveAdminPermissionOverride,
 } from '../lib/adminPermissions';
 import { CURRENT_APP_VERSION } from '../lib/appVersion';
-import { formatCompactCount, supabase } from '../lib/supabase';
+import {
+  formatBroadcastBodyWithLink,
+  normalizeHttpUrl,
+  parseNotificationContent,
+} from '../lib/notificationLinks';
+import { formatCompactCount, isSafeHttpUrl, supabase } from '../lib/supabase';
 import type {
   AdminRole,
   AdminUserRecord,
@@ -80,6 +88,17 @@ interface AdminLogRow {
   action: string;
   target_type: string | null;
   target_id: string | null;
+  created_at: string;
+}
+
+interface NotificationBroadcastRow {
+  id: string;
+  title_en: string;
+  body_en: string;
+  action_url: string | null;
+  sent_count: number;
+  status: string;
+  sent_at: string | null;
   created_at: string;
 }
 
@@ -160,8 +179,14 @@ export function AdminPage() {
   // Broadcast state
   const [bcTitle, setBcTitle] = useState('');
   const [bcBody, setBcBody] = useState('');
+  const [bcLinkUrl, setBcLinkUrl] = useState('');
+  const [bcLinkLabel, setBcLinkLabel] = useState('');
   const [bcFeedback, setBcFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [bcSending, setBcSending] = useState(false);
+  const [broadcastsList, setBroadcastsList] = useState<NotificationBroadcastRow[]>([]);
+  const [loadingBroadcasts, setLoadingBroadcasts] = useState(false);
+  const [confirmDeleteBroadcastId, setConfirmDeleteBroadcastId] = useState<string | null>(null);
+  const [deletingBroadcastId, setDeletingBroadcastId] = useState<string | null>(null);
 
   // Maintenance / App Settings
   const [mTitleEn, setMTitleEn] = useState(maintenance?.title_en || '');
@@ -341,6 +366,17 @@ export function AdminPage() {
     }
   }, []);
 
+  const loadBroadcasts = useCallback(async () => {
+    setLoadingBroadcasts(true);
+    const { data } = await supabase
+      .from('notification_broadcasts')
+      .select('id, title_en, body_en, action_url, sent_count, status, sent_at, created_at')
+      .order('created_at', { ascending: false })
+      .limit(30);
+    setBroadcastsList((data as NotificationBroadcastRow[]) || []);
+    setLoadingBroadcasts(false);
+  }, []);
+
   useEffect(() => {
     if (!isAdmin || !allowedTabs.includes(tab)) return;
     if (tab === 'dashboard') void loadDashboard();
@@ -352,6 +388,10 @@ export function AdminPage() {
       void loadAdmins();
     }
     if (tab === 'moderation') void loadReports();
+    if (tab === 'broadcasts') {
+      void loadBroadcasts();
+      void loadPlatformIdentity();
+    }
     if (tab === 'settings') void loadPlatformIdentity();
     if (tab === 'logs') void loadLogs();
   }, [
@@ -363,6 +403,7 @@ export function AdminPage() {
     loadUsers,
     loadAdmins,
     loadReports,
+    loadBroadcasts,
     loadPlatformIdentity,
     loadLogs,
   ]);
@@ -736,13 +777,29 @@ export function AdminPage() {
     if ((!hasAdminPermission('broadcasts') && !isSuperAdmin) || !bcTitle.trim() || !bcBody.trim()) {
       return;
     }
+
+    let normalizedLink: string | null = null;
+    if (bcLinkUrl.trim()) {
+      normalizedLink = normalizeHttpUrl(bcLinkUrl);
+      if (!normalizedLink) {
+        setBcFeedback({
+          type: 'err',
+          text: 'Please enter a valid http:// or https:// link URL (for example an APK download link).',
+        });
+        return;
+      }
+    }
+
+    const finalBody = formatBroadcastBodyWithLink(bcBody, normalizedLink, bcLinkLabel);
+
     setBcSending(true);
     setBcFeedback(null);
     const { data: bcRow, error } = await supabase
       .from('notification_broadcasts')
       .insert({
         title_en: bcTitle.trim(),
-        body_en: bcBody.trim(),
+        body_en: finalBody,
+        action_url: normalizedLink,
         target_audience: 'all',
         created_by: user.id,
       })
@@ -765,10 +822,49 @@ export function AdminPage() {
       await logAction('send_broadcast', 'notification_broadcast', bcRow.id);
       setBcTitle('');
       setBcBody('');
+      setBcLinkUrl('');
+      setBcLinkLabel('');
       setBcFeedback({
         type: 'ok',
         text: `Broadcast delivered cleanly to ${sentCount ?? 0} community members.`,
       });
+      void loadBroadcasts();
+    }
+  };
+
+  const deleteBroadcast = async (broadcastId: string) => {
+    if (!hasAdminPermission('broadcasts') && !isSuperAdmin) return;
+    setDeletingBroadcastId(broadcastId);
+    setBcFeedback(null);
+
+    try {
+      const { error: notifErr } = await supabase
+        .from('notifications')
+        .delete()
+        .eq('entity_type', 'broadcast')
+        .eq('entity_id', broadcastId);
+      if (notifErr) throw notifErr;
+
+      const { error: bcErr } = await supabase
+        .from('notification_broadcasts')
+        .delete()
+        .eq('id', broadcastId);
+      if (bcErr) throw bcErr;
+
+      setBroadcastsList((prev) => prev.filter((item) => item.id !== broadcastId));
+      setConfirmDeleteBroadcastId(null);
+      await logAction('delete_broadcast', 'notification_broadcast', broadcastId);
+      setBcFeedback({
+        type: 'ok',
+        text: 'Notification broadcast deleted for all users.',
+      });
+    } catch (err) {
+      setBcFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to delete notification broadcast.',
+      });
+    } finally {
+      setDeletingBroadcastId(null);
     }
   };
 
@@ -1720,57 +1816,213 @@ export function AdminPage() {
 
         {/* BROADCASTS */}
         {tab === 'broadcasts' && (
-          <form
-            onSubmit={sendBroadcast}
-            className={`max-w-xl p-5 sm:p-6 space-y-4 ht-page-enter ${SURFACE_CLS}`}
-          >
-            <div className="flex items-center gap-2.5 border-b border-[#DBEAFE] dark:border-[#262626] pb-3">
-              <Bell className="h-5 w-5 text-[#2563EB] dark:text-[#FFA500]" />
-              <div>
-                <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
-                  Send Global Notification Broadcast
-                </h2>
-                <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
-                  Delivered immediately to all registered members inside Notifications.
-                </p>
-              </div>
-            </div>
-            <input
-              type="text"
-              required
-              value={bcTitle}
-              onChange={(e) => setBcTitle(e.target.value)}
-              placeholder="Notification Title"
-              className={INPUT_CLS}
-            />
-            <textarea
-              rows={4}
-              required
-              value={bcBody}
-              onChange={(e) => setBcBody(e.target.value)}
-              placeholder="Broadcast message..."
-              className={INPUT_CLS}
-            />
-            {bcFeedback && (
-              <p
-                className={`text-xs font-semibold ${
-                  bcFeedback.type === 'err'
-                    ? 'text-red-600 dark:text-red-400'
-                    : 'text-[#2563EB] dark:text-[#FFA500]'
-                }`}
-              >
-                {bcFeedback.text}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={bcSending}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-5 py-2.5 text-xs font-bold disabled:opacity-50 cursor-pointer"
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-start min-w-0 ht-page-enter">
+            <form
+              onSubmit={sendBroadcast}
+              className={`w-full max-w-full min-w-0 p-5 sm:p-6 space-y-4 ${SURFACE_CLS}`}
             >
-              <Send className="h-4 w-4" />
-              <span>{bcSending ? 'Sending...' : 'Send Broadcast'}</span>
-            </button>
-          </form>
+              <div className="flex items-center gap-2.5 border-b border-[#DBEAFE] dark:border-[#262626] pb-3">
+                <Bell className="h-5 w-5 text-[#2563EB] dark:text-[#FFA500]" />
+                <div>
+                  <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                    Send Global Notification Broadcast
+                  </h2>
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                    Delivered immediately to all registered members inside Notifications.
+                  </p>
+                </div>
+              </div>
+              <input
+                type="text"
+                required
+                value={bcTitle}
+                onChange={(e) => setBcTitle(e.target.value)}
+                placeholder="Notification Title"
+                className={INPUT_CLS}
+              />
+              <textarea
+                rows={4}
+                required
+                value={bcBody}
+                onChange={(e) => setBcBody(e.target.value)}
+                placeholder="Broadcast message... (you can also paste a link directly)"
+                className={INPUT_CLS}
+              />
+
+              <div className="rounded-xl border border-[#DBEAFE] dark:border-[#262626] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                    <Link2 className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+                    <span>Optional Action / APK Update Link</span>
+                  </label>
+                  {identity.android_apk_url && isSafeHttpUrl(identity.android_apk_url) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBcLinkUrl(identity.android_apk_url || '');
+                        if (!bcLinkLabel.trim()) {
+                          setBcLinkLabel('Download New Hanyar Tsira APK');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] dark:border-[#FFA500]/40 bg-[#EFF6FF] dark:bg-[#FFA500]/10 px-2.5 py-1 text-[11px] font-bold text-[#2563EB] dark:text-[#FFA500] hover:opacity-90 cursor-pointer"
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>Use App APK Link</span>
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="url"
+                  value={bcLinkUrl}
+                  onChange={(e) => setBcLinkUrl(e.target.value)}
+                  placeholder="https://example.com/HanyarTsira-v2.1.apk"
+                  className={INPUT_CLS}
+                />
+                <input
+                  type="text"
+                  value={bcLinkLabel}
+                  onChange={(e) => setBcLinkLabel(e.target.value)}
+                  placeholder="Link button text (e.g. Download New APK Update)"
+                  className={INPUT_CLS}
+                />
+              </div>
+
+              {bcFeedback && (
+                <p
+                  className={`text-xs font-semibold ${
+                    bcFeedback.type === 'err'
+                      ? 'text-red-600 dark:text-red-400'
+                      : 'text-[#2563EB] dark:text-[#FFA500]'
+                  }`}
+                >
+                  {bcFeedback.text}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={bcSending}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] px-5 py-2.5 text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                <Send className="h-4 w-4" />
+                <span>{bcSending ? 'Sending...' : 'Send Broadcast'}</span>
+              </button>
+            </form>
+
+            {/* Sent Broadcasts History & Delete Management */}
+            <div className={`w-full max-w-full min-w-0 p-5 sm:p-6 space-y-4 ${SURFACE_CLS}`}>
+              <div className="flex items-center justify-between gap-2 border-b border-[#DBEAFE] dark:border-[#262626] pb-3">
+                <div>
+                  <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
+                    Sent Notifications ({broadcastsList.length})
+                  </h2>
+                  <p className="text-xs text-[#475569] dark:text-[#BDBDBD]">
+                    Deleting a broadcast removes it from every user&apos;s Notifications inbox.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadBroadcasts()}
+                  aria-label="Refresh broadcasts"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] dark:border-[#333333] px-2.5 py-1.5 text-xs font-semibold text-[#475569] dark:text-[#BDBDBD] hover:text-[#2563EB] dark:hover:text-[#FFA500] cursor-pointer"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingBroadcasts ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              {loadingBroadcasts ? (
+                <p className="py-6 text-center text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  Loading sent notifications...
+                </p>
+              ) : broadcastsList.length === 0 ? (
+                <p className="py-6 text-center text-xs text-[#475569] dark:text-[#BDBDBD]">
+                  No broadcast notifications sent yet.
+                </p>
+              ) : (
+                <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
+                  {broadcastsList.map((b) => {
+                    const parsed = parseNotificationContent(b.body_en);
+                    const primaryLink =
+                      b.action_url && isSafeHttpUrl(b.action_url)
+                        ? b.action_url
+                        : parsed.actionLinks[0]?.url || null;
+                    const primaryLabel =
+                      parsed.actionLinks[0]?.label || 'Open Link';
+                    const isConfirming = confirmDeleteBroadcastId === b.id;
+                    const isDeleting = deletingBroadcastId === b.id;
+
+                    return (
+                      <div
+                        key={b.id}
+                        className="rounded-xl border border-[#DBEAFE] dark:border-[#262626] bg-[#F8FAFC] dark:bg-[#0B0B0B] p-3.5 space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF] break-words">
+                              {b.title_en}
+                            </p>
+                            <p className="text-[11px] text-[#64748B] dark:text-[#9E9E9E]">
+                              Sent to {b.sent_count} users ·{' '}
+                              {new Date(b.sent_at || b.created_at).toLocaleString()}
+                            </p>
+                          </div>
+
+                          {!isConfirming ? (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteBroadcastId(b.id)}
+                              aria-label="Delete broadcast notification"
+                              className="inline-flex items-center gap-1 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 px-2.5 py-1.5 text-[11px] font-bold text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/50 shrink-0 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          ) : (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={() => void deleteBroadcast(b.id)}
+                                className="rounded-lg bg-red-600 hover:bg-red-700 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50 cursor-pointer"
+                              >
+                                {isDeleting ? 'Deleting...' : 'Confirm'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={() => setConfirmDeleteBroadcastId(null)}
+                                className="rounded-lg border border-[#CBD5E1] dark:border-[#333333] px-2.5 py-1 text-[11px] font-semibold text-[#475569] dark:text-[#BDBDBD] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {parsed.cleanText && (
+                          <p className="text-xs text-[#475569] dark:text-[#BDBDBD] whitespace-pre-line break-words">
+                            {parsed.cleanText}
+                          </p>
+                        )}
+
+                        {primaryLink && (
+                          <a
+                            href={primaryLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#EFF6FF] dark:bg-[#171717] border border-[#BFDBFE] dark:border-[#333333] px-3 py-1.5 text-xs font-bold text-[#2563EB] dark:text-[#FFA500] hover:opacity-90 break-all"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                            <span>{primaryLabel}</span>
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         )}
 
         {/* PLATFORM SETTINGS */}

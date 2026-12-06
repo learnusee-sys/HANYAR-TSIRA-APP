@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Clock, Film, Headphones, Megaphone, Sparkles, Video, X } from 'lucide-react';
+import { Bell, Clock, ExternalLink, Film, Headphones, Megaphone, Sparkles, Video, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { parseNotificationContent } from '../lib/notificationLinks';
 import type { LiveAlertKind, LiveAlertPayload } from '../lib/pushNotifications';
 import type { AppRoute } from './Layout';
 import type { AdhkarMode } from '../pages/AdhkarPage';
@@ -47,6 +48,11 @@ export function LiveNotificationBanner({
     reminder: Sparkles,
   };
   const Icon = IconMap[alert.kind] || Bell;
+
+  const defaultLinkLabel = lang === 'ha' ? 'Bude Link' : lang === 'ar' ? 'فتح الرابط' : 'Open Link';
+  const parsedBody = parseNotificationContent(alert.body, defaultLinkLabel);
+  const primaryLink = parsedBody.actionLinks[0] || null;
+  const displayBody = parsedBody.cleanText || alert.body;
 
   const openAction = () => {
     const current = alert;
@@ -101,18 +107,31 @@ export function LiveNotificationBanner({
             {alert.title}
           </p>
           <p className="text-sm font-semibold text-[#0F172A] dark:text-white line-clamp-2 mt-0.5">
-            {alert.body}
+            {displayBody}
           </p>
         </button>
 
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={openAction}
-            className="min-h-[36px] rounded-lg bg-[#EFF6FF] dark:bg-[#222222] px-2.5 py-1 text-xs font-bold text-[#2563EB] dark:text-[#FFA500] hover:opacity-90 cursor-pointer whitespace-nowrap"
-          >
-            {openLabel}
-          </button>
+          {primaryLink ? (
+            <a
+              href={primaryLink.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setAlert(null)}
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-[#2563EB] dark:bg-[#FFA500] px-2.5 py-1 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] hover:opacity-90 whitespace-nowrap"
+            >
+              <ExternalLink className="h-3 w-3 shrink-0" />
+              <span>{primaryLink.label}</span>
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={openAction}
+              className="min-h-[36px] rounded-lg bg-[#EFF6FF] dark:bg-[#222222] px-2.5 py-1 text-xs font-bold text-[#2563EB] dark:text-[#FFA500] hover:opacity-90 cursor-pointer whitespace-nowrap"
+            >
+              {openLabel}
+            </button>
+          )}
           <button
             type="button"
             aria-label="Dismiss notification"
