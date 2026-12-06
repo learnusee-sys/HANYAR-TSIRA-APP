@@ -352,7 +352,7 @@ export function ScholarsPage({
 
         {/* Redesigned Clean Scholar Header Card (No text overlap, Biography hidden behind button) */}
         <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] shadow-sm">
-          <div className="relative h-32 sm:h-44 w-full bg-gradient-to-br from-[#1E3A8A] via-[#1D4ED8] to-[#2563EB] dark:from-[#0B0B0B] dark:via-[#141414] dark:to-[#1F1F1F]">
+          <div className="relative h-32 sm:h-44 w-full bg-[#1D4ED8] dark:bg-[#141414]">
             {detailScholar.banner_image_url && (
               <img
                 src={detailScholar.banner_image_url}
@@ -361,7 +361,7 @@ export function ScholarsPage({
                 className="h-full w-full object-cover opacity-80"
               />
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+            <div className="absolute inset-0 bg-black/25" />
           </div>
 
           <div className="px-4 sm:px-6 pb-5 sm:pb-6">
@@ -891,7 +891,7 @@ export function ScholarsPage({
             onClick={() => setShowBioModal(false)}
           >
             <div
-              className="ht-modal-in w-full max-w-lg max-h-[85dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 space-y-4 shadow-xl"
+              className="ht-modal-in w-full max-w-lg max-h-[85dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 space-y-4 shadow-md"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#333333] pb-3">

@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Film, Headphones, Megaphone, Video, X } from 'lucide-react';
+import { Bell, Clock, Film, Headphones, Megaphone, Sparkles, Video, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { LiveAlertKind, LiveAlertPayload } from '../lib/pushNotifications';
 import type { AppRoute } from './Layout';
+import type { AdhkarMode } from '../pages/AdhkarPage';
 
 export function LiveNotificationBanner({
   onNavigate,
   onOpenVideo,
+  onOpenAdhkarTab,
 }: {
   onNavigate: (route: AppRoute) => void;
   onOpenVideo: (videoId: string) => void;
+  onOpenAdhkarTab?: (tab: AdhkarMode) => void;
 }) {
   const { lang } = useAuth();
   const [alert, setAlert] = useState<LiveAlertPayload | null>(null);
@@ -40,6 +43,8 @@ export function LiveNotificationBanner({
     reel: Film,
     announcement: Megaphone,
     notification: Bell,
+    prayer: Clock,
+    reminder: Sparkles,
   };
   const Icon = IconMap[alert.kind] || Bell;
 
@@ -52,7 +57,15 @@ export function LiveNotificationBanner({
       else onNavigate('videos');
     } else if (current.kind === 'reel') onNavigate('reels');
     else if (current.kind === 'announcement') onNavigate('home');
-    else onNavigate('notifications');
+    else if (current.kind === 'prayer') {
+      if (onOpenAdhkarTab) onOpenAdhkarTab('prayer');
+      else onNavigate('adhkar');
+    } else if (current.kind === 'reminder') {
+      if (current.targetId === 'quran') onNavigate('quran');
+      else if (current.targetId === 'duas' && onOpenAdhkarTab) onOpenAdhkarTab('duas');
+      else if (onOpenAdhkarTab) onOpenAdhkarTab('tasbih');
+      else onNavigate('adhkar');
+    } else onNavigate('notifications');
   };
 
   const openLabel = lang === 'ha' ? 'Bude' : lang === 'ar' ? 'فتح' : 'Open';
@@ -68,9 +81,9 @@ export function LiveNotificationBanner({
         if (timerRef.current) window.clearTimeout(timerRef.current);
         timerRef.current = window.setTimeout(() => setAlert(null), 4000);
       }}
-      className="fixed top-[calc(0.6rem+env(safe-area-inset-top))] inset-x-3 sm:inset-x-auto sm:end-4 sm:w-[395px] z-[90] ht-headup-drop"
+      className="fixed top-[calc(0.6rem+env(safe-area-inset-top))] inset-x-3 sm:inset-x-auto sm:end-4 sm:w-[395px] z-[95] ht-headup-drop"
     >
-      <div className="flex items-start gap-3 rounded-2xl border border-[#2563EB]/40 dark:border-[#FFA500]/50 bg-[#FFFFFF]/95 dark:bg-[#171717]/95 backdrop-blur-md p-3.5 shadow-xl">
+      <div className="flex items-start gap-3 rounded-xl border border-[#BFDBFE] dark:border-[#FFA500]/50 bg-[#FFFFFF] dark:bg-[#171717] p-3.5 shadow-md">
         <button
           type="button"
           onClick={openAction}

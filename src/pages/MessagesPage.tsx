@@ -456,7 +456,7 @@ export function MessagesPage({
 
       {showNewModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-4 shadow-xl">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 space-y-4 shadow-md">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
                 {t.social.newConversation}

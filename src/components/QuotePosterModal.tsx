@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, Moon, Share2, Sun, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { renderQuotePosterPng } from '../lib/communityTools';
@@ -66,9 +67,9 @@ export function QuotePosterModal({
         ? 'بطاقة تذكير جاهزة للمشاركة'
         : 'Da’awah Quote Poster';
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm ht-fade-in"
+      className="fixed inset-0 z-[95] flex items-center justify-center bg-black/75 p-4 ht-fade-in"
       onClick={onClose}
     >
       <div
@@ -76,18 +77,18 @@ export function QuotePosterModal({
         aria-modal="true"
         aria-label={heading}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 shadow-2xl space-y-4 ht-modal-in max-h-[90dvh] overflow-y-auto"
+        className="w-full max-w-md rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 shadow-md space-y-3.5 ht-modal-in max-h-[88dvh] overflow-y-auto"
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-base sm:text-lg font-bold text-[#0F172A] dark:text-white">
+          <h2 className="font-display text-base sm:text-lg font-bold text-[#0F172A] dark:text-white truncate">
             {heading}
           </h2>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setDarkCard((d) => !d)}
               aria-label="Toggle poster style"
-              className="min-h-[38px] inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] dark:border-[#333333] px-2.5 py-1 text-xs font-semibold text-[#0F172A] dark:text-white cursor-pointer"
+              className="min-h-[38px] inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] dark:border-[#333333] px-2.5 py-1 text-xs font-semibold text-[#0F172A] dark:text-white cursor-pointer whitespace-nowrap"
             >
               {darkCard ? <Sun className="h-3.5 w-3.5 text-[#FFA500]" /> : <Moon className="h-3.5 w-3.5 text-[#2563EB]" />}
               <span>{darkCard ? 'Dark' : 'Light'}</span>
@@ -103,7 +104,7 @@ export function QuotePosterModal({
           </div>
         </div>
 
-        <div className="rounded-xl overflow-hidden border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] aspect-[4/5] flex items-center justify-center">
+        <div className="rounded-xl overflow-hidden border border-[#DBEAFE] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#0B0B0B] aspect-[4/5] max-h-[54dvh] mx-auto flex items-center justify-center">
           {dataUrl ? (
             <img src={dataUrl} alt={seed.title} className="w-full h-full object-contain" />
           ) : (
@@ -116,21 +117,23 @@ export function QuotePosterModal({
             type="button"
             onClick={handleDownload}
             disabled={!dataUrl}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-4 py-2.5 text-xs font-bold text-white dark:text-[#0B0B0B] hover:opacity-95 cursor-pointer disabled:opacity-50"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] dark:bg-[#FFA500] px-3 py-2 text-xs font-bold text-white dark:text-[#0B0B0B] hover:opacity-95 cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4 shrink-0" />
             <span>{lang === 'ha' ? 'Sauke Hoto' : lang === 'ar' ? 'حفظ الصورة' : 'Download PNG'}</span>
           </button>
           <button
             type="button"
             onClick={() => void handleShare()}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-4 py-2.5 text-xs font-bold text-[#0F172A] dark:text-white hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#BFDBFE] dark:border-[#333333] px-3 py-2 text-xs font-bold text-[#0F172A] dark:text-white hover:border-[#2563EB] dark:hover:border-[#FFA500] cursor-pointer whitespace-nowrap"
           >
-            <Share2 className="h-4 w-4 text-[#2563EB] dark:text-[#FFA500]" />
+            <Share2 className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
             <span>{lang === 'ha' ? 'Raba' : lang === 'ar' ? 'مشاركة' : 'Share Text'}</span>
           </button>
         </div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }

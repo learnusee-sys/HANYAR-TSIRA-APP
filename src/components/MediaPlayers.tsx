@@ -127,7 +127,7 @@ export function AddToPlaylistModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 ht-fade-in">
-      <div className="ht-modal-in w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-2xl">
+      <div className="ht-modal-in w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-md">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
             {t.media.addToPlaylist}
@@ -381,7 +381,7 @@ export function PersistentAudioPlayer({
     <>
       {/* Persistent Floating Mini Audio Player */}
       {!isFullPlayerOpen && (
-        <div className="ht-sheet-up fixed bottom-[calc(4.15rem+env(safe-area-inset-bottom))] lg:bottom-4 left-2.5 right-2.5 sm:left-3 sm:right-3 lg:left-auto lg:right-6 lg:w-[430px] z-30 rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#171717]/95 backdrop-blur-md text-[#0F172A] dark:text-[#FFFFFF] shadow-xl overflow-hidden">
+        <div className="ht-sheet-up fixed bottom-[calc(4.15rem+env(safe-area-inset-bottom))] lg:bottom-4 left-2.5 right-2.5 sm:left-3 sm:right-3 lg:left-auto lg:right-6 lg:w-[430px] z-30 rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] text-[#0F172A] dark:text-[#FFFFFF] shadow-md overflow-hidden">
           <div className="h-1 w-full bg-[#DBEAFE] dark:bg-[#2A2A2A] overflow-hidden">
             <div
               className="h-full bg-[#2563EB] dark:bg-[#FFA500] transition-[width] duration-200"
@@ -489,7 +489,7 @@ export function PersistentAudioPlayer({
 
       {/* Full-Screen Animated Audio Player */}
       {isFullPlayerOpen && (
-        <div className="ht-sheet-up fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-[#EFF6FF] via-[#F8FAFC] to-[#FFFFFF] dark:from-[#15120B] dark:via-[#0B0B0B] dark:to-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+        <div className="ht-sheet-up fixed inset-0 z-50 flex flex-col bg-[#F8FAFC] dark:bg-[#0B0B0B] text-[#0F172A] dark:text-[#FFFFFF] overflow-y-auto pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
           <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between px-4 sm:px-6 py-4 sm:py-6 gap-4 sm:gap-5">
             {/* Top Bar */}
             <div className="flex items-center justify-between gap-2">
@@ -630,21 +630,15 @@ export function PersistentAudioPlayer({
               </div>
             ) : (
               <div className="flex flex-col items-center text-center gap-4 sm:gap-5 my-auto py-2">
-                {/* Animated Scholar Portrait Showcase */}
+                {/* Scholar Portrait Showcase */}
                 <div className="relative flex items-center justify-center">
-                  {/* Breathing Ambient Aura */}
-                  <div
-                    className={`pointer-events-none absolute -inset-5 rounded-full bg-gradient-to-tr from-[#2563EB]/25 via-[#60A5FA]/15 to-transparent dark:from-[#FFA500]/25 dark:via-[#F59E0B]/15 blur-xl transition-opacity duration-500 ${
-                      isPlaying ? 'ht-pulse-aura opacity-100' : 'opacity-30'
-                    }`}
-                  />
                   {/* Rotating Dashed Halo Ring */}
                   <div
                     className={`pointer-events-none absolute -inset-2.5 rounded-full border-2 border-dashed border-[#2563EB]/45 dark:border-[#FFA500]/50 transition-opacity duration-300 ${
                       isPlaying ? 'ht-spin-slow opacity-100' : 'opacity-25'
                     }`}
                   />
-                  <div className="relative h-48 w-48 sm:h-60 sm:w-60 overflow-hidden rounded-full border-4 border-[#FFFFFF] dark:border-[#242424] bg-[#FFFFFF] dark:bg-[#171717] shadow-2xl">
+                  <div className="relative h-48 w-48 sm:h-60 sm:w-60 overflow-hidden rounded-full border-4 border-[#FFFFFF] dark:border-[#242424] bg-[#FFFFFF] dark:bg-[#171717] shadow-sm">
                     <img
                       src={scholarArtwork}
                       alt={currentAudio.scholar?.full_name || currentAudio.title}
@@ -810,7 +804,7 @@ export function PersistentAudioPlayer({
                     togglePlay();
                   }}
                   aria-label={isPlaying ? t.media.pause : t.media.play}
-                  className="h-14 w-14 sm:h-16 sm:w-16 flex items-center justify-center rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] cursor-pointer shrink-0 shadow-lg active:scale-95 transition-transform"
+                  className="h-14 w-14 sm:h-16 sm:w-16 flex items-center justify-center rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] cursor-pointer shrink-0 shadow-sm active:scale-95 transition-transform"
                 >
                   {isBuffering ? (
                     <Loader2 className="h-6 w-6 animate-spin" />
@@ -859,7 +853,7 @@ export function PersistentAudioPlayer({
               </div>
 
               {/* Speed, Sleep Timer, Offline & Social Actions */}
-              <div className="space-y-3 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF]/90 dark:bg-[#171717]/95 backdrop-blur-md p-4 shadow-sm">
+              <div className="space-y-3 rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-medium text-[#475569] dark:text-[#BDBDBD]">
                     {t.media.speed}
@@ -1176,7 +1170,7 @@ export function CustomVideoPlayer({
             href={resolvedMedia.originalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-5 py-3 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-lg"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-5 py-3 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-sm"
           >
             <Play className="h-4 w-4 fill-current" />
             <span>Open & Watch Video</span>
@@ -1383,7 +1377,7 @@ export function CustomVideoPlayer({
               type="button"
               onClick={togglePlay}
               aria-label="Play video"
-              className="absolute flex h-16 w-16 items-center justify-center rounded-full bg-[#2563EB]/90 hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500]/95 dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] shadow-2xl transition-transform active:scale-95 cursor-pointer"
+              className="absolute flex h-16 w-16 items-center justify-center rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] dark:text-[#0B0B0B] shadow-md transition-transform active:scale-95 cursor-pointer"
             >
               <Play className="h-7 w-7 fill-current ms-1" />
             </button>
@@ -1397,7 +1391,7 @@ export function CustomVideoPlayer({
         )}
       </div>
 
-      <div className="shrink-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/95 to-[#0F172A]/85 dark:from-[#0B0B0B] dark:via-[#0B0B0B]/95 dark:to-[#0B0B0B]/80 px-2.5 sm:px-4 py-2.5 sm:py-3 space-y-2 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+      <div className="shrink-0 bg-[#0F172A] dark:bg-[#0B0B0B] px-2.5 sm:px-4 py-2.5 sm:py-3 space-y-2 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-2 sm:gap-3">
           <span className="text-xs font-mono tabular-nums text-[#E2E8F0] dark:text-[#BDBDBD]">
             {formatDuration(currentTime)}

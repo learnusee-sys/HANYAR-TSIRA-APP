@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Headphones, ListPlus, PlaySquare, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { triggerHaptic } from '../lib/native';
@@ -50,10 +51,10 @@ export function QuickPlaylistModal({
     }, 650);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 ht-fade-in">
+  const modal = (
+    <div className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4 ht-fade-in">
       <div onClick={onClose} className="fixed inset-0" aria-hidden="true" />
-      <div className="relative z-10 ht-sheet-up sm:ht-modal-in w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4 shadow-2xl">
+      <div className="relative z-10 ht-sheet-up sm:ht-modal-in w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 space-y-4 shadow-md">
         <div className="mx-auto h-1.5 w-10 rounded-full bg-[#CBD5E1] dark:bg-[#333333] sm:hidden" />
 
         <div className="flex items-center justify-between">
@@ -175,4 +176,6 @@ export function QuickPlaylistModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }

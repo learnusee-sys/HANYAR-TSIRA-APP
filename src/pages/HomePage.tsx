@@ -455,8 +455,8 @@ export function HomePage({
         </div>
       )}
 
-      {/* Hero Banner — Royal Blue Gradient in Light Mode, Obsidian Black in Dark Mode */}
-      <section className="relative overflow-hidden rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#1D4ED8] dark:bg-[#171717] text-[#FFFFFF] shadow-md">
+      {/* Hero Banner — Solid Brand Surface with Clean Scrim Over Photo */}
+      <section className="relative overflow-hidden rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#1D4ED8] dark:bg-[#171717] text-[#FFFFFF]">
         {/* Crossfading Background Images */}
         {banners.map((b, i) => (
           <img
@@ -464,12 +464,12 @@ export function HomePage({
             src={b.image_url}
             alt={b.title_en}
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-in-out ${
-              i === bannerIdx ? 'opacity-35' : 'opacity-0'
+              i === bannerIdx ? 'opacity-25' : 'opacity-0'
             }`}
           />
         ))}
 
-        <div className="relative z-10 grid gap-6 p-5 sm:p-8 lg:p-10 lg:grid-cols-[1.2fr_0.8fr] lg:items-center bg-gradient-to-r from-[#1E3A8A]/95 via-[#1D4ED8]/85 to-[#2563EB]/75 dark:from-[#0B0B0B]/95 dark:via-[#0B0B0B]/80 dark:to-[#0B0B0B]/50">
+        <div className="relative z-10 grid gap-6 p-5 sm:p-8 lg:p-10 lg:grid-cols-[1.2fr_0.8fr] lg:items-center bg-[#1D4ED8]/85 dark:bg-[#111111]/85">
           <div className="space-y-4">
             <p className="text-xs font-semibold uppercase tracking-widest text-[#BFDBFE] dark:text-[#FFA500]">
               {t.brandName} · {t.tagline}
@@ -503,7 +503,7 @@ export function HomePage({
           {/* Rotating Hero Photo Showcase Frame (Visible on Mobile & Desktop) */}
           <div className="w-full">
             {banners.length > 0 ? (
-              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-white/25 dark:border-[#333333] bg-[#0B0B0B] shadow-2xl">
+              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-white/25 dark:border-[#333333] bg-[#0B0B0B]">
                 {banners.map((b, i) => (
                   <img
                     key={b.id}
@@ -517,7 +517,7 @@ export function HomePage({
 
                 {/* Optional Slide Caption Overlay */}
                 {isCustomSlideHeadline && (
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-3.5 pt-8">
+                  <div className="absolute inset-x-0 bottom-0 bg-black/70 px-3.5 py-2.5">
                     <p className="text-xs sm:text-sm font-bold text-[#FFFFFF] line-clamp-1">
                       {localizedBannerTitle}
                     </p>
@@ -532,7 +532,7 @@ export function HomePage({
                         setBannerIdx((prev) => (prev - 1 + banners.length) % banners.length)
                       }
                       aria-label="Previous slide"
-                      className="absolute left-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/45 hover:bg-black/70 text-[#FFFFFF] flex items-center justify-center backdrop-blur-sm cursor-pointer"
+                      className="absolute left-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/60 hover:bg-black/80 text-[#FFFFFF] flex items-center justify-center cursor-pointer"
                     >
                       <ChevronLeft className="h-4 w-4" />
                     </button>
@@ -540,7 +540,7 @@ export function HomePage({
                       type="button"
                       onClick={() => setBannerIdx((prev) => (prev + 1) % banners.length)}
                       aria-label="Next slide"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/45 hover:bg-black/70 text-[#FFFFFF] flex items-center justify-center backdrop-blur-sm cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full bg-black/60 hover:bg-black/80 text-[#FFFFFF] flex items-center justify-center cursor-pointer"
                     >
                       <ChevronRight className="h-4 w-4" />
                     </button>
@@ -568,7 +568,7 @@ export function HomePage({
                 <img
                   src={LOGO_SRC}
                   alt={t.brandName}
-                  className="ht-float-gentle h-44 w-auto object-contain drop-shadow-2xl"
+                  className="h-44 w-auto object-contain"
                 />
               </div>
             )}
@@ -673,7 +673,7 @@ export function HomePage({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -1332,7 +1332,7 @@ export function HomePage({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="h-full w-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#0B0B0B] p-3 text-center">
+                    <div className="h-full w-full flex flex-col items-center justify-center gap-2 bg-[#141A24] dark:bg-[#111111] p-3 text-center">
                       <div className="h-11 w-11 rounded-full bg-[#FFA500]/20 border border-[#FFA500]/40 flex items-center justify-center text-[#FFA500]">
                         <Play className="h-5 w-5 fill-current ms-0.5" />
                       </div>
@@ -1341,7 +1341,7 @@ export function HomePage({
                       </span>
                     </div>
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent p-3 flex flex-col justify-end">
+                  <div className="absolute inset-x-0 bottom-0 bg-black/75 p-3 flex flex-col justify-end">
                     <p className="text-xs font-semibold text-[#FFFFFF] line-clamp-2">
                       {reel.caption || reel.audio_title || t.nav.reels}
                     </p>

@@ -91,18 +91,10 @@ export function BismillahSplash() {
         closing ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Ambient Radial Aura */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 flex items-center justify-center"
-      >
-        <div className="w-[340px] h-[340px] sm:w-[460px] sm:h-[460px] rounded-full bg-[#2563EB]/12 dark:bg-[#FFA500]/12 blur-3xl ht-halo-expand" />
-      </div>
-
       {/* Subtle Corner Geometric Frame */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-4 sm:inset-8 rounded-3xl border border-[#DBEAFE] dark:border-[#262626]/90"
+        className="pointer-events-none absolute inset-4 sm:inset-8 rounded-2xl border border-[#DBEAFE] dark:border-[#262626]"
       />
 
       {/* Skip / Enter button */}
@@ -162,7 +154,7 @@ export function BismillahSplash() {
           <img
             src="./assets/aistudio/file_000000001f8881f481ee4fc1ec94dfdd_a63df264.png"
             alt="Hanyar Tsira"
-            className="absolute w-11 h-11 rounded-full object-cover shadow-md border border-[#DBEAFE] dark:border-[#FFA500]/50"
+            className="absolute w-11 h-11 rounded-full object-cover border border-[#DBEAFE] dark:border-[#FFA500]/50"
           />
         </div>
 
@@ -182,21 +174,20 @@ export function BismillahSplash() {
           <p
             dir="rtl"
             lang="ar"
-            className="absolute inset-0 flex items-center justify-center ht-font-calligraphy text-[2.25rem] sm:text-[3.35rem] leading-[1.7] text-[#2563EB] dark:text-[#FFA500] drop-shadow-[0_2px_14px_rgba(37,99,235,0.2)] dark:drop-shadow-[0_2px_18px_rgba(255,165,0,0.28)] ht-calligraphy-reveal"
+            className="absolute inset-0 flex items-center justify-center ht-font-calligraphy text-[2.25rem] sm:text-[3.35rem] leading-[1.7] text-[#2563EB] dark:text-[#FFA500] ht-calligraphy-reveal"
           >
             بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
           </p>
 
-          {/* Glowing Qalam Pen-Nib Sweeping Right -> Left */}
+          {/* Qalam Pen-Nib Sweeping Right -> Left */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 flex items-center justify-center"
           >
-            <div className="ht-pen-nib-sweep flex items-center gap-1">
-              <div className="w-8 h-8 rounded-full bg-[#2563EB]/20 dark:bg-[#FFA500]/25 blur-sm" />
+            <div className="ht-pen-nib-sweep flex items-center justify-center">
               <svg
                 viewBox="0 0 24 24"
-                className="w-7 h-7 -ml-7 text-[#1D4ED8] dark:text-[#FFD166] drop-shadow"
+                className="w-7 h-7 text-[#1D4ED8] dark:text-[#FFD166]"
                 fill="currentColor"
               >
                 <path d="M19.5 3.5L13 10l-2.5 7.5L18 15l6.5-6.5-5-5zm-8.1 10.6l-1.9 1.9c-.4.4-.4 1 0 1.4.4.4 1 .4 1.4 0l1.9-1.9-1.4-1.4z" />
@@ -206,7 +197,7 @@ export function BismillahSplash() {
         </div>
 
         {/* Ornamental Divider */}
-        <div className="w-44 sm:w-64 h-px bg-gradient-to-r from-transparent via-[#2563EB]/50 dark:via-[#FFA500]/50 to-transparent my-3 ht-fade-in" />
+        <div className="w-44 sm:w-64 h-px bg-[#DBEAFE] dark:bg-[#262626] my-3 ht-fade-in" />
 
         {/* App Brand & Tagline */}
         <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0F172A] dark:text-white ht-stagger-2">

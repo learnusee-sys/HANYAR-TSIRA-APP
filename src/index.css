@@ -88,17 +88,6 @@
   }
 }
 
-@keyframes htPulseAura {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 0.45;
-  }
-  50% {
-    transform: scale(1.07);
-    opacity: 0.85;
-  }
-}
-
 @keyframes htEqBar {
   0%, 100% {
     transform: scaleY(0.28);
@@ -225,15 +214,6 @@
   }
 }
 
-@keyframes htFloatGentle {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -5px, 0);
-  }
-}
-
 @keyframes htGlideSwayA {
   0%, 100% {
     transform: translate3d(-4px, 0, 0);
@@ -278,10 +258,6 @@
   animation: htSpinSlow 24s linear infinite;
 }
 
-.ht-pulse-aura {
-  animation: htPulseAura 2.8s ease-in-out infinite;
-}
-
 .ht-page-enter {
   animation: htPageEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -316,10 +292,6 @@
 
 .ht-heart-burst {
   animation: htHeartBurst 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.ht-float-gentle {
-  animation: htFloatGentle 4.2s ease-in-out infinite;
 }
 
 .ht-glide-sway-a {
@@ -517,7 +489,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ht-spin-slow,
-  .ht-pulse-aura,
   .ht-page-enter,
   .ht-sheet-up,
   .ht-drawer-in,
@@ -526,7 +497,6 @@
   .ht-ripple-out,
   .ht-pop,
   .ht-heart-burst,
-  .ht-float-gentle,
   .ht-glide-sway-a,
   .ht-glide-sway-b,
   .ht-cal-slide-next,

@@ -633,7 +633,7 @@ export function ProfilePage({
   return (
     <div className="space-y-6 min-w-0">
       <div className="overflow-hidden rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717]">
-        <div className="h-32 sm:h-40 w-full bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] dark:from-[#0B0B0B] dark:to-[#171717] relative">
+        <div className="h-32 sm:h-40 w-full bg-[#1D4ED8] dark:bg-[#141414] relative">
           {viewedProfile?.cover_url && (
             <img src={viewedProfile.cover_url} alt="Cover" className="h-full w-full object-cover opacity-80" />
           )}
@@ -1070,7 +1070,7 @@ export function ProfilePage({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
           <form
             onSubmit={handleSaveProfile}
-            className="w-full max-w-md min-w-0 max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-xl"
+            className="w-full max-w-md min-w-0 max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-md"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">
@@ -1135,7 +1135,7 @@ export function ProfilePage({
       )}
       {deleteConfirmReel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4 shadow-md">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">

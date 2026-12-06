@@ -442,18 +442,14 @@ export async function renderQuotePosterPng(opts: {
   if (!ctx) return '';
 
   const accent = opts.darkTheme ? '#FFA500' : '#2563EB';
-  const bgTop = opts.darkTheme ? '#0B0B0B' : '#EFF6FF';
-  const bgBottom = opts.darkTheme ? '#171717' : '#FFFFFF';
+  const bgSolid = opts.darkTheme ? '#121212' : '#F8FAFC';
   const textMain = opts.darkTheme ? '#FFFFFF' : '#0F172A';
   const textMuted = opts.darkTheme ? '#BDBDBD' : '#475569';
 
-  const grad = ctx.createLinearGradient(0, 0, width, height);
-  grad.addColorStop(0, bgTop);
-  grad.addColorStop(1, bgBottom);
-  ctx.fillStyle = grad;
+  ctx.fillStyle = bgSolid;
   ctx.fillRect(0, 0, width, height);
 
-  // Decorative Islamic Frame
+  // Subtle Inner Card Border
   ctx.strokeStyle = accent;
   ctx.lineWidth = 4;
   ctx.strokeRect(48, 48, width - 96, height - 96);
@@ -470,7 +466,7 @@ export async function renderQuotePosterPng(opts: {
 
   ctx.fillStyle = textMuted;
   ctx.font = '600 22px "DM Sans", sans-serif';
-  ctx.fillText(opts.title.toUpperCase(), width / 2, 185);
+  ctx.fillText(opts.title.toUpperCase().slice(0, 44), width / 2, 185);
 
   // Divider line
   ctx.strokeStyle = accent;
@@ -482,24 +478,28 @@ export async function renderQuotePosterPng(opts: {
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  let curY = 330;
+  ctx.font = '700 50px "Amiri", "Noto Sans Arabic", serif';
+  const arLines = opts.arabic ? wrapCanvasLines(ctx, opts.arabic, width - 190).slice(0, 5) : [];
+  ctx.font = '600 38px "DM Sans", "Noto Sans Arabic", sans-serif';
+  const bodyLines = wrapCanvasLines(ctx, opts.body, width - 170).slice(0, 10);
 
-  // Optional Arabic quote
-  if (opts.arabic) {
+  const blockHeight = arLines.length * 78 + (arLines.length > 0 ? 36 : 0) + bodyLines.length * 56;
+  const availableTop = 270;
+  const availableBottom = height - 180;
+  let curY = Math.max(availableTop + 40, Math.round((availableTop + availableBottom - blockHeight) / 2) + 34);
+
+  if (arLines.length > 0) {
     ctx.fillStyle = accent;
     ctx.font = '700 50px "Amiri", "Noto Sans Arabic", serif';
-    const arLines = wrapCanvasLines(ctx, opts.arabic, width - 200).slice(0, 5);
     for (const ln of arLines) {
       ctx.fillText(ln, width / 2, curY);
       curY += 78;
     }
-    curY += 35;
+    curY += 36;
   }
 
-  // Main message
   ctx.fillStyle = textMain;
   ctx.font = '600 38px "DM Sans", "Noto Sans Arabic", sans-serif';
-  const bodyLines = wrapCanvasLines(ctx, opts.body, width - 180).slice(0, 10);
   for (const ln of bodyLines) {
     ctx.fillText(ln, width / 2, curY);
     curY += 56;

@@ -154,19 +154,12 @@ export function IslamicCalendar({
 
   return (
     <section className="ht-page-enter space-y-5 min-w-0">
-      {/* Animated Crescent & Lunar Header Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-gradient-to-br from-[#1E3A8A] via-[#2563EB] to-[#1D4ED8] dark:from-[#171717] dark:via-[#141414] dark:to-[#0B0B0B] p-5 sm:p-6 text-[#FFFFFF] shadow-md">
+      {/* Crescent & Lunar Header Banner */}
+      <div className="relative overflow-hidden rounded-2xl border border-[#BFDBFE] dark:border-[#333333] bg-[#1D4ED8] dark:bg-[#171717] p-5 sm:p-6 text-[#FFFFFF]">
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            {/* Animated Floating Crescent / Lunar Phase Emblem */}
-            <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
-              <div
-                aria-hidden="true"
-                className="ht-pulse-aura absolute inset-0 rounded-full bg-white/15 dark:bg-[#FFA500]/15"
-              />
-              <div className="ht-float-gentle relative flex h-12 w-12 items-center justify-center rounded-full border border-white/30 dark:border-[#FFA500]/40 bg-white/10 dark:bg-[#0B0B0B]">
-                <Moon className="h-6 w-6 text-[#FFFFFF] dark:text-[#FFA500]" />
-              </div>
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/30 dark:border-[#FFA500]/40 bg-white/10 dark:bg-[#0B0B0B]">
+              <Moon className="h-6 w-6 text-[#FFFFFF] dark:text-[#FFA500]" />
             </div>
 
             <div className="min-w-0 space-y-1">

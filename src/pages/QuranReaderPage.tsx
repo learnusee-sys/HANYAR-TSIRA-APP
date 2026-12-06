@@ -198,6 +198,105 @@ function writeCachedPayload(key: string, value: unknown): void {
   }
 }
 
+async function fetchWithTimeout(url: string, timeoutMs = 6500): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function cleanTranslationText(raw: string): string {
+  return raw
+    .replace(/<sup[^>]*>[\s\S]*?<\/sup>/gi, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseVerseKey(key: string): { surah: number; ayah: number } {
+  const [s, a] = key.split(':').map(Number);
+  return { surah: s || 1, ayah: a || 1 };
+}
+
+interface QuranComVerse {
+  id: number;
+  verse_number: number;
+  verse_key: string;
+  juz_number: number;
+  hizb_number: number;
+  page_number: number;
+  text_uthmani: string;
+  translations?: { resource_id: number; text: string }[];
+}
+
+async function fetchFromQuranComMirror(
+  endpointType: 'juz' | 'surah',
+  num: number,
+  edition: 'quran-uthmani' | 'ha.gumi' | 'en.sahih'
+): Promise<RawAyah[]> {
+  const translationParam =
+    edition === 'ha.gumi' ? '&translations=32' : edition === 'en.sahih' ? '&translations=85' : '';
+  const path =
+    endpointType === 'surah' ? `verses/by_chapter/${num}` : `verses/by_juz/${num}`;
+
+  const collected: RawAyah[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= totalPages && page <= 5) {
+    const url = `https://api.quran.com/api/v4/${path}?words=false&fields=text_uthmani,juz_number,hizb_number,page_number${translationParam}&per_page=300&page=${page}`;
+    const res = await fetchWithTimeout(url, 8000);
+    if (!res.ok) throw new Error(`Mirror HTTP ${res.status}`);
+    const json = (await res.json()) as {
+      verses?: QuranComVerse[];
+      pagination?: { total_pages?: number; next_page?: number | null };
+    };
+    const verses = json.verses || [];
+    for (const v of verses) {
+      const { surah, ayah } = parseVerseKey(v.verse_key);
+      const sMeta = QURAN_SURAHS[surah - 1];
+      const textVal =
+        edition === 'quran-uthmani'
+          ? v.text_uthmani || ''
+          : cleanTranslationText(v.translations?.[0]?.text || '');
+
+      collected.push({
+        number: v.id,
+        text: textVal,
+        numberInSurah: v.verse_number || ayah,
+        juz: v.juz_number,
+        manzil: 1,
+        page: v.page_number,
+        ruku: 1,
+        // Quran.com uses 1..60 hizb_number; convert cleanly to 1..240 quarter bounds so Hizb scope filters accurately
+        hizbQuarter: v.hizb_number ? (v.hizb_number - 1) * 4 + 1 : 1,
+        sajda: false,
+        surah: sMeta
+          ? {
+              number: sMeta.number,
+              name: sMeta.arabicName,
+              englishName: sMeta.englishName,
+              englishNameTranslation: sMeta.englishTranslation,
+              numberOfAyahs: sMeta.ayahCount,
+              revelationType: sMeta.revelationType,
+            }
+          : undefined,
+      });
+    }
+    totalPages = json.pagination?.total_pages || 1;
+    if (!json.pagination?.next_page) break;
+    page += 1;
+  }
+
+  if (collected.length === 0) {
+    throw new Error('Empty mirror Qur’an response');
+  }
+  return collected;
+}
+
 async function fetchQuranEdition(
   endpointType: 'juz' | 'surah',
   num: number,
@@ -209,21 +308,27 @@ async function fetchQuranEdition(
     return cached;
   }
 
-  const url = `https://api.alquran.cloud/v1/${endpointType}/${num}/${edition}`;
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
+  try {
+    const url = `https://api.alquran.cloud/v1/${endpointType}/${num}/${edition}`;
+    const res = await fetchWithTimeout(url, 6500);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const json = (await res.json()) as {
+      code: number;
+      data?: { ayahs?: RawAyah[] };
+    };
+    const ayahs = json?.data?.ayahs;
+    if (!Array.isArray(ayahs) || ayahs.length === 0) {
+      throw new Error('Empty Qur’an response');
+    }
+    writeCachedPayload(cacheKey, ayahs);
+    return ayahs;
+  } catch {
+    const mirrorAyahs = await fetchFromQuranComMirror(endpointType, num, edition);
+    writeCachedPayload(cacheKey, mirrorAyahs);
+    return mirrorAyahs;
   }
-  const json = (await res.json()) as {
-    code: number;
-    data?: { ayahs?: RawAyah[] };
-  };
-  const ayahs = json?.data?.ayahs;
-  if (!Array.isArray(ayahs) || ayahs.length === 0) {
-    throw new Error('Empty Qur’an response');
-  }
-  writeCachedPayload(cacheKey, ayahs);
-  return ayahs;
 }
 
 export function QuranReaderPage() {
@@ -590,8 +695,9 @@ export function QuranReaderPage() {
       const results = await Promise.all(
         editionsToTry.map(async (ed) => {
           try {
-            const res = await fetch(
-              `https://api.alquran.cloud/v1/search/${encodeURIComponent(cleanQ)}/all/${ed}`
+            const res = await fetchWithTimeout(
+              `https://api.alquran.cloud/v1/search/${encodeURIComponent(cleanQ)}/all/${ed}`,
+              6500
             );
             if (!res.ok) return [];
             const json = (await res.json()) as {
@@ -624,6 +730,47 @@ export function QuranReaderPage() {
           }
         })
       );
+
+      if (results.every((r) => r.length === 0)) {
+        try {
+          const mirrorRes = await fetchWithTimeout(
+            `https://api.quran.com/api/v4/search?q=${encodeURIComponent(cleanQ)}&size=20&page=1`,
+            6500
+          );
+          if (mirrorRes.ok) {
+            const mJson = (await mirrorRes.json()) as {
+              search?: {
+                results?: {
+                  verse_key: string;
+                  verse_id: number;
+                  text: string;
+                  translations?: { text: string }[];
+                }[];
+              };
+            };
+            const hits = mJson?.search?.results || [];
+            if (hits.length > 0) {
+              results.push(
+                hits.map((h) => {
+                  const { surah, ayah } = parseVerseKey(h.verse_key);
+                  const sMeta = QURAN_SURAHS[surah - 1];
+                  return {
+                    globalNumber: h.verse_id,
+                    surahNumber: surah,
+                    surahEnglishName: sMeta?.englishName || `Surah ${surah}`,
+                    surahArabicName: sMeta?.arabicName || '',
+                    numberInSurah: ayah,
+                    text: cleanTranslationText(h.translations?.[0]?.text || h.text || ''),
+                    source: hasArabicChars ? ('ar' as const) : ('en' as const),
+                  };
+                })
+              );
+            }
+          }
+        } catch {
+          // ignore mirror search error
+        }
+      }
 
       const seen = new Set<string>();
       const merged: SearchMatchItem[] = [];
@@ -817,26 +964,26 @@ export function QuranReaderPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
             <button
               type="button"
               onClick={() => {
                 setPickerOpen((v) => !v);
                 setBookmarksOpen(false);
               }}
-              className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer whitespace-nowrap ${
+              className={`min-h-[40px] max-w-full inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer whitespace-nowrap ${
                 pickerOpen
                   ? 'bg-[#2563EB] dark:bg-[#FFA500] text-white dark:text-[#0B0B0B]'
                   : 'border border-[#BFDBFE] dark:border-[#333333] bg-[#EFF6FF] dark:bg-[#0B0B0B] text-[#2563EB] dark:text-[#FFA500]'
               }`}
             >
-              <Layers className="h-4 w-4" />
+              <Layers className="h-4 w-4 shrink-0" />
               <span>
                 {lang === 'ha'
                   ? 'Zaɓi Hizbi / Sura'
                   : lang === 'ar'
                     ? 'الأجزاء والسور'
-                    : 'Browse 30 Juz / 60 Hizb / 114 Surahs'}
+                    : 'Juz · Hizb · Surah'}
               </span>
             </button>
 
@@ -846,6 +993,7 @@ export function QuranReaderPage() {
                 setBookmarksOpen((v) => !v);
                 setPickerOpen(false);
               }}
+              aria-label="Bookmarks"
               className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer whitespace-nowrap ${
                 bookmarksOpen
                   ? 'bg-[#2563EB] dark:bg-[#FFA500] text-white dark:text-[#0B0B0B]'

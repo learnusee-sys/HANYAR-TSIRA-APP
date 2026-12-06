@@ -299,7 +299,7 @@ export function Layout({
     >
 
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#DBEAFE] bg-[#FFFFFF]/95 backdrop-blur-md dark:border-[#333333] dark:bg-[#0B0B0B]/95 pt-[env(safe-area-inset-top)]">
+      <header className="sticky top-0 z-30 border-b border-[#DBEAFE] bg-[#FFFFFF] dark:border-[#333333] dark:bg-[#0B0B0B] pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 h-13 sm:h-14">
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
@@ -533,7 +533,7 @@ export function Layout({
       </footer>
 
       {/* Mobile Bottom Tab Bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 lg:hidden border-t border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF]/95 dark:bg-[#0B0B0B]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] select-none">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 lg:hidden border-t border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#0B0B0B] pb-[env(safe-area-inset-bottom)] select-none">
         <div className="grid grid-cols-5 items-center h-14 px-1">
           <button
             type="button"
@@ -621,7 +621,7 @@ export function Layout({
         <div className="fixed inset-0 z-50 flex">
           <div
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs ht-fade-in"
+            className="fixed inset-0 bg-black/70 ht-fade-in"
             aria-hidden="true"
           />
           <aside className="ht-drawer-in relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#FFFFFF] dark:bg-[#0B0B0B] border-e border-[#DBEAFE] dark:border-[#333333] p-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] overflow-y-auto">
@@ -737,7 +737,7 @@ export function Layout({
       {/* Google Sign-In Modal */}
       {showAuthModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 ht-fade-in">
-          <div className="ht-modal-in w-full max-w-md rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-8 text-center space-y-5 shadow-2xl">
+          <div className="ht-modal-in w-full max-w-md rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-8 text-center space-y-5 shadow-md">
             <img src={LOGO_SRC} alt={t.brandName} className="h-20 w-auto object-contain mx-auto" />
             <div className="space-y-2">
               <h2 className="font-display text-xl font-bold text-[#0F172A] dark:text-[#FFFFFF]">
@@ -777,7 +777,7 @@ export function Layout({
             className="fixed inset-0"
             aria-hidden="true"
           />
-          <div className="relative z-10 ht-sheet-up sm:ht-modal-in w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4 shadow-2xl">
+          <div className="relative z-10 ht-sheet-up sm:ht-modal-in w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 space-y-4 shadow-md">
             <div className="mx-auto h-1.5 w-10 rounded-full bg-[#CBD5E1] dark:bg-[#333333] sm:hidden" />
 
             <div className="flex items-center justify-between">

@@ -35,6 +35,7 @@ import {
   type DailySalahLog,
 } from '../lib/communityTools';
 import { triggerHaptic } from '../lib/native';
+import { AutoGlidingStrip } from './AutoGlidingStrip';
 import { QuotePosterModal, type QuotePosterSeed } from './QuotePosterModal';
 
 export function HisnulMuslimSection() {
@@ -115,8 +116,8 @@ export function HisnulMuslimSection() {
         </div>
       </div>
 
-      {/* Category Scroll Strip */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      {/* Category Scroll Strip (Auto-gliding back & forth) */}
+      <AutoGlidingStrip speedPxPerSec={22}>
         {categories.map((cat) => (
           <button
             key={cat.id}
@@ -131,7 +132,7 @@ export function HisnulMuslimSection() {
             {cat.label}
           </button>
         ))}
-      </div>
+      </AutoGlidingStrip>
 
       {/* Du'a Cards */}
       {filtered.length === 0 ? (
@@ -317,7 +318,7 @@ export function IslamicToolsSuite() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      <AutoGlidingStrip speedPxPerSec={22}>
         {toolTabs.map((t) => {
           const Icon = t.icon;
           const active = toolTab === t.id;
@@ -337,7 +338,7 @@ export function IslamicToolsSuite() {
             </button>
           );
         })}
-      </div>
+      </AutoGlidingStrip>
 
       {/* 1. SALAH & FASTING CHECKLIST */}
       {toolTab === 'salah' && (

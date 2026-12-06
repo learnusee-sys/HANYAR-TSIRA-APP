@@ -781,7 +781,7 @@ export function ReelsPage({
           {/* TikTok-style Full-Height Snap-Scroll Feed */}
           <div
             ref={feedContainerRef}
-            className="w-full sm:max-w-[430px] h-[calc(100dvh-10.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-10.75rem)] lg:h-[calc(100dvh-8.75rem)] min-h-[430px] max-h-[840px] overflow-y-auto touch-pan-y snap-y snap-mandatory overscroll-y-contain sm:rounded-2xl sm:border sm:border-[#DBEAFE] sm:dark:border-[#333333] bg-[#0B0B0B] shadow-lg no-scrollbar"
+            className="w-full sm:max-w-[430px] h-[calc(100dvh-10.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-10.75rem)] lg:h-[calc(100dvh-8.75rem)] min-h-[430px] max-h-[840px] overflow-y-auto touch-pan-y snap-y snap-mandatory overscroll-y-contain sm:rounded-2xl sm:border sm:border-[#DBEAFE] sm:dark:border-[#333333] bg-[#0B0B0B] shadow-md no-scrollbar"
           >
             {reels.map((reel, index) => {
               const isLiked = likedIds.has(reel.id);
@@ -837,7 +837,7 @@ export function ReelsPage({
                       className="absolute inset-0 h-full w-full object-cover cursor-pointer"
                     />
                   ) : resolvedMedia.kind === 'iframe' ? (
-                    <div className="absolute inset-x-0 top-14 bottom-24 sm:bottom-28 z-[1] overflow-hidden bg-gradient-to-b from-[#0F172A] via-[#0B0B0B] to-[#0B0B0B]">
+                    <div className="absolute inset-x-0 top-14 bottom-24 sm:bottom-28 z-[1] overflow-hidden bg-[#0B0B0B]">
                       {fallbackPoster && (
                         <img
                           src={fallbackPoster}
@@ -858,7 +858,7 @@ export function ReelsPage({
                               href={resolvedMedia.originalUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-4 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-xl"
+                              className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-4 py-2.5 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-sm"
                             >
                               <Play className="h-4 w-4 fill-current" />
                               <span>Watch on {resolvedMedia.platform}</span>
@@ -883,7 +883,7 @@ export function ReelsPage({
                       )}
                     </div>
                   ) : (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-[#0F172A] via-[#0B0B0B] to-[#0B0B0B] p-6 text-center">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0B0B0B] p-6 text-center">
                       {fallbackPoster && (
                         <img
                           src={fallbackPoster}
@@ -900,7 +900,7 @@ export function ReelsPage({
                             href={resolvedMedia.originalUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-5 py-3 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-xl"
+                            className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-[#FFA500] dark:hover:bg-[#F28C00] px-5 py-3 text-xs font-bold text-[#FFFFFF] dark:text-[#0B0B0B] shadow-sm"
                           >
                             <Play className="h-4 w-4 fill-current" />
                             <span>Watch {resolvedMedia.platform} Video</span>
@@ -918,7 +918,7 @@ export function ReelsPage({
                       aria-hidden="true"
                       className="ht-heart-burst pointer-events-none absolute inset-0 z-20 m-auto flex h-24 w-24 items-center justify-center"
                     >
-                      <Heart className="h-20 w-20 fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500] drop-shadow-2xl" />
+                      <Heart className="h-20 w-20 fill-[#60A5FA] text-[#60A5FA] dark:fill-[#FFA500] dark:text-[#FFA500]" />
                     </div>
                   )}
 
@@ -928,7 +928,7 @@ export function ReelsPage({
                       type="button"
                       onClick={() => setIsPausedByUser(false)}
                       aria-label={t.reels.tapToPlay}
-                      className="ht-pop absolute inset-0 z-10 m-auto h-16 w-16 rounded-full bg-black/55 backdrop-blur-sm border border-white/20 flex items-center justify-center text-[#FFFFFF] cursor-pointer"
+                      className="ht-pop absolute inset-0 z-10 m-auto h-16 w-16 rounded-full bg-black/65 border border-white/20 flex items-center justify-center text-[#FFFFFF] cursor-pointer"
                     >
                       <Play className="h-7 w-7 fill-[#FFFFFF] ms-0.5" />
                     </button>
@@ -943,7 +943,7 @@ export function ReelsPage({
                             href={resolvedMedia.originalUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-black/65 backdrop-blur-sm border border-white/20 px-3 py-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/85"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-black/75 border border-white/20 px-3 py-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/90"
                           >
                             <span>{resolvedMedia.platform} · Open</span>
                             <ExternalLink className="h-3.5 w-3.5 text-[#FFA500]" />
@@ -961,7 +961,7 @@ export function ReelsPage({
                                 return next;
                               });
                             }}
-                            className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-black/65 backdrop-blur-sm border border-white/20 px-3 py-1.5 text-[11px] font-bold text-[#E2E8F0] hover:text-[#FFFFFF] hover:bg-black/85 cursor-pointer"
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-full bg-black/75 border border-white/20 px-3 py-1.5 text-[11px] font-bold text-[#E2E8F0] hover:text-[#FFFFFF] hover:bg-black/90 cursor-pointer"
                           >
                             <RefreshCw className="h-3 w-3 text-[#60A5FA] dark:text-[#FFA500]" />
                             <span>{t.reels.switchPlayer}</span>
@@ -983,7 +983,7 @@ export function ReelsPage({
                           }}
                           aria-label={t.reels.deleteReel}
                           title={t.reels.deleteReel}
-                          className="min-h-[38px] min-w-[38px] px-2.5 rounded-full bg-black/65 backdrop-blur-sm border border-red-400/40 flex items-center justify-center gap-1 text-xs font-bold text-red-300 hover:bg-red-600/80 hover:text-white cursor-pointer"
+                          className="min-h-[38px] min-w-[38px] px-2.5 rounded-full bg-black/75 border border-red-400/40 flex items-center justify-center gap-1 text-xs font-bold text-red-300 hover:bg-red-600/80 hover:text-white cursor-pointer"
                         >
                           <Trash2 className="h-4 w-4" />
                           <span className="hidden sm:inline">{t.reels.deleteReel}</span>
@@ -1002,7 +1002,7 @@ export function ReelsPage({
                             });
                           }}
                           aria-label={isMuted ? t.reels.unmute : t.reels.mute}
-                          className="min-h-[44px] px-3 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 flex items-center justify-center gap-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/70 cursor-pointer"
+                          className="min-h-[44px] px-3 rounded-full bg-black/65 border border-white/20 flex items-center justify-center gap-1.5 text-xs font-bold text-[#FFFFFF] hover:bg-black/80 cursor-pointer"
                         >
                           {isMuted ? (
                             <>
@@ -1017,8 +1017,8 @@ export function ReelsPage({
                     </div>
                   </div>
 
-                  {/* Overlay Gradient + Bottom Info + Right Action Column */}
-                  <div className="relative z-10 pointer-events-none flex items-end justify-between gap-3 bg-gradient-to-t from-black/90 via-black/35 to-transparent p-4 pt-20 pb-5">
+                  {/* Overlay Scrim + Bottom Info + Right Action Column */}
+                  <div className="relative z-10 pointer-events-none flex items-end justify-between gap-3 bg-black/70 p-4 pb-5">
                     <div className="pointer-events-auto min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -1191,8 +1191,8 @@ export function ReelsPage({
 
       {/* Comments & Nested Replies Drawer */}
       {activeCommentReel && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4">
-          <div className="w-full max-w-lg min-w-0 rounded-t-3xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4 max-h-[85dvh] flex flex-col shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-0 sm:p-4">
+          <div className="w-full max-w-lg min-w-0 rounded-t-2xl sm:rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-4 max-h-[85dvh] flex flex-col shadow-md">
             <div className="w-10 h-1.5 rounded-full bg-[#CBD5E1] dark:bg-[#404040] mx-auto sm:hidden shrink-0" />
             <div className="shrink-0 flex items-center justify-between border-b border-[#DBEAFE] dark:border-[#333333] pb-3">
               <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
@@ -1306,7 +1306,7 @@ export function ReelsPage({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
           <form
             onSubmit={submitReport}
-            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-xl"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-4 sm:p-6 space-y-4 shadow-md"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FFFFFF]">
@@ -1341,7 +1341,7 @@ export function ReelsPage({
 
       {deleteConfirmReel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 space-y-4 shadow-md">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-[#0F172A] dark:text-[#FFFFFF]">

@@ -1,3 +1,4 @@
+import { getHijriParts, HIJRI_MONTHS } from './islamicCalendar';
 import { supabase } from './supabase';
 
 export interface PrayerLocationPreset {
@@ -805,25 +806,15 @@ export function getHijriDateFormatted(
 ): string {
   const offset =
     typeof dayOffset === 'number' ? dayOffset : readCachedPrayerTimeSettings().hijriDayOffset;
-  const shifted = new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset, 12);
-  try {
-    const locale = lang === 'ar' ? 'ar-SA-u-ca-islamic-umalqura' : 'en-u-ca-islamic-umalqura';
-    return new Intl.DateTimeFormat(locale, {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    }).format(shifted);
-  } catch {
-    try {
-      return new Intl.DateTimeFormat('en-u-ca-islamic', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      }).format(shifted);
-    } catch {
-      return shifted.toDateString();
-    }
+  const parts = getHijriParts(date, offset);
+  const monthMeta = HIJRI_MONTHS[parts.hMonth - 1] || HIJRI_MONTHS[0];
+  if (lang === 'ar') {
+    return `${parts.hDay} ${monthMeta.ar} ${parts.hYear} هـ`;
   }
+  if (lang === 'ha') {
+    return `${monthMeta.ha} ${parts.hDay}, ${parts.hYear} AH`;
+  }
+  return `${monthMeta.en} ${parts.hDay}, ${parts.hYear} AH`;
 }
 
 export function formatCountdownHMS(totalSeconds: number): string {

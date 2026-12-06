@@ -21,6 +21,7 @@ import {
   VolumeX,
   Wrench,
 } from 'lucide-react';
+import { AutoGlidingStrip } from '../components/AutoGlidingStrip';
 import { IslamicCalendar } from '../components/IslamicCalendar';
 import { HisnulMuslimSection, IslamicToolsSuite } from '../components/IslamicToolsSuite';
 import { useAuth } from '../context/AuthContext';
@@ -644,8 +645,8 @@ export function AdhkarPage({
         </div>
       </div>
 
-      {/* Mode Switcher: Tasbih & Adhkar, Prayer & Qibla, Islamic Calendar, Islamic Quiz, 99 Names */}
-      <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1">
+      {/* Mode Switcher: Auto-gliding strip so all modes stay discoverable on mobile */}
+      <AutoGlidingStrip className="w-full" speedPxPerSec={22}>
         <button
           type="button"
           onClick={() => setMode('tasbih')}
@@ -765,7 +766,7 @@ export function AdhkarPage({
         >
           {t.adhkar.asmaMode} ({memorizedNums.length}/99)
         </button>
-      </div>
+      </AutoGlidingStrip>
 
       {mode === 'duas' ? (
         <HisnulMuslimSection />

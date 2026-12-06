@@ -1,7 +1,21 @@
 import type { LanguageCode } from '../types/database';
+import { getTodaysSunnahChallenge, todayIsoDate } from './communityTools';
+import {
+  calculatePrayerSchedule,
+  getSavedPrayerLocation,
+  type PrayerNameKey,
+  readCachedPrayerTimeSettings,
+} from './prayerTimes';
 import { isSupabaseConfigured, supabase } from './supabase';
 
-export type LiveAlertKind = 'audio' | 'video' | 'reel' | 'announcement' | 'notification';
+export type LiveAlertKind =
+  | 'audio'
+  | 'video'
+  | 'reel'
+  | 'announcement'
+  | 'notification'
+  | 'prayer'
+  | 'reminder';
 
 export interface LiveAlertPayload {
   id: string;
@@ -14,6 +28,8 @@ export interface LiveAlertPayload {
 
 const PREF_KEY = 'ht_phone_alerts_enabled_v1';
 const SEEN_CURSOR_KEY = 'ht_seen_media_cursor_v1';
+const SENT_REMINDERS_KEY = 'ht_sent_periodic_reminders_v1';
+const LAST_GENTLE_TIP_TS_KEY = 'ht_last_gentle_tip_ts_v1';
 const LOGO_ICON = './apple-touch-icon.png';
 
 interface SeenCursors {
@@ -37,6 +53,28 @@ function writeCursors(cursors: SeenCursors) {
     localStorage.setItem(SEEN_CURSOR_KEY, JSON.stringify(cursors));
   } catch {
     // ignore storage errors
+  }
+}
+
+function hasSentReminderKey(key: string): boolean {
+  try {
+    const raw = localStorage.getItem(SENT_REMINDERS_KEY);
+    const list = raw ? (JSON.parse(raw) as string[]) : [];
+    return Array.isArray(list) && list.includes(key);
+  } catch {
+    return false;
+  }
+}
+
+function markSentReminderKey(key: string) {
+  try {
+    const raw = localStorage.getItem(SENT_REMINDERS_KEY);
+    const list = raw ? (JSON.parse(raw) as string[]) : [];
+    const next = Array.isArray(list) ? list.slice(-60) : [];
+    if (!next.includes(key)) next.push(key);
+    localStorage.setItem(SENT_REMINDERS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
   }
 }
 
@@ -163,10 +201,10 @@ export async function requestPhoneAlertPermission(lang: LanguageCode): Promise<{
           : 'Hanyar Tsira Alerts Enabled';
     const body =
       lang === 'ha'
-        ? 'Za ka rika samun sanarwa a saman wayarka duk lokacin da aka saka sabon karatu, bidiyo, ko tunatarwa.'
+        ? 'Za ka rika samun sanarwa a saman wayarka lokacin sallah, sabon karatu, ko tunatarwa mai muhimmanci.'
         : lang === 'ar'
-          ? 'ستصلك تنبيهات في أعلى هاتفك فور رفع أي درس صوتي أو فيديو أو تذكير جديد.'
-          : 'You will now receive top-of-phone notifications whenever new audios, videos, or reminders are uploaded.';
+          ? 'ستصلك تنبيهات في أعلى هاتفك لمواقيت الصلاة والدروس والتذكيرات المهمة.'
+          : 'You will now receive top-of-phone notifications for prayer times, new lectures, and daily reminders.';
 
     emitLiveAlert({
       id: `welcome-${Date.now()}`,
@@ -191,6 +229,8 @@ function localizeUploadAlert(
       reel: 'Sabon Gajeren Bidiyo (Reel)',
       announcement: 'Sabuwar Sanarwa / Tunatarwa',
       notification: 'Sabuwar Sanarwa',
+      prayer: 'Lokacin Sallah',
+      reminder: 'Tunatarwar Ibada',
     };
     return {
       title: headers[kind],
@@ -204,6 +244,8 @@ function localizeUploadAlert(
       reel: 'مقطع قصير جديد',
       announcement: 'تذكير / إعلان جديد',
       notification: 'إشعار جديد',
+      prayer: 'حان وقت الصلاة',
+      reminder: 'تذكير يومي',
     };
     return {
       title: headers[kind],
@@ -216,6 +258,8 @@ function localizeUploadAlert(
     reel: 'New Short Reel Uploaded',
     announcement: 'New Daily Reminder / Notice',
     notification: 'New Notification',
+    prayer: 'Prayer Time Alert',
+    reminder: 'Islamic Reminder',
   };
   return {
     title: headers[kind],
@@ -414,5 +458,290 @@ export function startUploadRealtimeWatcher(opts: {
     window.clearInterval(interval);
     window.removeEventListener('focus', onFocus);
     void supabase.removeChannel(channel);
+  };
+}
+
+const PRAYER_ALERT_KEYS: PrayerNameKey[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+
+function getPrayerDisplayLabel(key: PrayerNameKey, lang: LanguageCode): string {
+  if (lang === 'ha') {
+    return {
+      fajr: 'Sallar Asubahi',
+      sunrise: 'Fitowar Rana',
+      dhuhr: 'Sallar Azahar',
+      asr: "Sallar La'asar",
+      maghrib: 'Sallar Magariba',
+      isha: "Sallar Isha'i",
+    }[key];
+  }
+  if (lang === 'ar') {
+    return {
+      fajr: 'صلاة الفجر',
+      sunrise: 'الشروق',
+      dhuhr: 'صلاة الظهر',
+      asr: 'صلاة العصر',
+      maghrib: 'صلاة المغرب',
+      isha: 'صلاة العشاء',
+    }[key];
+  }
+  return {
+    fajr: 'Fajr Prayer',
+    sunrise: 'Sunrise',
+    dhuhr: 'Dhuhr Prayer',
+    asr: 'Asr Prayer',
+    maghrib: 'Maghrib Prayer',
+    isha: 'Isha Prayer',
+  }[key];
+}
+
+/**
+ * Calm periodic scheduler that sends top-of-phone alerts for:
+ *  1) Obligatory prayer times (at Adhan time + 10 min before)
+ *  2) Morning & Evening Adhkar windows, Friday Surah Al-Kahf, and daily Sunnah reminders
+ * Rate-limited cleanly with localStorage deduplication so it feels natural like a native app.
+ */
+export function startPeriodicIslamicNotifications(opts: {
+  lang: LanguageCode;
+}): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  const checkAndNotify = () => {
+    try {
+      if (localStorage.getItem(PREF_KEY) === '0') return;
+    } catch {
+      // ignore
+    }
+
+    const now = new Date();
+    const today = todayIsoDate();
+    const loc = getSavedPrayerLocation();
+    const settings = readCachedPrayerTimeSettings();
+    const schedule = calculatePrayerSchedule(loc, now, settings);
+
+    // Current local time in selected city's timezone (in minutes since midnight)
+    const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+    const cityNow = new Date(utcMs + loc.tzOffsetHours * 3600000);
+    const nowMinutes = cityNow.getHours() * 60 + cityNow.getMinutes();
+
+    // 1. Check Obligatory Prayer Adhan & 10-min Pre-Alert
+    for (const item of schedule.items) {
+      if (!PRAYER_ALERT_KEYS.includes(item.key)) continue;
+      const prayerMin = Math.round(item.hoursFloat * 60);
+      const diff = nowMinutes - prayerMin;
+
+      // Exact Adhan window (0 to +3 mins past Adhan)
+      if (diff >= 0 && diff <= 3) {
+        const adhanKey = `prayer-adhan:${today}:${item.key}`;
+        if (!hasSentReminderKey(adhanKey)) {
+          markSentReminderKey(adhanKey);
+          const pName = getPrayerDisplayLabel(item.key, opts.lang);
+          emitLiveAlert({
+            id: adhanKey,
+            kind: 'prayer',
+            title:
+              opts.lang === 'ha'
+                ? `Lokacin ${pName} Ya Yi (${item.timeStr})`
+                : opts.lang === 'ar'
+                  ? `حان الآن موعد ${pName} (${item.timeStr})`
+                  : `${pName} Time (${item.timeStr})`,
+            body:
+              opts.lang === 'ha'
+                ? `Garin ${loc.name} · Hayya ‘alas-Salah — lokacin gabatar da sallah ya shiga.`
+                : opts.lang === 'ar'
+                  ? `${loc.name} · حي على الصلاة — حان وقت إقامة الصلاة.`
+                  : `${loc.name} · It is time for ${pName}. Tap to view prayer times & Qibla.`,
+          });
+          return;
+        }
+      }
+
+      // 10-minute gentle pre-prayer reminder
+      if (diff >= -11 && diff <= -8) {
+        const soonKey = `prayer-soon:${today}:${item.key}`;
+        if (!hasSentReminderKey(soonKey)) {
+          markSentReminderKey(soonKey);
+          const pName = getPrayerDisplayLabel(item.key, opts.lang);
+          emitLiveAlert({
+            id: soonKey,
+            kind: 'prayer',
+            title:
+              opts.lang === 'ha'
+                ? `${pName} Cikin Minti 10 (${item.timeStr})`
+                : opts.lang === 'ar'
+                  ? `تبقى ١٠ دقائق على ${pName}`
+                  : `${pName} in ~10 Minutes`,
+            body:
+              opts.lang === 'ha'
+                ? `Ku shirya yin alwala a garin ${loc.name}.`
+                : opts.lang === 'ar'
+                  ? `استعد للوضوء والصلاة (${loc.name}).`
+                  : `Prepare for Wudu and Salah (${loc.name} · ${item.timeStr}).`,
+          });
+          return;
+        }
+      }
+    }
+
+    // 2. Spaced Gentle Daily Reminders (at least 22 minutes between periodic reminders)
+    const nowMs = Date.now();
+    let lastTipMs = 0;
+    try {
+      lastTipMs = Number(localStorage.getItem(LAST_GENTLE_TIP_TS_KEY) || 0) || 0;
+    } catch {
+      lastTipMs = 0;
+    }
+    if (nowMs - lastTipMs < 22 * 60 * 1000) return;
+
+    const hr = cityNow.getHours();
+
+    // Window A: Morning Adhkar (05:30 - 10:30)
+    if (hr >= 5 && hr <= 10) {
+      const mKey = `adhkar-morning:${today}`;
+      if (!hasSentReminderKey(mKey)) {
+        markSentReminderKey(mKey);
+        try {
+          localStorage.setItem(LAST_GENTLE_TIP_TS_KEY, String(nowMs));
+        } catch {
+          // ignore
+        }
+        emitLiveAlert({
+          id: mKey,
+          kind: 'reminder',
+          targetId: 'tasbih',
+          title:
+            opts.lang === 'ha'
+              ? 'Zikirin Safiya (Morning Adhkar)'
+              : opts.lang === 'ar'
+                ? 'أذكار الصباح'
+                : 'Morning Adhkar Reminder',
+          body:
+            opts.lang === 'ha'
+              ? 'Fara ranarka da zikirin Allah da neman tsari domin kariya da albarka.'
+              : opts.lang === 'ar'
+                ? 'ابدأ يومك بأذكار الصباح وحصن نفسك بذكر الله.'
+                : 'Take a moment for your morning Adhkar and Tasbih for peace and protection.',
+        });
+        return;
+      }
+    }
+
+    // Window B: Evening Adhkar (16:00 - 19:59)
+    if (hr >= 16 && hr <= 19) {
+      const eKey = `adhkar-evening:${today}`;
+      if (!hasSentReminderKey(eKey)) {
+        markSentReminderKey(eKey);
+        try {
+          localStorage.setItem(LAST_GENTLE_TIP_TS_KEY, String(nowMs));
+        } catch {
+          // ignore
+        }
+        emitLiveAlert({
+          id: eKey,
+          kind: 'reminder',
+          targetId: 'tasbih',
+          title:
+            opts.lang === 'ha'
+              ? 'Zikirin Maraice (Evening Adhkar)'
+              : opts.lang === 'ar'
+                ? 'أذكار المساء'
+                : 'Evening Adhkar Reminder',
+          body:
+            opts.lang === 'ha'
+              ? 'Lokacin zikirin yamma ya shiga. Danna domin karanta addu’o’in kariya.'
+              : opts.lang === 'ar'
+                ? 'حان وقت أذكار المساء. اضغط لفتح الأذكار اليومية.'
+                : 'Evening Adhkar window is open. Tap to recite your evening supplications.',
+        });
+        return;
+      }
+    }
+
+    // Window C: Friday (Jumu'ah) Surah Al-Kahf reminder
+    if (cityNow.getDay() === 5 && hr >= 8 && hr <= 17) {
+      const jKey = `jumuah-kahf:${today}`;
+      if (!hasSentReminderKey(jKey)) {
+        markSentReminderKey(jKey);
+        try {
+          localStorage.setItem(LAST_GENTLE_TIP_TS_KEY, String(nowMs));
+        } catch {
+          // ignore
+        }
+        emitLiveAlert({
+          id: jKey,
+          kind: 'reminder',
+          targetId: 'quran',
+          title:
+            opts.lang === 'ha'
+              ? 'Ranar Juma’a · Suratul Kahf'
+              : opts.lang === 'ar'
+                ? 'يوم الجمعة · سورة الكهف'
+                : 'Jumu’ah Mubarak · Surah Al-Kahf',
+          body:
+            opts.lang === 'ha'
+              ? 'Karanta Suratul Kahf ka yawaita salati ga Annabi ﷺ a wannan rana mai albarka.'
+              : opts.lang === 'ar'
+                ? 'لا تنس قراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ.'
+                : 'Recite Surah Al-Kahf and send abundant Salawat upon Prophet Muhammad ﷺ.',
+        });
+        return;
+      }
+    }
+
+    // Window D: Daily Sunnah / Quran Reminder (rotate smoothly every ~25+ mins when active)
+    const slot = Math.floor(nowMinutes / 180); // max once per 3-hour window
+    const sunnahKey = `daily-sunnah:${today}:${slot}`;
+    if (!hasSentReminderKey(sunnahKey)) {
+      markSentReminderKey(sunnahKey);
+      try {
+        localStorage.setItem(LAST_GENTLE_TIP_TS_KEY, String(nowMs));
+      } catch {
+        // ignore
+      }
+      const challenge = getTodaysSunnahChallenge();
+      const bodyText =
+        opts.lang === 'ha'
+          ? challenge.ha
+          : opts.lang === 'ar'
+            ? challenge.ar
+            : challenge.en;
+      emitLiveAlert({
+        id: sunnahKey,
+        kind: 'reminder',
+        targetId: 'duas',
+        title:
+          opts.lang === 'ha'
+            ? 'Tunatarwar Sunnah Ta Yau'
+            : opts.lang === 'ar'
+              ? 'تذكير بسنن اليوم'
+              : 'Gentle Sunnah Reminder',
+        body: bodyText,
+      });
+    }
+  };
+
+  // Delay first check slightly so splash finishes cleanly before a gentle reminder appears
+  const startupTimer = window.setTimeout(() => {
+    if (document.visibilityState === 'visible') {
+      checkAndNotify();
+    }
+  }, 5500);
+
+  const pollTimer = window.setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      checkAndNotify();
+    }
+  }, 20_000);
+
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') {
+      checkAndNotify();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisible);
+
+  return () => {
+    window.clearTimeout(startupTimer);
+    window.clearInterval(pollTimer);
+    document.removeEventListener('visibilitychange', onVisible);
   };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Copy,
@@ -6,7 +7,6 @@ import {
   QrCode,
   Share2,
   Smartphone,
-  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -214,9 +214,9 @@ export function InviteFriendsModal({ onClose }: { onClose: () => void }) {
         ? 'شارك الأجر والصدقة الجارية عبر رابط التطبيق أو رابط تنزيل ملف Android APK المباشر.'
         : 'Share continuous reward (Sadaqah Jariyah) by inviting others via link, QR code, or Direct Android APK download.';
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm ht-fade-in overflow-y-auto"
+      className="fixed inset-0 z-[95] flex items-center justify-center bg-black/75 p-4 ht-fade-in overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -224,7 +224,7 @@ export function InviteFriendsModal({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-label={heading}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md my-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 shadow-2xl space-y-4 ht-modal-in max-h-[92dvh] overflow-y-auto"
+        className="w-full max-w-md my-auto rounded-2xl border border-[#DBEAFE] dark:border-[#333333] bg-[#FFFFFF] dark:bg-[#171717] p-5 sm:p-6 shadow-md space-y-4 ht-modal-in max-h-[88dvh] overflow-y-auto"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -391,8 +391,8 @@ export function InviteFriendsModal({ onClose }: { onClose: () => void }) {
               <QrCode className="w-10 h-10 text-[#2563EB] dark:text-[#FFA500]" />
             </div>
           )}
-          <span className="text-[11px] font-medium text-[#475569] dark:text-[#BDBDBD] flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#FFA500]" />
+          <span className="text-[11px] font-medium text-[#475569] dark:text-[#BDBDBD] flex items-center gap-1.5 text-center">
+            <QrCode className="w-3.5 h-3.5 shrink-0 text-[#2563EB] dark:text-[#FFA500]" />
             <span>
               {qrMode === 'apk'
                 ? lang === 'ha'
@@ -466,4 +466,6 @@ export function InviteFriendsModal({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }

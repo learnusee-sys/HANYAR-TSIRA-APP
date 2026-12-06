@@ -10,7 +10,11 @@ import { AuthProvider, POST_AUTH_ACTION_KEY, POST_AUTH_VIEW_KEY, useAuth } from 
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import { REFERRED_BY_KEY } from './lib/communityTools';
 import { isNativeMobileApp } from './lib/native';
-import { emitLiveAlert, startUploadRealtimeWatcher } from './lib/pushNotifications';
+import {
+  emitLiveAlert,
+  startPeriodicIslamicNotifications,
+  startUploadRealtimeWatcher,
+} from './lib/pushNotifications';
 import { HomePage } from './pages/HomePage';
 
 const QuranReaderPage = lazy(() =>
@@ -313,9 +317,14 @@ function HanyarTsiraApp() {
     });
   };
 
-  // Start live upload watcher for top-of-phone & OS notifications
+  // Start live upload watcher + calm periodic prayer/sunnah notifications
   useEffect(() => {
-    return startUploadRealtimeWatcher({ userId: user?.id || null, lang });
+    const stopRealtime = startUploadRealtimeWatcher({ userId: user?.id || null, lang });
+    const stopPeriodic = startPeriodicIslamicNotifications({ lang });
+    return () => {
+      stopRealtime();
+      stopPeriodic();
+    };
   }, [user?.id, lang]);
 
   // Capture ?ref= referral arrival & welcome guest softly after splash
@@ -398,6 +407,10 @@ function HanyarTsiraApp() {
       <LiveNotificationBanner
         onNavigate={navigate}
         onOpenVideo={(vid) => openVideo(vid)}
+        onOpenAdhkarTab={(tab) => {
+          setAdhkarTab(tab);
+          navigate('adhkar');
+        }}
       />
       <Layout
         route={route}
@@ -508,28 +521,28 @@ function HanyarTsiraApp() {
         {route === 'terms' && <HelpAndAboutPages mode="terms" />}
         {route === 'admin' && <AdminPage />}
       </Suspense>
-
-      {uploadReelOpen && (
-        <UploadReelModal
-          onClose={() => setUploadReelOpen(false)}
-          onUploaded={() => {
-            setReelsRefreshKey((k) => k + 1);
-            setRoute('reels');
-          }}
-        />
-      )}
-
-      {createPlaylistOpen && (
-        <QuickPlaylistModal
-          onClose={() => setCreatePlaylistOpen(false)}
-          onCreated={(mediaType) => {
-            navigate(mediaType === 'video' ? 'videos' : 'audios');
-          }}
-        />
-      )}
-
-      {inviteOpen && <InviteFriendsModal onClose={() => setInviteOpen(false)} />}
     </Layout>
+
+    {uploadReelOpen && (
+      <UploadReelModal
+        onClose={() => setUploadReelOpen(false)}
+        onUploaded={() => {
+          setReelsRefreshKey((k) => k + 1);
+          setRoute('reels');
+        }}
+      />
+    )}
+
+    {createPlaylistOpen && (
+      <QuickPlaylistModal
+        onClose={() => setCreatePlaylistOpen(false)}
+        onCreated={(mediaType) => {
+          navigate(mediaType === 'video' ? 'videos' : 'audios');
+        }}
+      />
+    )}
+
+    {inviteOpen && <InviteFriendsModal onClose={() => setInviteOpen(false)} />}
     </>
   );
 }
